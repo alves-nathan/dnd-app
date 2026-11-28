@@ -71,12 +71,21 @@ function speed(e,notes) {
   if(!Object.keys(out).length) notes.add('movementUnresolved');
   return out;
 }
-function scores(e) {
-  const out={};
+function scores(e,notes,options) {
+  const out={};let dynamic=false;
   for(const k of abilityKeys) {
-    if(!Number.isInteger(e[k])||e[k]<1||e[k]>30) fail('invalidAbilityScore');
-    out[k.toUpperCase()]=e[k];
+    const v=e[k];
+    if(!Number.isInteger(v)||v<1||v>30){
+      // Explicit special-score records are retained as evidence. Do not
+      // manufacture a score or publish a partially usable ability array.
+      if(options.functional===true&&record(v)&&Object.keys(v).length===1&&typeof v.special==='string'&&v.special.trim()){
+        dynamic=true;continue;
+      }
+      fail('invalidAbilityScore');
+    }
+    out[k.toUpperCase()]=v;
   }
+  if(dynamic){notes.add('dynamicAbilityScoresPending');return undefined;}
   return out;
 }
 function modifiers(v,keys,notes,code) {
@@ -107,11 +116,20 @@ function alignment(e,notes) {
   if(Array.isArray(a)&&a.length&&a.every(x=>typeof x==='string'&&own(names,x))) return a.map(x=>names[x]).join(' ');
   notes.add('complexAlignment');return undefined;
 }
-function typeOf(e,notes) {
+function typeOf(e,notes,options) {
   if(typeof e.type==='string'&&e.type.trim()) return e.type;
   if(record(e.type)&&typeof e.type.type==='string'&&e.type.type.trim()) {
     if(Object.keys(e.type).some(k=>k!=='type')) notes.add('creatureTypeQualifiers');
     return e.type.type;
+  }
+  // A type choice is a display label, not a selected mechanical type.
+  // Preserve the original choice object in upstreamCreature and review it.
+  const choices=record(e.type)&&record(e.type.type)&&Object.keys(e.type.type).length===1?e.type.type.choose:undefined;
+  const knownTypes=new Set('aberration beast celestial construct dragon elemental fey fiend giant humanoid monstrosity ooze plant undead'.split(' '));
+  if(options.functional===true&&Array.isArray(choices)&&choices.length>=2&&choices.every(t=>knownTypes.has(t))&&new Set(choices).size===choices.length){
+    notes.add('creatureTypeChoicePending');
+    if(Object.keys(e.type).some(k=>k!=='type'))notes.add('creatureTypeQualifiers');
+    return choices.join(' or ');
   }
   fail('unsupportedCreatureType');
 }
@@ -140,7 +158,7 @@ function actionList(raw,actionCost,notes,metrics) {
     return out;
   });
 }
-function convertCreature(recordEntry,resolved,source,commit) {
+function convertCreature(recordEntry,resolved,source,commit,options={}) {
   const e=resolved.entity,notes=new Set(['effectSemanticsPending','precedencePending','runtimeCreatureIntegrationPending']);
   const metrics={actions:0,simpleAttacks:0,multiattacks:0};
   if(source.rulesEra==='unknown') notes.add('rulesEraPending');
@@ -167,9 +185,11 @@ function convertCreature(recordEntry,resolved,source,commit) {
   if(e.trait) notes.add('traitSemanticsPending');
   if(e.initiative) notes.add('initiativeSemanticsPending');
   if(e.summonedBySpell||e.summonedByClass) notes.add('summonScalingPending');
+  const creatureType=typeOf(e,notes,options),armorClass=armor(e,notes),hitPoints=hp(e,notes),movement=speed(e,notes),scoreProjection=scores(e,notes,options);
   const payload={
-    size:sizes.length===1?sizes[0]:sizes,creatureType:typeOf(e,notes),
-    armorClass:armor(e,notes),hitPoints:hp(e,notes),speed:speed(e,notes),abilityScores:scores(e),
+    size:sizes.length===1?sizes[0]:sizes,creatureType,
+    armorClass,hitPoints,speed:movement,
+    ...(scoreProjection===undefined?{}:{abilityScores:scoreProjection}),
     ...(challenge===undefined?{}:{challenge}),
     ...(n===null||e.pbNote!==undefined?{}:{proficiencyBonus:pbFromCR(n)}),
     ...(saves===undefined?{}:{savingThrows:saves}),...(skills===undefined?{}:{skills}),

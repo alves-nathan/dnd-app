@@ -206,3 +206,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_17.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_17.md)
 ## Handoff 19A.2h.4d.10
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_18.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_18.md). Gate conservador de pré-requisitos de template; herança eliminou 14 bloqueios no ensaio anterior. Próxima 19A.2h.4d.11: medir delta e resolver projeções pendentes. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.11
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_19.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_19.md). Projeção de escolhas de tipo e atributos dinâmicos, sem valores mecânicos inventados. Próxima 19A.2h.4d.12: medir delta e classificar formas excepcionais restantes. A3/A4/A5 pendentes.

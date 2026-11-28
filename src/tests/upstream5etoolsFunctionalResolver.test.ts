@@ -578,3 +578,53 @@ describe('functional creature template prerequisite gate',()=>{
   expect(()=>resolve(base,{...child,_copy:{...child._copy,_templates:[{name:other.name,source:'NEW'},...child._copy._templates]}},template,[other])).toThrow('templatePrerequisitePending');
  });
 });
+
+describe('functional creature unresolved type choices and explicit dynamic ability scores',()=>{
+ const {convertCreature}=require('../../scripts/5etools/creature-converter');
+ const source={id:'upstream:main:NEW',book:'Fixture',status:'needsReview',confidence:'importedNeedsReview',rulesEra:'2024',contentType:'official',precedenceScope:'official-dnd'};
+ const project=(extra:Record<string,unknown>,functional=true)=>{
+  const raw=beast('Fixture',extra),r=record(raw);
+  return convertCreature(r,{entity:raw,lineage:[]},source,commit,{functional}).item;
+ };
+ test('retains exact explicit type choices as a consultation label and raw evidence',()=>{
+  const type={type:{choose:['celestial','fey','fiend']},tags:['fixture']};
+  const item=project({type});
+  expect(item.payload.creatureType).toBe('celestial or fey or fiend');
+  expect(item.payload.mechanics.upstreamCreature.type).toEqual(type);
+  expect(item.metadata.reviewCodes).toEqual(expect.arrayContaining(['creatureTypeChoicePending','creatureTypeQualifiers','runtimeCreatureIntegrationPending']));
+  expect(()=>project({type},false)).toThrow('unsupportedCreatureType');
+  for(const choose of [[],['beast'],['beast','beast'],['beast','unknown'],['beast',{}]]){
+   expect(()=>project({type:{type:{choose}}})).toThrow('unsupportedCreatureType');
+  }
+  expect(()=>project({type:{type:{choose:['beast','plant'],other:true}}})).toThrow('unsupportedCreatureType');
+ });
+ test('never assigns a numerical score to explicit dynamic ability records',()=>{
+  const str={special:'Uses the summoner score'},item=project({str});
+  expect(item.payload).not.toHaveProperty('abilityScores');
+  expect(item.payload.mechanics.upstreamCreature.str).toEqual(str);
+  expect(item.metadata.reviewCodes).toContain('dynamicAbilityScoresPending');
+  expect(()=>project({str},false)).toThrow('invalidAbilityScore');
+  for(const v of [null,0,31,'10',{special:''},{special:'Fixture',extra:true}]){
+   expect(()=>project({str:v})).toThrow('invalidAbilityScore');
+  }
+  expect(()=>project({str,dex:'10'})).toThrow('invalidAbilityScore');
+  expect(project({}).payload.abilityScores).toEqual({STR:10,DEX:10,CON:10,INT:3,WIS:10,CHA:6});
+ });
+ test('emits review-only records and a version without loss of upstream data or staging failures',()=>{
+  const base=beast('Base',{type:{type:{choose:['celestial','fiend']}},str:{special:'Uses summoner Strength'},_versions:[{name:'Variant',source:'NEW'}]});
+  const child=beast('Child',{type:{type:{choose:['fey','plant']}}});
+  const s=fixture([base,child]),before=JSON.stringify([base,child]);
+  const result=buildFunctionalIndexed(s,'monster',['NEW']);
+  expect(result.counts.NEW).toMatchObject({total:2,converted:2,blocked:0,versionsConverted:1});
+  for(const item of result.packs[0].items){
+   expect(item.metadata.reviewCodes).toContain('creatureTypeChoicePending');
+   if(item.name!=='Child'){
+    expect(item.payload).not.toHaveProperty('abilityScores');
+    expect(item.metadata.reviewCodes).toContain('dynamicAbilityScoresPending');
+   }
+  }
+  expect(result.packs[0].metadata.activation).toBe('review-required');
+  expect(stageImportV3(result.packs[0]).ok).toBe(true);
+  expect(JSON.stringify([base,child])).toBe(before);
+ });
+});

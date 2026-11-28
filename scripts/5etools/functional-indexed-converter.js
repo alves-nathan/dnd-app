@@ -94,7 +94,7 @@ function buildFunctionalIndexed(snapshot,kind,codes,authorizeVersion){
      }
     }
     item.payload.mechanics.upstreamSpellRecord=clone(e);
-   }else item=creature.convertCreature(r,resolved,source,snapshot.commit).item;
+   }else item=creature.convertCreature(r,resolved,source,snapshot.commit,{functional:true}).item;
    if(resolved.templateLineage?.length){
     item.metadata.externalTemplateLineage=clone(resolved.templateLineage);
     notes.push('externalTemplateSemanticsPending');
