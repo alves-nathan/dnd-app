@@ -234,3 +234,43 @@ describe('functional creature sense and spell-list modifiers',()=>{
   expect(()=>applyMods({}, {_:{mode:'addSpells',daily:{'1e':['{@spell fixture}']}}},options)).toThrow();
  });
 });
+
+describe('functional creature nested literal text transformations',()=>{
+ const {applyMods}=require('../../scripts/5etools/resolver');
+ const options={functional:true,creature:true};
+ const mods={'*':{mode:'replaceTxt',replace:'wolf',with:'fox',flags:'i'}};
+ const entries=[{name:'Outer wolf',entries:['wolf {@spell wolf|PHB}',{type:'list',items:['WOLF',{type:'item',name:'Nested wolf',entry:'a wolf'}]},{type:'table',caption:'wolf table',colLabels:['wolf'],rows:[['Wolf',2]],colStyles:['text-center']}],headerEntries:['wolf header'],footerEntries:['wolf footer']}];
+ test('walks nested entry values but does not change outer labels, tags or source input',()=>{
+  const entity={name:'wolf',trait:entries,description:'wolf',actionHeader:['wolf header']};
+  const before=JSON.stringify(entity);
+  const out=applyMods(JSON.parse(before),mods,options);
+  expect(out.name).toBe('wolf');expect(out.description).toBe('wolf');
+  expect(out.trait[0]).toEqual({name:'Outer wolf',entries:['fox {@spell wolf|PHB}',{type:'list',items:['fox',{type:'item',name:'Nested fox',entry:'a fox'}]},{type:'table',caption:'fox table',colLabels:['fox'],rows:[['fox',2]],colStyles:['text-center']}],headerEntries:['fox header'],footerEntries:['fox footer']});
+  expect(out.actionHeader).toEqual(['fox header']);
+  expect(JSON.stringify(entity)).toBe(before);
+  expect(()=>applyMods(JSON.parse(before),mods)).toThrow('Nested entry requires walker semantics');
+  expect(()=>applyMods(JSON.parse(before),mods,{functional:true})).toThrow('Nested entry requires walker semantics');
+ });
+ test('resolves the same transformation in copied creatures and versions',()=>{
+  const base=beast('Base',{trait:entries,_versions:[{name:'Version',source:'NEW',_mod:mods}]});
+  const child={name:'Child',source:'NEW',_copy:{name:'Base',source:'NEW',_mod:mods}};
+  const s=fixture([base,child]),rows=[record(base),record(child,1)];
+  const resolver=createFunctionalResolver(s,rows),resolved=resolver.resolve(rows[1]);
+  expect(resolved.entity.trait[0].entries[1].items[0]).toBe('fox');
+  const versions=expandFunctionalVersions(rows[0],resolver.resolve(rows[0]),new Set(rows.map(r=>r.id)));
+  expect(versions.diagnostics).toEqual([]);
+  expect(versions.candidates[0].entity.trait).toEqual(resolved.entity.trait);
+  const converted=buildFunctionalIndexed(s,'monster',['NEW']);
+  expect(converted.counts.NEW).toMatchObject({total:2,converted:2,blocked:0,versionsConverted:1});
+  expect(stageImportV3(converted.packs[0]).ok).toBe(true);
+ });
+ test('continues to reject regex patterns, unbalanced tags, structural mutations and unsafe nested keys',()=>{
+  const entity={trait:entries};
+  for(const m of [{replace:'wolf.*',with:'fox'},{replace:'wolf',with:'$1'},{replace:'wolf',with:'fox',tagInsensitive:true}]){
+   expect(()=>applyMods(JSON.parse(JSON.stringify(entity)),{'*':{mode:'replaceTxt',...m}},options)).toThrow();
+  }
+  expect(()=>applyMods({trait:[{entries:['wolf {@spell wolf']}]},mods,options)).toThrow();
+  expect(()=>applyMods({trait:[{entries:[{type:'list',items:['list']}]}]},{'*':{mode:'replaceTxt',replace:'list',with:'other'}},options)).toThrow();
+  expect(()=>applyMods(JSON.parse('{"trait":[{"entries":[{"__proto__":{"value":"wolf"}}]}]}'),mods,options)).toThrow();
+ });
+});

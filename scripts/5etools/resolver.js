@@ -133,15 +133,32 @@ function literalReplacement(m) {
     return result+text.slice(start).replace(re,()=>m.with);
   };
 }
-function replaceText(entity, parts, m) {
+function replaceText(entity, parts, m, options = {}) {
   const replace=literalReplacement(m);
   const parent=getParent(entity,parts,false),key=parts.at(-1);
   if(!parent||!own(parent,key))return;
   if(!Array.isArray(parent[key]))fail('invalidModTarget',parts.join('.'));
-  function walk(v){
+  // The pinned copyApplier uses a default walker (no key blocklist)
+  // inside each selected entry field. Enable this only for functional
+  // creatures. Preserve outer action names and renderer tags. Reject
+  // changes to structural discriminators rather than emit corrupted JSON.
+  const recursive=options.functional===true&&options.creature===true;
+  const structural=new Set(['type','id','path','source','style','colStyles']);
+  function walk(v,depth=0){
+    if(depth>100)fail('unsupportedTextStructure','Nested entry depth exceeds limit');
     if(typeof v==='string')return replace(v);
-    if(Array.isArray(v))return v.map(walk);
-    // Do not guess the upstream walker semantics on structured nested entries.
+    if(Array.isArray(v))return v.map(x=>walk(x,depth+1));
+    if(recursive&&isRecord(v)){
+      const out={};
+      for(const [k,x] of Object.entries(v)){
+        if(bad.has(k))fail('unsafeProperty',k);
+        const next=walk(x,depth+1);
+        if(structural.has(k)&&!isDeepStrictEqual(next,x))fail('unsupportedTextStructure','Structural discriminator replacement');
+        out[k]=next;
+      }
+      return out;
+    }
+    // Historical strict path remains unchanged for structured nested entries.
     if(isRecord(v)){
       function changes(x){
         if(typeof x==='string')return replace(x)!==x;
@@ -256,11 +273,11 @@ function applyMods(entity, mods, options = {}) {
         if(m.mode!=='replaceTxt')fail('unsupportedModPath',prop);
         // Validate even if no entry properties exist.
         literalReplacement(m);
-        for(const field of copyEntryProps)replaceText(entity,[field],m);
+        for(const field of copyEntryProps)replaceText(entity,[field],m,options);
         continue;
       }
       if(prop==='_'&&(m.mode!=='setProp'||typeof m.prop!=='string'))fail('unsupportedModPath',prop);
-      if(m.mode==='replaceTxt'){replaceText(entity,parts,m);continue;}
+      if(m.mode==='replaceTxt'){replaceText(entity,parts,m,options);continue;}
       const fullPath = m.mode === 'setProp' && m.prop !== undefined ? [...(parts||[]),...safePath(m.prop)] : parts;
       const parent = getParent(entity,fullPath,['appendArr','prependArr','appendIfNotExistsArr','setProp','replaceOrAppendArr','appendStr'].includes(m.mode));
       if (!parent) fail('invalidModTarget',prop);

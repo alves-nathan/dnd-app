@@ -166,3 +166,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_9.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_9.md). 
 ## Handoff 19A.2h.4d.2
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_10.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_10.md). Modificadores de sentidos e listas de magias de criaturas. Grafo de classes sem bloqueios no ensaio anterior. Próxima 19A.2h.4d.3: medir delta e tratar operações remanescentes. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.3
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_11.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_11.md). Walker literal aninhado de criaturas; próximo 19A.2h.4d.4: medir delta e tratar padrões textuais e operações restantes. A3/A4/A5 pendentes.
