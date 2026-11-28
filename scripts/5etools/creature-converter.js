@@ -92,8 +92,12 @@ function speed(e,notes,options) {
   return out;
 }
 function scores(e,notes,options) {
-  const out={};let dynamic=false;
+  const out={};let dynamic=false,undeclared=false;
   for(const k of abilityKeys) {
+    // The upstream renderer distinguishes absent scores from numbers.
+    // Review-only: retain any declared scores in raw evidence, not a
+    // partially usable gameplay array. Explicit invalid values still fail.
+    if(options.functional===true&&!own(e,k)){undeclared=true;continue;}
     const v=e[k];
     if(!Number.isInteger(v)||v<1||v>30){
       // Explicit special-score records are retained as evidence. Do not
@@ -105,7 +109,9 @@ function scores(e,notes,options) {
     }
     out[k.toUpperCase()]=v;
   }
-  if(dynamic){notes.add('dynamicAbilityScoresPending');return undefined;}
+  if(dynamic)notes.add('dynamicAbilityScoresPending');
+  if(undeclared)notes.add('abilityScoresNotDeclaredPending');
+  if(dynamic||undeclared)return undefined;
   return out;
 }
 function modifiers(v,keys,notes,code) {

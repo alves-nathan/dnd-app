@@ -10,6 +10,7 @@ function describeProjection(code,entity){
  if(code==='invalidAbilityScore'){
   // Report the first unsupported ability shape, matching converter order.
   for(const key of abilities){
+   if(!Object.hasOwn(entity,key))continue;
    const v=entity[key];
    if(Number.isInteger(v)&&v>=1&&v<=30)continue;
    if(rec(v)&&Object.keys(v).length===1&&typeof v.special==='string'&&v.special.trim())continue;

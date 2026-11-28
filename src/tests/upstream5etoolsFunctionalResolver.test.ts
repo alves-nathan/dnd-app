@@ -860,11 +860,53 @@ describe('functional creature undeclared movement',()=>{
 
 test('aggregates first invalid ability score shape without raw values',()=>{
  const {summarizeRuns}=require('../../scripts/5etools/functional-corpus-rehearsal');
- const raw:Record<string,unknown>=beast('Missing score');delete raw.str;
+ const raw=beast('Invalid score',{str:null});
  const secret='PRIVATE_FIXTURE_ABILITY';
  const result=buildFunctionalIndexed(fixture([raw,beast('Other',{dex:secret})]),'monster',['NEW']);
  expect(result.counts.NEW).toMatchObject({total:2,converted:0,blocked:2});
  const summary=summarizeRuns([{stage:'a5.2',result}])['a5.2'];
- expect(summary.projectionDiagnostics).toEqual({'invalidAbilityScore:abilityScore:missing':1,'invalidAbilityScore:abilityScore:string':1});
+ expect(summary.projectionDiagnostics).toEqual({'invalidAbilityScore:abilityScore:null':1,'invalidAbilityScore:abilityScore:string':1});
  expect(JSON.stringify(summary)).not.toContain(secret);
+});
+
+describe('functional creature undeclared ability scores',()=>{
+ const {convertCreature}=require('../../scripts/5etools/creature-converter');
+ const {describeProjection}=require('../../scripts/5etools/functional-creature-projection-diagnostics');
+ const source={id:'upstream:main:NEW',book:'Fixture',status:'needsReview',confidence:'importedNeedsReview',rulesEra:'2024',contentType:'official',precedenceScope:'official-dnd'};
+ const project=(raw:Record<string,unknown>,functional=true)=>convertCreature(record(raw),{entity:raw,lineage:[]},source,commit,{functional}).item;
+ test('keeps absence distinct from dynamic and explicit invalid scores',()=>{
+  const raw:Record<string,unknown>=beast('Fixture');delete raw.str;
+  const before=JSON.stringify(raw),i=project(raw);
+  expect(i.payload).not.toHaveProperty('abilityScores');
+  expect(i.payload.mechanics.upstreamCreature).not.toHaveProperty('str');
+  expect(i.payload.mechanics.upstreamCreature.dex).toBe(10);
+  expect(i.metadata.reviewCodes).toEqual(expect.arrayContaining(['abilityScoresNotDeclaredPending','runtimeCreatureIntegrationPending']));
+  expect(i.metadata.reviewCodes).not.toContain('dynamicAbilityScoresPending');
+  expect(JSON.stringify(raw)).toBe(before);
+  expect(()=>project(raw,false)).toThrow('invalidAbilityScore');
+  for(const dex of [null,undefined,0,31,'10',{}, {special:''}]){
+   expect(()=>project({...raw,dex})).toThrow('invalidAbilityScore');
+  }
+  expect(describeProjection('invalidAbilityScore',{...raw,dex:null})).toEqual({field:'abilityScore',category:'null'});
+  const mixed=project({...raw,dex:{special:'Fixture dynamic score'}});
+  expect(mixed.payload).not.toHaveProperty('abilityScores');
+  expect(mixed.metadata.reviewCodes).toEqual(expect.arrayContaining(['abilityScoresNotDeclaredPending','dynamicAbilityScoresPending']));
+  expect(project({...raw,str:12}).payload.abilityScores).toEqual({STR:12,DEX:10,CON:10,INT:3,WIS:10,CHA:6});
+ });
+ test('stages review-only base, copy and version without synthesizing undeclared statistics',()=>{
+  const raw:Record<string,unknown>=beast('Base',{_versions:[{name:'Variant',source:'NEW',size:['L']}]});
+  for(const k of ['ac','hp','speed','str','dex','con','int','wis','cha'])delete raw[k];
+  const child={name:'Child',source:'NEW',_copy:{name:'Base',source:'NEW'}};
+  const before=JSON.stringify([raw,child]),r=buildFunctionalIndexed(fixture([raw,child]),'monster',['NEW']);
+  expect(r.counts.NEW).toMatchObject({total:2,converted:2,blocked:0,versionsConverted:1});
+  expect(r.packs[0].items).toHaveLength(3);
+  for(const i of r.packs[0].items){
+   expect(i.payload).not.toHaveProperty('abilityScores');
+   expect(i.payload.mechanics.upstreamCreature).not.toHaveProperty('str');
+   expect(i.metadata.reviewCodes).toEqual(expect.arrayContaining(['armorClassNotDeclaredPending','hitPointsNotDeclaredPending','movementNotDeclaredPending','abilityScoresNotDeclaredPending']));
+  }
+  expect(r.packs[0].metadata.activation).toBe('review-required');
+  expect(stageImportV3(r.packs[0]).ok).toBe(true);
+  expect(JSON.stringify([raw,child])).toBe(before);
+ });
 });
