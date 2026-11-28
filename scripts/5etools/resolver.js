@@ -160,7 +160,11 @@ function literalReplacement(m, options = {}) {
     const prefix=/^\(\^\| \)([A-Za-z]+(?: [A-Za-z]+)*)$/.exec(m.replace);
     if(boundary&&!m.with.includes('$')){
       re=new RegExp('\\b'+boundary[1]+'\\b',flags);replacement=()=>m.with;
-    }else if(leadingBoundary&&!m.with.includes('&&!m.with.includes('$')&&alternatives[1].split('|').every(x=>words.test(x))){
+    }else if(leadingBoundary&&!m.with.includes('$')){
+      // PSZ reskins intentionally match the start of inflected words.
+      // Build the fixed boundary from validated ASCII words only.
+      re=new RegExp('\\b'+leadingBoundary[1],flags);replacement=()=>m.with;
+    }else if(alternatives&&!m.with.includes('$')&&alternatives[1].split('|').every(x=>words.test(x))){
       re=new RegExp('(?:'+alternatives[1].split('|').join('|')+')'+(alternatives[2]??''),flags);replacement=()=>m.with;
     }else if(prefix&&m.with.startsWith('$1')&&!m.with.slice(2).includes('$')){
       re=new RegExp('(^| )'+prefix[1],flags);replacement=(_,space)=>space+m.with.slice(2);

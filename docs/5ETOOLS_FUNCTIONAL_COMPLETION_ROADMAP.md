@@ -271,3 +271,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_29.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_29.md)
 ## Handoff 19A.2h.4d.22
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_30.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_30.md). Fronteira inicial literal de palavra para quatro reskins PSZ. Próxima 19A.2h.4d.23: medir delta e avançar nas lacunas restantes de itens/origem. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.22a
+
+Ver correção em [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_30.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_30.md). Erro de sintaxe na edição de resolver.js corrigido, ensaio direcionado repetido no novo CI. Próxima 19A.2h.4d.23 após checks verdes.
