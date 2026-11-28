@@ -30,7 +30,13 @@ function sourceFor(code,book) {
     rulesEra:pilot[code],contentType:'official',precedenceScope:'official-dnd',
     publication:{precision:'day',date,year:Number(date.slice(0,4)),evidence:'5etools:publicationIndex'}};
 }
-function armor(e,notes) {
+function armor(e,notes,options) {
+  // V3 requires an armorClass field. For an undeclared upstream AC,
+  // preserve absence as an explicit review object, never a numeric default.
+  if(options.functional===true&&!own(e,'ac')){
+    notes.add('armorClassNotDeclaredPending');
+    return {status:'notDeclared'};
+  }
   if(!Array.isArray(e.ac)||!e.ac.length) fail('invalidAC');
   if(e.ac.length===1) {
     const a=e.ac[0];
@@ -173,8 +179,13 @@ function projectCreature(recordEntry,resolved,source,commit,options) {
   const e=resolved.entity,notes=new Set(['effectSemanticsPending','precedencePending','runtimeCreatureIntegrationPending']);
   const metrics={actions:0,simpleAttacks:0,multiattacks:0};
   if(source.rulesEra==='unknown') notes.add('rulesEraPending');
-  if(!Array.isArray(e.size)||!e.size.length||!e.size.every(x=>own(sizeNames,x))) fail('unsupportedSize');
-  const sizes=e.size.map(x=>sizeNames[x]);
+  // Legacy scalar size codes have the same meaning as a singleton array.
+  // Restrict this to recognized codes; do not choose or infer variable sizes.
+  const scalarSize=options.functional===true&&typeof e.size==='string'&&own(sizeNames,e.size);
+  const rawSizes=scalarSize?[e.size]:e.size;
+  if(!Array.isArray(rawSizes)||!rawSizes.length||!rawSizes.every(x=>typeof x==='string'&&own(sizeNames,x))) fail('unsupportedSize');
+  const sizes=rawSizes.map(x=>sizeNames[x]);
+  if(scalarSize)notes.add('scalarSizeRepresentation');
   if(sizes.length>1) notes.add('multipleSizes');
   const challengeRaw=record(e.cr)?e.cr.cr:e.cr;
   const n=crNumber(challengeRaw);
@@ -196,7 +207,7 @@ function projectCreature(recordEntry,resolved,source,commit,options) {
   if(e.trait) notes.add('traitSemanticsPending');
   if(e.initiative) notes.add('initiativeSemanticsPending');
   if(e.summonedBySpell||e.summonedByClass) notes.add('summonScalingPending');
-  const creatureType=typeOf(e,notes,options),armorClass=armor(e,notes),hitPoints=hp(e,notes),movement=speed(e,notes),scoreProjection=scores(e,notes,options);
+  const creatureType=typeOf(e,notes,options),armorClass=armor(e,notes,options),hitPoints=hp(e,notes),movement=speed(e,notes),scoreProjection=scores(e,notes,options);
   const payload={
     size:sizes.length===1?sizes[0]:sizes,creatureType,
     armorClass,hitPoints,speed:movement,

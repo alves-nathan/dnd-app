@@ -665,3 +665,53 @@ describe('functional creature exceptional projection and text diagnostics',()=>{
   expect(JSON.stringify(s)).not.toContain(secret);
  });
 });
+
+describe('functional creature scalar size and undeclared armor class',()=>{
+ const {convertCreature}=require('../../scripts/5etools/creature-converter');
+ const source={id:'upstream:main:NEW',book:'Fixture',status:'needsReview',confidence:'importedNeedsReview',rulesEra:'2024',contentType:'official',precedenceScope:'official-dnd'};
+ const project=(raw:Record<string,unknown>,functional=true)=>convertCreature(record(raw),{entity:raw,lineage:[]},source,commit,{functional}).item;
+ test('normalizes only recognized scalar size codes without losing the original representation',()=>{
+  for(const [size,label] of [['T','Tiny'],['S','Small'],['M','Medium'],['L','Large'],['H','Huge'],['G','Gargantuan']]){
+   const raw=beast('Fixture',{size}),item=project(raw);
+   expect(item.payload.size).toBe(label);
+   expect(item.payload.mechanics.upstreamCreature.size).toBe(size);
+   expect(item.metadata.reviewCodes).toContain('scalarSizeRepresentation');
+   expect(()=>project(raw,false)).toThrow('unsupportedSize');
+  }
+  for(const size of ['V','Medium','m','',{},null,[],['V']]){
+   expect(()=>project(beast('Fixture',{size}))).toThrow('unsupportedSize');
+  }
+ });
+ test('marks absent AC as unresolved rather than assigning a default; rejects explicit invalid values',()=>{
+  const raw:Record<string,unknown>=beast('Fixture');
+  delete raw.ac;
+  const before=JSON.stringify(raw),item=project(raw);
+  expect(item.payload.armorClass).toEqual({status:'notDeclared'});
+  expect(item.payload.mechanics.upstreamCreature).not.toHaveProperty('ac');
+  expect(item.metadata.reviewCodes).toEqual(expect.arrayContaining(['armorClassNotDeclaredPending','runtimeCreatureIntegrationPending']));
+  expect(JSON.stringify(raw)).toBe(before);
+  expect(()=>project(raw,false)).toThrow('invalidAC');
+  for(const ac of [null,undefined,[],12,'12',[null],['fixture']]){
+   expect(()=>project({...raw,ac})).toThrow('invalidAC');
+  }
+  expect(project({...raw,ac:[13]}).payload.armorClass).toBe(13);
+ });
+ test('retains both formats in review-only base and version outputs and passes staging',()=>{
+  const raw:Record<string,unknown>=beast('Base',{size:'M',_versions:[{name:'Variant',source:'NEW',size:'L'}]});
+  delete raw.ac;
+  const s=fixture([raw]),before=JSON.stringify(raw);
+  const r=buildFunctionalIndexed(s,'monster',['NEW']);
+  expect(r.counts.NEW).toMatchObject({total:1,converted:1,blocked:0,versionsConverted:1});
+  const items=r.packs[0].items;
+  expect(items.find((i:any)=>i.name==='Base').payload.size).toBe('Medium');
+  expect(items.find((i:any)=>i.name==='Variant').payload.size).toBe('Large');
+  for(const item of items){
+   expect(item.payload.armorClass).toEqual({status:'notDeclared'});
+   expect(item.payload.mechanics.upstreamCreature).not.toHaveProperty('ac');
+   expect(item.metadata.reviewCodes).toContain('armorClassNotDeclaredPending');
+  }
+  expect(r.packs[0].metadata.activation).toBe('review-required');
+  expect(stageImportV3(r.packs[0]).ok).toBe(true);
+  expect(JSON.stringify(raw)).toBe(before);
+ });
+});

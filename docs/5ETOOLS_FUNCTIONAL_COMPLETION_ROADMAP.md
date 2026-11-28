@@ -216,3 +216,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_19.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_19.md)
 ## Handoff 19A.2h.4d.12
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_20.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_20.md). Diagnóstico seguro de AC/size e famílias de padrões textuais; 415/418 versões emitidas no ensaio anterior. Próxima 19A.2h.4d.13: resolver formatos comprovados e avançar para itens. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.13
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_21.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_21.md). AC não declarado e tamanho escalar reconhecido como projeção de consulta. Próxima 19A.2h.4d.14: medir delta e avaliar últimas transformações textuais. A3/A4/A5 pendentes.
