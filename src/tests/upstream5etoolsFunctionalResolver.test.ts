@@ -910,3 +910,33 @@ describe('functional creature undeclared ability scores',()=>{
   expect(JSON.stringify([raw,child])).toBe(before);
  });
 });
+
+describe('functional creature wildcard selected entry names',()=>{
+ const {applyMods}=require('../../scripts/5etools/resolver');
+ const opts={functional:true,creature:true};
+ const mod={mode:'replaceTxt',props:['name'],replace:'Fixture Beast',with:'Fixture Spirit'};
+ test('changes outer entry names only, not identity, prose, headers or nested names',()=>{
+  const raw={name:'Fixture Beast',trait:[{name:'Fixture Beast Form',entries:['Fixture Beast prose',{name:'Fixture Beast nested',entries:['Fixture Beast']}]}],action:[{name:'Fixture Beast Strike',entries:['Fixture Beast']}],actionHeader:['Fixture Beast'],bonus:[{entries:['Fixture Beast']}],legendary:[{name:'{@creature Fixture Beast} and Fixture Beast',entries:['Fixture Beast']}]};
+  const before=JSON.stringify(raw),out=applyMods(JSON.parse(before),{'*':mod},opts);
+  expect(out).toEqual({...raw,trait:[{...raw.trait[0],name:'Fixture Spirit Form'}],action:[{...raw.action[0],name:'Fixture Spirit Strike'}],legendary:[{...raw.legendary[0],name:'{@creature Fixture Beast} and Fixture Spirit'}]});
+  expect(JSON.stringify(raw)).toBe(before);
+  for(const extra of [{props:['entries']},{props:['name',null]},{replace:'Fixture .*'},{with:'$1'},{flags:'i'},{tagInsensitive:true}]){
+   expect(()=>applyMods(JSON.parse(before),{'*':{...mod,...extra}},opts)).toThrow();
+  }
+  expect(()=>applyMods(JSON.parse(before),{'*':mod})).toThrow();
+  expect(()=>applyMods(JSON.parse(before),{'*':mod},{functional:true,item:true})).toThrow();
+  expect(()=>applyMods({action:[{name:42}]},{'*':mod},opts)).toThrow();
+ });
+ test('applies ordered prose and name replacements to a selected copy and stages it',()=>{
+  const base=beast('Base',{trait:[{name:'Fixture Beast Form',entries:['The Fixture Beast changes.']}],action:[{name:'Fixture Beast Strike',entries:['The Fixture Beast attacks.']}]});
+  const child={name:'Child',source:'NEW',_copy:{name:'Base',source:'NEW',_mod:{'*':[{mode:'replaceTxt',replace:'fixture beast',with:'fixture spirit',flags:'i'},mod]}}};
+  const before=JSON.stringify([base,child]),r=buildFunctionalIndexed(fixture([base,child]),'monster',['NEW']);
+  expect(r.counts.NEW).toMatchObject({total:2,converted:2,blocked:0});
+  const pack=r.packs[0],i=pack.items.find((x:any)=>x.name==='Child');
+  expect(i.payload.mechanics.upstreamCreature.trait).toEqual([{name:'Fixture Spirit Form',entries:['The fixture spirit changes.']}]);
+  expect(i.payload.mechanics.upstreamCreature.action).toEqual([{name:'Fixture Spirit Strike',entries:['The fixture spirit attacks.']}]);
+  expect(i.provenance.lineage).toHaveLength(1);
+  expect(stageImportV3(pack).ok).toBe(true);
+  expect(JSON.stringify([base,child])).toBe(before);
+ });
+});

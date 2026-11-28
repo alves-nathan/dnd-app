@@ -261,3 +261,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_27.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_27.md)
 ## Handoff 19A.2h.4d.20
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_28.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_28.md). Atributos ausentes preservados sem array parcial nem defaults. Próxima 19A.2h.4d.21: medir delta, investigar wildcard restantes e lacunas de itens. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.21
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_29.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_29.md). Wildcard funcional com seleção exclusiva de nomes de entradas. Próxima 19A.2h.4d.22: medir delta e investigar quatro padrões regex restantes e lacunas de itens. A3/A4/A5 pendentes.

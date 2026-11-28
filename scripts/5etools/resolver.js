@@ -325,6 +325,28 @@ function applyMods(entity, mods, options = {}) {
       if(options.functional&&applyFunctionalOperation(entity,prop,parts,m))continue;
       if(prop==='*'){
         if(m.mode!=='replaceTxt')fail('unsupportedModPath',prop);
+        // Pinned creature reskin selects only outer entry names (props:["name"]).
+        // The preceding ordinary wildcard may change prose; this operation
+        // must not repeat it or change entity identity or nested names.
+        if(options.functional===true&&options.creature===true&&own(m,'props')){
+          if(!Array.isArray(m.props)||m.props.length!==1||m.props[0]!=='name'||
+            typeof m.replace!=='string'||typeof m.with!=='string'||!/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(m.replace)||
+            !/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(m.with)||m.flags!==undefined||m.tagInsensitive!==undefined)
+            fail('unsupportedTextReplacement',prop);
+          const {props,...literal}=m,replace=literalReplacement(literal,options);
+          for(const field of copyEntryProps){
+            if(!own(entity,field))continue;
+            if(!Array.isArray(entity[field]))fail('invalidModTarget',prop);
+            entity[field]=entity[field].map(entry=>{
+              if(typeof entry==='string')return entry;
+              if(!isRecord(entry))fail('unsupportedTextStructure',prop);
+              if(!own(entry,'name'))return entry;
+              if(typeof entry.name!=='string')fail('unsupportedTextStructure',prop);
+              return {...entry,name:replace(entry.name)};
+            });
+          }
+          continue;
+        }
         // Validate even if no entry properties exist.
         literalReplacement(m,options);
         for(const field of copyEntryProps)replaceText(entity,[field],m,options);
