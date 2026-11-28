@@ -10,7 +10,7 @@ function describeVersionScope(r,value,sourceDecisions){
  const result=[];
  for(const [containerIndex,container] of value._versions.entries()){
   let specs;
-  try{specs=versionSpecs(container);}catch(e){specs=[{implementation:null,status:e.code||'versionExpansionError'}];}
+  try{specs=versionSpecs(container,{functional:r.kind==='monster'});}catch(e){specs=[{implementation:null,status:e.code||'versionExpansionError'}];}
   for(const v of specs){
    const source=text(v.spec?.source)?v.spec.source:null,name=text(v.spec?.name)?v.spec.name:null,sourceId=JSON.stringify([r.origin,source]);
    const decision=sourceDecisions.get(sourceId);

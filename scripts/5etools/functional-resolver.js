@@ -18,7 +18,7 @@ function expandFunctionalVersions(record,resolved,existingKeys,authorize){
  const candidates=[],diagnostics=[];
  for(const [containerIndex,container] of (resolved.versions??[]).entries()){
   let specs;
-  try{specs=versionSpecs(container);}
+  try{specs=versionSpecs(container,{functional:record.kind==='monster'});}
   catch(e){diagnostics.push({containerIndex,implementation:null,code:e.code||'versionExpansionError'});continue;}
   for(const v of specs){
    const location={containerIndex,implementation:v.implementation};

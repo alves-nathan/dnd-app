@@ -563,3 +563,7 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_1.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_1.md). 
 ## 19A.2h.3 — evidências de edição e variantes de itens
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_2.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_2.md). Ensaio anterior aprovado: 14156 itens, 12281 referências. Famílias de publicação revisadas explicitamente, fontes não classificadas isoladas e subset de transformações de variantes sem execução de expressão arbitrária. Ensaio direcionado mede impacto.
+
+## 19A.2h.4a — variáveis e operações de criaturas
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_3.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_3.md). Ensaio anterior 15311 itens, 12281 referências, zero staging errors. Subset determinístico de variáveis e modifiers de criaturas, pré-mod state, sem eval. Próximo cross-owner e versões restantes.

@@ -1,0 +1,105 @@
+'use strict';
+// Deterministic subset of 5e.tools variableResolver and creature copy modifiers.
+// Never evaluates upstream JS, arbitrary formulae or runtime-dependent stats.
+const rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const bad=new Set(['__proto__','prototype','constructor']);
+const fail=code=>{throw Object.assign(Error(code),{code});};
+const abilities=new Set(['str','dex','con','int','wis','cha']);
+const skills=Object.freeze({athletics:'str',acrobatics:'dex','sleight of hand':'dex',stealth:'dex',arcana:'int',history:'int',investigation:'int',nature:'int',religion:'int','animal handling':'wis',insight:'wis',medicine:'wis',perception:'wis',survival:'wis',deception:'cha',intimidation:'cha',performance:'cha',persuasion:'cha'});
+const sizes=['T','S','M','L','H','G'];
+const numeric=x=>typeof x==='number'?x:typeof x==='string'&&/^[+-]?\d+$/.test(x)?Number(x):NaN;
+function ability(entity,key){
+ if(!abilities.has(key)||!Number.isInteger(entity[key])||entity[key]<1||entity[key]>30)fail('dynamicAbilityPending');
+ return Math.floor((entity[key]-10)/2);
+}
+function proficiency(entity){
+ const raw=rec(entity.cr)?entity.cr.cr:entity.cr;
+ const n=typeof raw==='string'&&['1/8','1/4','1/2'].includes(raw)?({ '1/8':0.125,'1/4':0.25,'1/2':0.5})[raw]:numeric(raw);
+ if(entity.pbNote!==undefined||!Number.isFinite(n)||n<0||n>30||n>=1&&!Number.isInteger(n)||n<1&&![0,0.125,0.25,0.5].includes(n))fail('dynamicProficiencyPending');
+ return n<5?2:Math.ceil(n/4)+1;
+}
+function shortName(entity,title){
+ if(typeof entity.name!=='string'||!entity.name.trim()||entity.name.includes('<$')||entity.name.includes('{@'))fail('dynamicNamePending');
+ const named=entity.isNamedCreature===true,prefix=named?'':title?'The ':'the ';
+ if(entity.shortName===true)return prefix+entity.name;
+ if(entity.shortName!==undefined&&entity.shortName!==false&&entity.shortName!==null&&typeof entity.shortName!=='string')fail('dynamicNamePending');
+ if(entity.shortName){
+  if(entity.shortName.includes('<$')||entity.shortName.includes('{@'))fail('dynamicNamePending');
+  // Upstream title-casing of multiword proper names is not approximated.
+  if(named&&title&&!/^[A-Za-z]+$/.test(entity.shortName))fail('dynamicNamePending');
+  return prefix+(named?(title?entity.shortName[0].toUpperCase()+entity.shortName.slice(1).toLowerCase():entity.shortName):entity.shortName.toLowerCase());
+ }
+ const base=entity.name.split(',')[0].replace(/(?:adult|ancient|young) \w+ (dragon|dracolich)/gi,'$1');
+ return prefix+(named?base.split(' ')[0]:base.toLowerCase());
+}
+function sizeMultiplier(entity){
+ if(!Array.isArray(entity.size)||entity.size.length!==1||!sizes.includes(entity.size[0]))fail('dynamicSizePending');
+ return ({L:2,H:3,G:4})[entity.size[0]]??1;
+}
+function resolveToken(entity,token){
+ const [mode,detail,...rest]=token.split('__');
+ if(rest.length)fail('dynamicValuePending');
+ if(mode==='name'&&detail===undefined&&typeof entity.name==='string'&&entity.name.trim())return entity.name;
+ if(['short_name','title_short_name'].includes(mode)&&detail===undefined)return shortName(entity,mode==='title_short_name');
+ if(['dc','spell_dc'].includes(mode))return String(8+ability(entity,detail)+proficiency(entity));
+ if(mode==='to_hit'){const n=ability(entity,detail)+proficiency(entity);return (n>=0?'+':'')+n;}
+ if(mode==='damage_mod'){const n=ability(entity,detail);return n===0?'':n>0?' + '+n:' - '+Math.abs(n);}
+ if(mode==='size_mult'){
+  if(detail===undefined)return String(sizeMultiplier(entity));
+  if(!/^\d+(?:\.\d+)?$/.test(detail))fail('dynamicValuePending');
+  const n=Math.floor(sizeMultiplier(entity)*Number(detail));if(!Number.isSafeInteger(n))fail('dynamicValuePending');return String(n);
+ }
+ if(mode==='damage_avg'){
+  const m=/^(\d+(?:\.\d+)?)\s*([+-])\s*(str|dex|con|int|wis|cha)$/.exec(detail??'');
+  if(!m)fail('dynamicValuePending');
+  const n=Math.floor(Number(m[1])+(m[2]==='+'?1:-1)*ability(entity,m[3]));
+  if(!Number.isSafeInteger(n))fail('dynamicValuePending');return String(n);
+ }
+ fail('dynamicValuePending');
+}
+function resolveCreatureModVariables(entity,mods){
+ function walk(v){
+  if(typeof v==='string'){
+   const out=v.replace(/<\$([^$<>]+)\$>/g,(_,token)=>resolveToken(entity,token));
+   if(out.includes('<$')||out.includes('{{'))fail('dynamicValuePending');
+   return out;
+  }
+  if(Array.isArray(v))return v.map(walk);
+  if(rec(v)){
+   const out={};
+   for(const [k,x] of Object.entries(v)){
+    if(bad.has(k)||k.includes('<$')||k.includes('{{'))fail('unsafeProperty');
+    out[k]=walk(x);
+   }
+   return out;
+  }
+  return v;
+ }
+ return walk(mods);
+}
+function applyCreatureRootOperation(entity,m){
+ const allowed=keys=>Object.keys(m).every(k=>keys.includes(k));
+ if(['addSaves','addSkills','addAllSaves','addAllSkills'].includes(m.mode)){
+  const saves=m.mode.endsWith('Saves'),field=saves?'saves':'skills',target=saves?'save':'skill';
+  if(!allowed(['mode',field]))fail('invalidModTarget');
+  const mapping=m.mode.startsWith('addAll')?Object.fromEntries((saves?[...abilities]:Object.keys(skills)).map(k=>[k,m[field]])):m[field];
+  if(!rec(mapping)||!Object.keys(mapping).length||entity[target]!==undefined&&!rec(entity[target]))fail('invalidModTarget');
+  const previous=entity[target]??{},next={...previous};
+  for(const [key,mode] of Object.entries(mapping)){
+   const attr=saves?(abilities.has(key)?key:null):own(skills,key)?skills[key]:null;
+   if(!attr||![1,2].includes(mode))fail('invalidModTarget');
+   const value=ability(entity,attr)+mode*proficiency(entity);
+   if(own(previous,key)&&!Number.isSafeInteger(numeric(previous[key])))fail('invalidModTarget');
+   if(!own(previous,key)||numeric(previous[key])<value)next[key]=value>=0?'+'+value:value;
+  }
+  entity[target]=next;return true;
+ }
+ if(m.mode==='maxSize'){
+  if(!allowed(['mode','max'])||!sizes.includes(m.max)||!Array.isArray(entity.size)||!entity.size.length||entity.size.some(x=>!sizes.includes(x)))fail('invalidModTarget');
+  const selected=[...entity.size].sort((a,b)=>sizes.indexOf(a)-sizes.indexOf(b)).filter(x=>sizes.indexOf(x)<=sizes.indexOf(m.max));
+  entity.size=selected.length?selected:[m.max];return true;
+ }
+ return false;
+}
+module.exports={resolveCreatureModVariables,applyCreatureRootOperation};

@@ -118,3 +118,43 @@ test('binds cross-source versions to selected source and parent, preserves targe
  const excluded={...descriptor,disposition:'excluded'};
  expect(describeVersionScope(excluded,parent,decisions).every((v:any)=>v.disposition==='parentNotIncluded')).toBe(true);
 });
+
+describe('functional creature variable and proficiency transformations',()=>{
+ test('evaluates only supported variables against the merged pre-mod stat block',()=>{
+  const base=beast('Base',{str:16,cha:14,cr:'5',trait:[{name:'Fixture trait',entries:['Original']}]});
+  const child={name:'Child Beast',source:'NEW',_copy:{name:'Base',source:'NEW',_templates:[{name:'Fixture template',source:'NEW'}],_mod:{str:{mode:'setProp',value:20},trait:{mode:'appendArr',items:[{name:'Fixture attack',entries:['<$title_short_name$> uses {@hit <$to_hit__str$>} and {@dc <$spell_dc__cha$>}; <$damage_avg__2.5+str$> ({@damage 1d4<$damage_mod__str$>}).']}]}}}};
+  const template={name:'Fixture template',source:'NEW',apply:{_root:{cha:18},_mod:{_:{mode:'addSaves',saves:{str:1,cha:2}}}}};
+  const snapshot=fixture([base,child],[template]),rows=[record(base),record(child,1)];
+  const result=createFunctionalResolver(snapshot,rows).resolve(rows[1]);
+  expect(result.entity.trait[1].entries).toEqual(['The child beast uses {@hit +6} and {@dc 15}; 5 ({@damage 1d4 + 3}).']);
+  expect(result.entity.str).toBe(20);
+  expect(result.entity.save).toEqual({str:'+8',cha:'+10'});
+  expect(result.templateLineage).toHaveLength(1);
+  const converted=buildFunctionalIndexed(snapshot,'monster',['NEW']);
+  expect(converted.counts.NEW).toMatchObject({total:2,converted:2,blocked:0});
+  expect(stageImportV3(converted.packs[0]).ok).toBe(true);
+ });
+ test('adds exact skill bonuses without reducing existing values and caps size',()=>{
+  const {applyMods}=require('../../scripts/5etools/resolver');
+  const e=beast('Fixture',{str:14,dex:8,cr:'9',size:['H','M'],skill:{athletics:'+12'}});
+  const m={_:[{mode:'addSkills',skills:{athletics:1,stealth:2}},{mode:'maxSize',max:'L'}]};
+  expect(()=>applyMods(JSON.parse(JSON.stringify(e)),m)).toThrow();
+  const out=applyMods(JSON.parse(JSON.stringify(e)),m,{functional:true,creature:true});
+  expect(out.skill).toEqual({athletics:'+12',stealth:'+7'});
+  expect(out.size).toEqual(['M']);
+  expect(()=>applyMods({...e,cr:'unknown'},m,{functional:true,creature:true})).toThrow();
+  expect(()=>applyMods(e,{_:{mode:'addSkills',skills:{constructor:1}}},{functional:true,creature:true})).toThrow();
+ });
+ test('does not evaluate arbitrary expressions or unknown variables, and allows a monster version level as data',()=>{
+  const {applyMods}=require('../../scripts/5etools/resolver');
+  const parent=beast('Fixture',{_versions:[{name:'Variant',source:'NEW',level:3,_mod:{trait:{mode:'appendArr',items:[{name:'Dynamic trait',entries:['<$title_short_name$> {@dc <$dc__str$>}']}]}}}]});
+  const r=record(parent),resolved=createFunctionalResolver(fixture([parent]),[r]).resolve(r);
+  const v=expandFunctionalVersions(r,resolved,new Set([r.id]));
+  expect(v.diagnostics).toEqual([]);
+  expect(v.candidates[0].entity.level).toBe(3);
+  expect(v.candidates[0].entity.trait[0].entries).toEqual(['The variant {@dc 10}']);
+  for(const token of ['<$damage_avg__1+process.exit()$>','<$unknown$>','<$dc__foo$>']){
+   expect(()=>applyMods(beast('Fixture'),{trait:{mode:'appendArr',items:[{name:'Fixture',entries:[token]}]}},{functional:true,creature:true})).toThrow();
+  }
+ });
+});

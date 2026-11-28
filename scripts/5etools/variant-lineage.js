@@ -15,10 +15,10 @@ const safe=k=>!['__proto__','prototype','constructor'].includes(k);
 const coordinate=r=>({origin:r.origin,path:r.path,index:r.index,blob:r.blob,kind:r.kind,key:r.key});
 const templatePath='data/bestiary/template.json';
 const identFields=['name','shortName','source','className','classSource','subclassShortName','subclassSource','raceName','raceSource','level'];
-function checked(value){
-  if(typeof value==='string'&&(/\{\{|\<\$/.test(value)))fail('dynamicValuePending');
-  if(Array.isArray(value))value.forEach(checked);
-  else if(rec(value))for(const [k,v] of Object.entries(value)){if(!safe(k))fail('unsafeProperty');checked(v);}
+function checked(value,allowModVariables=false){
+  if(typeof value==='string'&&(/\{\{/.test(value)||!allowModVariables&&value.includes('<$')))fail('dynamicValuePending');
+  if(Array.isArray(value))value.forEach(v=>checked(v,allowModVariables));
+  else if(rec(value))for(const [k,v] of Object.entries(value)){if(!safe(k)||k.includes('<$')||k.includes('{{'))fail('unsafeProperty');checked(v,allowModVariables);}
 }
 function createTemplateIndex(snapshot){
   const map=new Map();
@@ -34,10 +34,10 @@ function createTemplateIndex(snapshot){
   }
   return map;
 }
-function appendMods(target,mods){
+function appendMods(target,mods,allowModVariables=false){
   if(mods===undefined)return;
   if(!rec(mods))fail('invalidTemplateMods');
-  checked(mods);
+  checked(mods,allowModVariables);
   for(const [k,v] of Object.entries(mods)){
     if(!safe(k))fail('unsafeProperty');
     target[k]=[...(target[k]||[]),...(Array.isArray(v)?clone(v):[clone(v)])];
@@ -59,7 +59,7 @@ function previewExternalTemplate(r,resolver,templates,options={}){
   const base={...parent,entity:resolved.entity};
   const child={...r,entity:{...entity,_copy:Object.fromEntries(Object.entries(meta).filter(([k])=>k!=='_mod'&&k!=='_templates'))}};
   const merged=makeResolver([base,child]).resolve(child).entity;
-  appendMods(mods,meta._mod);
+  appendMods(mods,meta._mod,options.functional===true&&r.kind==='monster');
   for(const ref of meta._templates){
     if(!rec(ref)||Object.keys(ref).some(k=>!['name','source'].includes(k)))fail('invalidTemplateReference');
     const key=identity(r.kind+'Template',ref),matches=templates.get(JSON.stringify(['main',key]))||[];
@@ -75,9 +75,9 @@ function previewExternalTemplate(r,resolver,templates,options={}){
         if(!rootKeys.has(k))merged[k]=clone(v);
       }
     }
-    appendMods(mods,a._mod);lineage.push(coordinate(t));
+    appendMods(mods,a._mod,options.functional===true&&r.kind==='monster');lineage.push(coordinate(t));
   }
-  applyMods(merged,mods,options);
+  applyMods(merged,mods,{...options,creature:r.kind==='monster'});
   if(identity(r.kind,merged)!==r.key)fail('identityChangedByMod');
   if(merged._copy||merged._versions||merged._templates||merged._mod)fail('nestedTemplateOrVersionPending');
   return {entity:merged,baseLineage:[parent.id,...resolved.lineage],templateLineage:lineage};
@@ -94,7 +94,14 @@ function substitute(value,vars){
   }
   return value;
 }
-function versionSpecs(container){
+function checkedVersionSpec(spec,options){
+  if(!rec(spec))fail('invalidVersion');
+  for(const [k,v] of Object.entries(spec)){
+    if(!safe(k)||k.includes('<$')||k.includes('{{'))fail('unsafeProperty');
+    checked(v,options.functional===true&&k==='_mod');
+  }
+}
+function versionSpecs(container,options={}){
   if(!rec(container))fail('invalidVersion');
   if(own(container,'_abstract')||own(container,'_implementations')){
     if(!rec(container._abstract)||!Array.isArray(container._implementations)||!container._implementations.length||
@@ -106,7 +113,7 @@ function versionSpecs(container){
         // The abstract's operations are inherited unless explicitly replaced by the implementation.
         const a=substitute(container._abstract,impl._variables||{}),b=clone(impl);
         delete b._variables;
-        const spec={...a,...b};checked(spec);
+        const spec={...a,...b};checkedVersionSpec(spec,options);
         return {implementation:index,spec};
       }catch(e){return {implementation:index,status:e.code||'versionError'};}
     });
@@ -115,7 +122,7 @@ function versionSpecs(container){
 }
 function previewVersion(parent,baseEntity,spec,existingKeys,options={}){
   if(!rec(spec)||Object.keys(spec).some(k=>!safe(k)||k.startsWith('_')&&!['_mod','_preserve'].includes(k)))fail('unsupportedVersionMetadata');
-  checked(spec);
+  checkedVersionSpec(spec,options);
   if(!norm(spec.name)||!norm(spec.source))fail('versionIdentityPending');
   const base=clone(baseEntity);
   for(const k of ['_versions','hasToken','hasFluff','hasFluffImages'])delete base[k];
@@ -127,7 +134,8 @@ function previewVersion(parent,baseEntity,spec,existingKeys,options={}){
   // Owner fields are inherited, never invented. A changed owner is not a simple version.
   const child=clone(spec);
   for(const k of identFields.filter(k=>!['name','source','shortName'].includes(k))){
-    if(own(child,k)&&child[k]!==base[k])fail('versionOwnerChangePending');
+    // A monster's level is data, not an identity discriminator.
+    if(own(child,k)&&child[k]!==base[k]&&!(options.functional&&parent.kind==='monster'&&k==='level'))fail('versionOwnerChangePending');
     if(!own(child,k)&&own(base,k))child[k]=base[k];
   }
   const key=identity(parent.kind,child),id=JSON.stringify([parent.origin,key]);

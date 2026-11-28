@@ -127,3 +127,7 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_1.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_1.md). 
 ## Handoff 19A.2h.3
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_2.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_2.md). Revisão de edição/classificação Main e variantes com aritmética literal/merge flat. Próxima 19A.2h.4: medir delta, corrigir resolver dinâmico e referências cross-owner, espécies e demais lacunas; A3/A4/A5 pendentes.
+
+## Handoff 19A.2h.4a
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_3.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_3.md). Resolver de variáveis de criaturas e operações de proficiência/tamanho; próximo 19A.2h.4b: avaliar delta real e tratar cross-owner, espécies e restantes variantes. A3/A4/A5 pendentes.

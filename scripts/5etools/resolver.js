@@ -4,6 +4,7 @@
 const { openSnapshot } = require('./inventory');
 const fs = require('node:fs');
 const { isDeepStrictEqual } = require('node:util');
+const {resolveCreatureModVariables,applyCreatureRootOperation}=require('./functional-creature-mods');
 const path = require('node:path');
 const kinds = new Set(['class','subclass','classFeature','subclassFeature','race','subrace','background','feat','spell','monster','item','baseitem','itemGroup','magicvariant','optionalfeature','condition','disease','status','action','variantrule','legendaryGroup','reward','vehicle','trap','hazard','object','psionic','charoption','facility','itemProperty','itemType','itemMastery','language','skill','sense','table','tableGroup','deck','card','deity','cult','boon']);
 const isRecord = x => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -213,6 +214,8 @@ function applyFunctionalOperation(entity,prop,parts,m){
 }
 function applyMods(entity, mods, options = {}) {
   if (!isRecord(mods)) fail('unsupportedMod','Expected modification object');
+  // Upstream resolves all modifier variables against the merged pre-mod state.
+  if(options.functional&&options.creature&&JSON.stringify(mods).includes('<$'))mods=resolveCreatureModVariables(entity,mods);
   // Upstream applies named paths first, then root operations, then entry wildcard.
   const rank = p => p === '*' ? 2 : p === '_' ? 1 : 0;
   for (const [prop, ops] of Object.entries(mods).sort(([a],[b])=>rank(a)-rank(b))) {
@@ -226,6 +229,7 @@ function applyMods(entity, mods, options = {}) {
       }
       if (!isRecord(m) || typeof m.mode !== 'string') fail('unsupportedMod',prop);
       if (JSON.stringify(m).includes('<$')) fail('unsupportedDynamicMod',prop);
+      if(options.functional&&options.creature&&prop==='_'&&applyCreatureRootOperation(entity,m))continue;
       if(options.functional&&applyFunctionalOperation(entity,prop,parts,m))continue;
       if(prop==='*'){
         if(m.mode!=='replaceTxt')fail('unsupportedModPath',prop);
@@ -344,7 +348,7 @@ function makeResolver(records, options = {}) {
         templateLineage=[...(parent.templateLineage||[]),...result.templateLineage];
       }else{
         entity = merge(r.kind,parent.entity,entity);
-        if (meta._mod) applyMods(entity,meta._mod,{functional:options.functionalMods===true});
+        if (meta._mod) applyMods(entity,meta._mod,{functional:options.functionalMods===true,creature:r.kind==='monster'});
         lineage = [base.id,...parent.lineage];
         templateLineage=parent.templateLineage||[];
       }
