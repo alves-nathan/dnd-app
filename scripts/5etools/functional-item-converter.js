@@ -51,6 +51,7 @@ function buildFunctionalItems(snapshot,selection){
  const sourceFor=(e,mode)=>projectMainSource(e.source,publications,e,(mode==='magic'?magic.pilot:eq.pilot)[e.source]);
  const mergeReview=(item,projection,extra=[])=>{
   item.metadata.sourceEditionEvidence=projection.editionEvidence;
+  item.metadata.sourceClassificationEvidence=projection.classificationEvidence;
   item.metadata.reviewCodes=[...new Set([...item.metadata.reviewCodes,...projection.notes,...extra])].sort(cmp);
   return item;
  };
@@ -107,7 +108,7 @@ function buildFunctionalItems(snapshot,selection){
       if(baseEntry.error)fail(baseEntry.error);
       if(!knownEra(templateEra)||!knownEra(baseEra))fail('variantEditionPending');
       if(!mundane(b))fail('variantBaseClassificationPending');
-      const expanded=magic.expand(b,t);
+      const expanded=magic.expand(b,t,{functional:true});
       if(expanded.source!==e.source)fail('variantSourceMismatch');
       const item=magic.convert(r,expanded,projected.source,defs,snapshot.commit,{template:e,base:b,baseIndex:br.index,baseBlob:br.blob,lineage:resolved.lineage});
       // Preserve exact base provenance and both copy lineages. The existing
@@ -118,7 +119,9 @@ function buildFunctionalItems(snapshot,selection){
        item.metadata.variantBase.versionContainer=baseEntry.resolved.versions;
        entry.blocked=true;diagnostic('magic',r,'variantBaseVersionsPending',br);
       }
-      entry.items.push(mergeReview(item,projected,['variantBaseDependencyPending']));
+      const transforms=['valueExpression','weightExpression','resist','immune','vulnerable','conditionImmune'].filter(k=>Object.hasOwn(e.inherits,k));
+      if(transforms.length)item.metadata.variantTransformEvidence={fields:transforms,policy:'literalArithmeticAndFlatDamageTypeMerge',activation:'review-required'};
+      entry.items.push(mergeReview(item,projected,['variantBaseDependencyPending',...(transforms.length?['variantTransformSemanticsPending']:[])]));
      }catch(err){entry.blocked=true;c.variantBlocked++;diagnostic('magic',r,err.code||'variantConversionError',br);}
     }
     if(resolved.versions?.length){entry.blocked=true;diagnostic('magic',r,'nestedVersionExpansionPending');}

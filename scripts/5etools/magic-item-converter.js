@@ -45,18 +45,50 @@ function matches(base,t){
   if(b==='classic'&&v!=='classic'||b==='one'&&v==='classic')return false;
   return t.requires.some(r=>matchGroup(base,r,true))&&!(t.excludes&&matchGroup(base,t.excludes,false));
 }
-function expand(base,t){
+// Deterministic subset of the upstream variant merge. No arbitrary
+// expressions, random dice, structured conditional damage or execution.
+const damageTypes=new Set('acid bludgeoning cold fire force lightning necrotic piercing poison psychic radiant slashing thunder'.split(' '));
+function literalVariantExpression(base,field,expression){
+  if(typeof expression!=='string')fail('unsupportedVariantTransform');
+  const m=/^\[\[baseItem\.(value|weight)\]\]\s*([+*])\s*(\d+(?:\.\d+)?)$/.exec(expression);
+  if(!m||m[1]!==field||typeof base[field]!=='number'||!Number.isFinite(base[field])||base[field]<0)fail('unsupportedVariantTransform');
+  const n=Number(m[3]),value=m[2]==='+'?base[field]+n:base[field]*n;
+  if(!Number.isFinite(value)||value<0||value>Number.MAX_SAFE_INTEGER||field==='value'&&!Number.isSafeInteger(value))fail('unsupportedVariantTransform');
+  return value;
+}
+function mergeFlatDamageTypes(base,h,out){
+  const fields=['vulnerable','resist','immune'];
+  if(!fields.some(k=>own(h,k)))return;
+  const flat=v=>Array.isArray(v)&&v.every(x=>typeof x==='string'&&damageTypes.has(x));
+  const before={},assigned=new Set();
+  for(const k of fields){
+    if(base[k]!==undefined&&!flat(base[k])||h[k]!==undefined&&h[k]!==null&&!flat(h[k]))fail('unsupportedVariantTransform');
+    before[k]=[...(base[k]||[])];
+    for(const type of h[k]||[]){if(assigned.has(type))fail('unsupportedVariantTransform');assigned.add(type);}
+  }
+  for(const k of fields){
+    if(h[k]===null){before[k]=[];continue;}
+    for(const other of fields)if(other!==k)before[other]=before[other].filter(x=>!(h[k]||[]).includes(x));
+  }
+  for(const k of fields){
+    const merged=[...new Set([...before[k],...(h[k]||[])])];
+    if(merged.length)out[k]=merged;else delete out[k];
+  }
+}
+function expand(base,t,options={}){
   const h=t.inherits;
   if(!rec(h)||typeof h.source!=='string')fail('missingVariantInheritance');
   // Expressions, multiplier and special merges are not simulated.
-  if(Object.keys(h).some(k=>!safeKey(k)||['valueExpression','weightExpression','valueMult','weightMult','barding','resist','immune','vulnerable','conditionImmune'].includes(k)))fail('unsupportedVariantTransform');
+  const optIn=['valueExpression','weightExpression','resist','immune','vulnerable','conditionImmune'];
+  if(Object.keys(h).some(k=>!safeKey(k)||['valueMult','weightMult','barding'].includes(k)||!options.functional&&optIn.includes(k)))fail('unsupportedVariantTransform');
+  if(options.functional&&['value','weight'].some(k=>own(h,k)&&own(h,k+'Expression')))fail('unsupportedVariantTransform');
   const out=clone(base);
   for(const k of ['value','srd','srd52','basicRules','basicRules2024','page','reprintedAs','referenceSources','hasFluff','hasFluffImages','additionalSources','otherSources','entries','additionalEntries'])delete out[k];
   if(h.nameRemove!==undefined&&typeof h.nameRemove!=='string')fail('invalidVariantName');
   if(h.namePrefix!==undefined&&typeof h.namePrefix!=='string'||h.nameSuffix!==undefined&&typeof h.nameSuffix!=='string')fail('invalidVariantName');
   out.name=(h.namePrefix||'')+(h.nameRemove?base.name.split(h.nameRemove).join(''):base.name)+(h.nameSuffix||'');
   for(const [k,v] of Object.entries(h)){
-    if(['nameRemove','namePrefix','nameSuffix','propertyAdd','propertyRemove','entries'].includes(k))continue;
+    if(['nameRemove','namePrefix','nameSuffix','propertyAdd','propertyRemove','entries',...(options.functional?optIn:[])].includes(k))continue;
     out[k]=clone(v);
   }
   if(h.propertyAdd!==undefined||h.propertyRemove!==undefined){
@@ -66,6 +98,15 @@ function expand(base,t){
     props=props.filter(p=>!(h.propertyRemove||[]).includes(key(p)));
     for(const p of h.propertyAdd||[])if(!props.some(x=>key(x)===key(p)))props.push(clone(p));
     out.property=props;
+  }
+  if(options.functional){
+    for(const field of ['value','weight'])if(own(h,field+'Expression'))out[field]=literalVariantExpression(base,field,h[field+'Expression']);
+    mergeFlatDamageTypes(base,h,out);
+    if(own(h,'conditionImmune')){
+      const flat=v=>Array.isArray(v)&&v.every(x=>typeof x==='string'&&x.trim()===x&&x.length>0);
+      if(!flat(h.conditionImmune)||base.conditionImmune!==undefined&&!flat(base.conditionImmune))fail('unsupportedVariantTransform');
+      out.conditionImmune=[...new Set([...(base.conditionImmune||[]),...h.conditionImmune])];
+    }
   }
   // Keep source text, rather than executing upstream substitutions.
   out.entries=clone(h.entries||[]);

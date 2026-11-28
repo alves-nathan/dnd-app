@@ -559,3 +559,7 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_REHEARSAL.md](5ETOOLS_FUNCTIONAL_CORPUS_REHEARSAL
 ## 19A.2h.2 — lacunas de acesso a magias e publicações
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_1.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_1.md). Primeiro ensaio real aprovado: 14.021 itens e 12.109 referências. Corrigidos os caminhos para magias com grants alternativos e wrappers bookData/adventureData. Ensaio direcionado deve medir delta.
+
+## 19A.2h.3 — evidências de edição e variantes de itens
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_2.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_2.md). Ensaio anterior aprovado: 14156 itens, 12281 referências. Famílias de publicação revisadas explicitamente, fontes não classificadas isoladas e subset de transformações de variantes sem execução de expressão arbitrária. Ensaio direcionado mede impacto.

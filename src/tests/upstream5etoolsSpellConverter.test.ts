@@ -119,3 +119,18 @@ test('functional spells with alternative grants are preserved without inventing 
  expect(stageImportV3(r.packs[0]).ok).toBe(true);
  expect(buildPilot(fixture([spell()],{subclass:{PHB:{Fixture:true}}}),['XPHB']).counts.XPHB.blocked).toBe(1);
 });
+
+test('source projection uses explicit publication families and quarantines unclassified sources',()=>{
+ const {projectMainSource}=require('../../scripts/5etools/functional-main-source');
+ const publications=new Map([['NEW',[{row:{name:'Fixture',published:'2025-01-01'}}]],['PARTNER',[{row:{name:'Partner fixture',isPartnered:true,author:'Wizards RPG Team'}}]],['CREDIT',[{row:{name:'Credit fixture',author:'Wizards RPG Team'}}]]]);
+ const unknown=projectMainSource('NEW',publications,null);
+ expect(unknown.source).toMatchObject({rulesEra:'unknown',contentType:'third-party',precedenceScope:'main-unclassified:NEW'});
+ expect(unknown.notes).toContain('sourceClassificationUnestablished');
+ expect(projectMainSource('PARTNER',publications,null).source.precedenceScope).toBe('main-partner:PARTNER');
+ expect(projectMainSource('CREDIT',publications,null).source).toMatchObject({contentType:'official',rulesEra:'unknown'});
+ expect(projectMainSource('BMT',publications,null).source.rulesEra).toBe('2014');
+ expect(projectMainSource('FRHoF',publications,null).source.rulesEra).toBe('2024');
+ expect(projectMainSource('BMT',publications,{edition:'one'}).source.rulesEra).toBe('unknown');
+ expect(projectMainSource('NEW',publications,{inherits:{edition:'one'}}).source.rulesEra).toBe('2024');
+ expect(projectMainSource('NEW',publications,{edition:'classic',inherits:{edition:'one'}}).notes).toContain('sourceEditionConflict');
+});

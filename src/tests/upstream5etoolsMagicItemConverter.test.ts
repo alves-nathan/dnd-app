@@ -96,3 +96,21 @@ describe('functional Main magic variant expansion',()=>{
   expect(r.magic.packs).toEqual([]);
  });
 });
+
+test('functional variants use reviewed publication family and literal transforms without changing pilot behavior',()=>{
+ const {buildFunctionalItems}=require('../../scripts/5etools/functional-item-converter');
+ const t={...template,inherits:{...template.inherits,source:'BMT',valueExpression:'[[baseItem.value]] + 500',weightExpression:'[[baseItem.weight]] * 2',resist:['fire']}};
+ const b={...base,source:'SCAG',edition:undefined,type:'M',resist:['cold'],vulnerable:['fire','acid']};
+ const s=fixture([t],[],[b,{...base,name:'Revised Blade'}]);
+ const r=buildFunctionalItems(s,[{path:'data/magicvariants.json',kind:'magicvariant',index:0,sourceId:JSON.stringify(['main','BMT'])}]);
+ expect(r.magic.counts.BMT).toMatchObject({inputs:1,outputs:1,variantCandidates:1,variantBlocked:0});
+ const i=r.magic.packs[0].items[0];
+ expect(i.source.rulesEra).toBe('2014');
+ expect(i.payload).toMatchObject({weight:6,cost:{amount:15,unit:'GP'},mechanics:{upstreamItem:{resist:['cold','fire'],vulnerable:['acid']}}});
+ expect(i.metadata.reviewCodes).toContain('variantTransformSemanticsPending');
+ expect(stageImportV3(r.magic.packs[0]).ok).toBe(true);
+ expect(()=>expand(b,t)).toThrow('unsupportedVariantTransform');
+ expect(()=>expand(b,{...t,inherits:{...t.inherits,valueExpression:'[[baseItem.value]] + 1d6'}},{functional:true})).toThrow('unsupportedVariantTransform');
+ expect(()=>expand({...b,resist:[{resist:['cold'],note:'conditional'}]},t,{functional:true})).toThrow('unsupportedVariantTransform');
+ expect(()=>expand(b,{...t,inherits:{...t.inherits,immune:['fire']}},{functional:true})).toThrow('unsupportedVariantTransform');
+});

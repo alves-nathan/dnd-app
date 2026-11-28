@@ -123,3 +123,7 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_REHEARSAL.md](5ETOOLS_FUNCTIONAL_CORPUS_REHEARSAL
 ## Handoff 19A.2h.2
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_1.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_1.md). Primeiro ensaio real verde, priorização de 135 magias sem class direta e wrappers de publicação. Próxima 19A.2h.3: analisar delta, edições e classificação de fontes, variantes de itens e restantes blockers reais; A3 Brew, A4/A5 updates pendentes.
+
+## Handoff 19A.2h.3
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_2.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_2.md). Revisão de edição/classificação Main e variantes com aritmética literal/merge flat. Próxima 19A.2h.4: medir delta, corrigir resolver dinâmico e referências cross-owner, espécies e demais lacunas; A3/A4/A5 pendentes.
