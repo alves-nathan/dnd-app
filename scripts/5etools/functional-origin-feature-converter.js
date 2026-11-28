@@ -118,7 +118,7 @@ function buildFunctionalOriginFeatures(snapshot,selection,authorizeVersion){
      c.versionsBlocked=(c.versionsBlocked||0)+1;
      result.diagnostics.push({source:r.entity.source,kind:r.kind,path:r.path,index:r.index,code,...(version?{version}:{})});
     };
-    if(spec.group==='features'){
+    if(spec.group==='features'||r.kind==='race'||r.kind==='subrace'){
      const expanded=expandFunctionalVersions(r,resolved,existingKeys,authorizeVersion);
      for(const d of expanded.diagnostics)pending(d.code,{containerIndex:d.containerIndex,implementation:d.implementation});
      for(const v of expanded.candidates)versions.push({r,spec,v,resolved,pending});
@@ -133,7 +133,19 @@ function buildFunctionalOriginFeatures(snapshot,selection,authorizeVersion){
    if(versionCounts.get(v.id)!==1)fail('versionIdentityCollision');
    const projection=projectMainSource(v.entity.source,publications,v.entity,spec.pilot[v.entity.source]);
    const result={entity:v.entity,lineage:[r.id,...resolved.lineage],templateLineage:resolved.templateLineage};
-   const item=feature.convert(r,result,projection.source,snapshot.commit);
+   let item;
+   if(r.kind==='race'||r.kind==='subrace'){
+    if(r.kind==='subrace'){
+     const parent=resolver.lookup('main','race',{name:v.entity.raceName,source:v.entity.raceSource});
+     if(!selectedIds.has(parent.id))fail('subraceParentNotSelected');
+    }
+    // The physical ID and canonical name belong to the expanded species, but
+    // its immutable source coordinate and provenance key belong to the root.
+    const versionRecord={...r,id:v.id,key:v.key,entity:v.entity};
+    item=origin.convert(versionRecord,result,projection.source,snapshot.commit,{resolver,originals,parentKeys,featIndex});
+    item.provenance.entityKey=r.key;
+    item.metadata.reviewCodes.push('speciesVersionSelectionPending');
+   }else item=feature.convert(r,result,projection.source,snapshot.commit);
    item.metadata.versionOrigin={parentKey:r.key,versionKey:v.key,containerIndex:v.containerIndex,implementation:v.implementation,specFingerprint:v.specFingerprint};
    item.metadata.sourceEditionEvidence=projection.editionEvidence;
    item.metadata.reviewCodes=[...new Set([...item.metadata.reviewCodes,...projection.notes,'versionSemanticsPending'])].sort(cmp);

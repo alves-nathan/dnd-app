@@ -131,3 +131,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_2.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_2.md). 
 ## Handoff 19A.2h.4a
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_3.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_3.md). Resolver de variáveis de criaturas e operações de proficiência/tamanho; próximo 19A.2h.4b: avaliar delta real e tratar cross-owner, espécies e restantes variantes. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4b.1
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_4.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_4.md). Expansão de versões de race/subrace e verificação de identidade/owner. Próximo 19A.2h.4b.2: medir delta e tratar grafo cross-owner; demais gaps, Brew e updates pendentes.

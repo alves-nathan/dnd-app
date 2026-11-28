@@ -2,9 +2,11 @@
 // Exact nested version authorization. Parent/root accounting is unchanged.
 const {versionSpecs}=require('./variant-lineage');
 const {digest}=require('./integrated-review');
+const {identity}=require('./resolver');
+const {createHash}=require('node:crypto');
 const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
 const text=v=>typeof v==='string'&&v.trim()===v&&v.length>0;
-const supported=new Set(['spell','monster','feat','optionalfeature']);
+const supported=new Set(['spell','monster','feat','optionalfeature','race','subrace']);
 function describeVersionScope(r,value,sourceDecisions){
  if(r.origin!=='main'||r.lane!=='resolverEntity'||!supported.has(r.kind)||!Array.isArray(value?._versions))return [];
  const result=[];
@@ -31,6 +33,21 @@ function verifyVersionOutput(row,item){
  const v=item.metadata?.versionOrigin,p=item.provenance;
  if(!v||v.parentKey!==p.entityKey)return false;
  let key;try{key=JSON.parse(v.versionKey);}catch{return false;}
- return Array.isArray(key)&&key.length===3&&key[0]===row.kind&&key[1]===item.name.trim().toLowerCase()&&key[2]===p.sourceCode.trim().toLowerCase()&&row.disposition==='included'&&Array.isArray(row.versions)&&row.versions.some(n=>n.disposition==='included'&&n.containerIndex===v.containerIndex&&n.implementation===v.implementation&&n.sourceId===JSON.stringify([row.origin,p.sourceCode])&&n.name===item.name&&n.specFingerprint===v.specFingerprint);
+ let name=item.name;
+ if(row.kind==='race'||row.kind==='subrace'){
+  try{
+   const m=item.payload?.mechanics;
+   const entity=row.kind==='subrace'?m?.subraceRecord:m?.upstreamOrigin;
+   if(item.kind!=='species'||item.metadata.upstreamKind!==row.kind||!entity||entity.source!==p.sourceCode||identity(row.kind,entity)!==v.versionKey)return false;
+   const parentKey=JSON.parse(v.parentKey);
+   if(!Array.isArray(parentKey)||parentKey[0]!==row.kind||parentKey[2]!==JSON.parse(row.sourceId)[1].trim().toLowerCase())return false;
+   name=entity.name;
+   if(row.kind==='subrace'){
+    if(parentKey.length!==5||key.length!==5||parentKey[3]!==key[3]||parentKey[4]!==key[4]||identity('race',m.parent)!==m.parent.key||m.parent.key!==identity('race',{name:entity.raceName,source:entity.raceSource})||item.name!==m.parent.name+' ('+name+')')return false;
+   }else if(parentKey.length!==3||key.length!==3||item.name!==name)return false;
+   if(item.id!=='upstream:main:species:'+createHash('sha256').update(v.versionKey).digest('hex'))return false;
+  }catch{return false;}
+ }else if(!Array.isArray(key)||key.length!==3)return false;
+ return Array.isArray(key)&&key[0]===row.kind&&key[1]===name.trim().toLowerCase()&&key[2]===p.sourceCode.trim().toLowerCase()&&row.disposition==='included'&&Array.isArray(row.versions)&&row.versions.some(n=>n.disposition==='included'&&n.containerIndex===v.containerIndex&&n.implementation===v.implementation&&n.sourceId===JSON.stringify([row.origin,p.sourceCode])&&n.name===name&&n.specFingerprint===v.specFingerprint);
 }
 module.exports={describeVersionScope,versionAuthorization,verifyVersionOutput};

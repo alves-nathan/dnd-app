@@ -62,3 +62,40 @@ test('emits same-source feat versions without changing the parent occurrence ide
  expect(r.features.diagnostics).toEqual([expect.objectContaining({code:'versionSourceSelectionPending'})]);
  expect(stageImportV3(r.features.packs[0]).ok).toBe(true);
 });
+
+test('species versions have distinct physical identities and exact root/source authorization',()=>{
+ const {describeVersionScope,versionAuthorization,verifyVersionOutput}=require('../../scripts/5etools/functional-version-scope');
+ const {assembleReviewConversion}=require('../../scripts/5etools/functional-convert');
+ const {digest}=require('../../scripts/5etools/integrated-review');
+ const {identity}=require('../../scripts/5etools/resolver');
+ const root={name:'Fixture Species',source,edition:'classic',size:['M'],speed:30,creatureTypes:['humanoid'],entries:[{name:'Trait',entries:['Fixture']}],_versions:[{name:'Alternate Species',source:'OTHER',darkvision:60},{name:'Excluded Species',source:'NO'},{_abstract:{name:'Lineage {{suffix}}',source},_implementations:[{_variables:{suffix:'A'},speed:35}]}]};
+ const sub={name:'Branch',source,raceName:root.name,raceSource:source,edition:'classic',entries:[{name:'Branch Trait',entries:['Fixture']}],_versions:[{name:'Alternate Branch',source,darkvision:30},{name:'Wrong Owner',source,raceSource:'OTHER'}]};
+ const s=fixture(),read=s.readJson;
+ s.readJson=(p:string)=>p==='data/races.json'?{race:[root],subrace:[sub]}:read(p);
+ const decisions=new Map([['["main","NEW"]','include'],['["main","OTHER"]','include'],['["main","NO"]','exclude']]);
+ const rows=[['race',root],['subrace',sub]].map(([kind,value])=>{
+  const descriptor={origin:'main',path:'data/races.json',kind,index:0,blob,rootArray:true,lane:'resolverEntity',sourceId:JSON.stringify(['main',source]),disposition:'included',valueFingerprint:digest(value)};
+  return {...descriptor,versions:describeVersionScope(descriptor,value,decisions)};
+ });
+ const body={schemaVersion:'dnd-upstream-functional-input-plan.v1',scope:'privateConversionInputs',executable:false,commits:{main:s.commit,homebrew:'b'.repeat(40),application:'c'.repeat(40)},bindings:{corpus:'fixture',scope:'fixture'},rows};
+ const plan={...body,fingerprint:digest(body)};
+ const selection=[pick('data/races.json','race'),pick('data/races.json','subrace')];
+ const r=buildFunctionalOriginFeatures(s,selection,versionAuthorization(plan)).origins;
+ expect(r.counts.NEW).toMatchObject({total:2,converted:2,blocked:0,versionsConverted:3,versionsBlocked:2});
+ const items=r.packs.flatMap((p:any)=>p.items);
+ expect(new Set(items.map((i:any)=>i.id)).size).toBe(5);
+ const foreign=items.find((i:any)=>i.name==='Alternate Species');
+ const branch=items.find((i:any)=>i.name==='Fixture Species (Alternate Branch)');
+ expect(foreign.provenance).toMatchObject({entityKey:identity('race',root),sourceCode:'OTHER',index:0});
+ expect(foreign.payload.darkvisionFt).toBe(60);
+ expect(branch.payload.darkvisionFt).toBe(30);
+ expect(branch.provenance.entityKey).toBe(identity('subrace',sub));
+ expect(branch.metadata.reviewCodes).toContain('speciesVersionSelectionPending');
+ expect(verifyVersionOutput(rows[1],branch)).toBe(true);
+ expect(verifyVersionOutput(rows[1],{...branch,id:'tampered'})).toBe(false);
+ expect(verifyVersionOutput(rows[1],{...branch,name:'Wrong display name'})).toBe(false);
+ const assembled=assembleReviewConversion(plan,[{stage:'a5.6',kinds:['species','background'],result:r}],stageImportV3);
+ expect(assembled.manifest.counts).toMatchObject({exportedItems:5,validationBlocked:0,selected:2});
+ expect(assembled.manifest.ledger[0].versions.map((v:any)=>v.outputs.length)).toEqual([1,0,1]);
+ expect(buildFunctionalOriginFeatures(s,[selection[1]]).origins.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'subraceParentNotSelected'})]));
+});
