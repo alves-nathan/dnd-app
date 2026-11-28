@@ -276,3 +276,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_30.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_30.md)
 ## Handoff 19A.2h.4d.22a
 
 Ver correção em [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_30.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_30.md). Erro de sintaxe na edição de resolver.js corrigido, ensaio direcionado repetido no novo CI. Próxima 19A.2h.4d.23 após checks verdes.
+
+
+## Handoff 19A.2h.4d.22b
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_30.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_30.md). Reconstrução integral de resolver.js a partir do último commit verde, diff reversível e validação Node isolada da função. Repetir ensaio direcionado; próxima 19A.2h.4d.23 após checks verdes.
