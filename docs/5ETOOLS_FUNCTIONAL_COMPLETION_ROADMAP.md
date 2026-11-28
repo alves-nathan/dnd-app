@@ -191,3 +191,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_14.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_14.md)
 ## Handoff 19A.2h.4d.7
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_15.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_15.md). Renomeação exata de entradas de criaturas. Próxima 19A.2h.4d.8: medir delta e tratar formatos de modificadores de magias. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.8
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_16.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_16.md). Formatos adicionais de listas de magias de criaturas; renameArr eliminou 54 bloqueios no ensaio anterior. Próxima 19A.2h.4d.9: medir delta e tratar templates e projeções de criaturas. A3/A4/A5 pendentes.

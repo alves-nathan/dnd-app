@@ -225,11 +225,11 @@ describe('functional creature sense and spell-list modifiers',()=>{
    {mode:'addSenses',senses:{type:'darkvision',range:-1}},
    {mode:'addSpells',daily:{'0':['{@spell fixture}']}},
    {mode:'addSpells',daily:{'1e':[{entry:'fixture'}]}},
-   {mode:'addSpells',will:['{@spell fixture}']},
+   {mode:'addSpells',unknown:['{@spell fixture}']},
    {mode:'addSpells',daily:{'1e':['{@spell fixture}']},name:'Other'},
    {mode:'replaceSpells',spells:{'3':[{replace:'{@spell absent}',with:'{@spell new}'}]}},
    {mode:'replaceSpells',spells:{'3':[{replace:'{@spell fixture}',with:'<$unknown$>'}]}},
-   {mode:'replaceSpells',daily:{'1e':[{replace:'{@spell fixture}',with:'{@spell new}'}]}}
+   {mode:'replaceSpells',daily:{'1e':[{replace:'{@spell absent}',with:'{@spell new}'}]}}
   ])expect(()=>applyMods(JSON.parse(JSON.stringify(source)),{_:m},options)).toThrow();
   expect(()=>applyMods({}, {_:{mode:'addSpells',daily:{'1e':['{@spell fixture}']}}},options)).toThrow();
  });
@@ -441,5 +441,58 @@ describe('functional creature exact entry renames',()=>{
   expect(source.action[0].name).toBe('Original');
   expect(()=>applyMods({}, {action:{mode:'renameArr',renames:{rename:'Original',with:'New'}}},options)).toThrow();
   expect(()=>applyMods({entries:source.action},{entries:{mode:'renameArr',renames:{rename:'Original',with:'New'}}},options)).toThrow();
+ });
+});
+
+describe('functional creature expanded spell-list modifiers',()=>{
+ const {applyMods}=require('../../scripts/5etools/resolver');
+ const options={functional:true,creature:true};
+ const spell=(name:string)=>'{@spell '+name+'}';
+ const source={spellcasting:[{name:'Primary',spells:{'0':{spells:[spell('zeta')]},'3':{slots:2,spells:[spell('alpha'),spell('gamma')]}},daily:{'1e':[spell('alpha'),spell('gamma')]},will:[spell('alpha')]},{name:'Secondary',will:[spell('beta')]}]};
+ const mods={_:[
+  {mode:'addSpells',spells:{'0':{spells:[spell('Beta')]},'3':{slots:3,spells:[spell('Beta')]},'4':{slots:1,spells:[spell('delta')]}},will:[spell('gamma')],constant:[spell('delta')],ritual:[spell('alpha')],rest:{'2e':[spell('delta')]}},
+  {mode:'addSpells',name:'Secondary',will:[spell('delta')],weekly:{'1':[spell('gamma')]}},
+  {mode:'replaceSpells',daily:{'1e':[{replace:spell('gamma'),with:[spell('zeta'),spell('Beta')]}]}},
+  {mode:'removeSpells',spells:{'3':[spell('alpha')],'9':[spell('missing')]},daily:{'1e':[spell('alpha')]}}
+ ]};
+ test('merges level categories, selects exact named trait, replaces daily spells and removes exact references',()=>{
+  const before=JSON.stringify(source);
+  const out=applyMods(JSON.parse(before),mods,options);
+  expect(out.spellcasting[0]).toEqual({name:'Primary',spells:{'0':{spells:[spell('Beta'),spell('zeta')]},'3':{slots:3,spells:[spell('Beta'),spell('gamma')]},'4':{slots:1,spells:[spell('delta')]}},daily:{'1e':[spell('Beta'),spell('zeta')]},will:[spell('alpha'),spell('gamma')],constant:[spell('delta')],ritual:[spell('alpha')],rest:{'2e':[spell('delta')]}});
+  expect(out.spellcasting[1]).toEqual({name:'Secondary',will:[spell('beta'),spell('delta')],weekly:{'1':[spell('gamma')]}});
+  expect(JSON.stringify(source)).toBe(before);
+  expect(()=>applyMods(JSON.parse(before),mods)).toThrow();
+ });
+ test('expands the operation in nested versions and preserves review-only evidence in staging',()=>{
+  const base=beast('Base',{...source,_versions:[{name:'Variant',source:'NEW',_mod:mods}]});
+  const child={name:'Child',source:'NEW',_copy:{name:'Base',source:'NEW',_mod:mods}};
+  const s=fixture([base,child]),rows=[record(base),record(child,1)],resolver=createFunctionalResolver(s,rows);
+  const v=expandFunctionalVersions(rows[0],resolver.resolve(rows[0]),new Set(rows.map(r=>r.id)));
+  expect(v.diagnostics).toEqual([]);
+  expect(v.candidates[0].entity.spellcasting).toEqual(resolver.resolve(rows[1]).entity.spellcasting);
+  const result=buildFunctionalIndexed(s,'monster',['NEW']);
+  expect(result.counts.NEW).toMatchObject({total:2,converted:2,blocked:0,versionsConverted:1});
+  const item=result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name==='Variant');
+  expect(item.metadata.reviewCodes).toContain('spellcastingPending');
+  expect(item.payload.mechanics.upstreamCreature.spellcasting).toEqual(v.candidates[0].entity.spellcasting);
+  expect(stageImportV3(result.packs[0]).ok).toBe(true);
+ });
+ test('rejects ambiguous selection, malformed categories, flat removal and invalid exact replacements atomically',()=>{
+  const before=JSON.stringify(source);
+  for(const m of [
+   {mode:'addSpells',name:'Missing',will:[spell('alpha')]},
+   {mode:'addSpells',spells:{'10':{spells:[spell('alpha')]}}},
+   {mode:'addSpells',spells:{'3':{slots:-1}}},
+   {mode:'addSpells',spells:{'3':{unknown:42}}},
+   {mode:'addSpells',rest:{'0':[spell('alpha')]}},
+   {mode:'removeSpells',will:[spell('alpha')]},
+   {mode:'replaceSpells',rest:{'1':[{replace:spell('alpha'),with:spell('beta')}]}},
+   {mode:'replaceSpells',daily:{'1e':[{replace:spell('alpha'),with:spell('beta')},{replace:spell('missing'),with:spell('delta')}]}},
+   {mode:'removeSpells',daily:{'9':[spell('alpha')]}}
+  ]){
+   expect(()=>applyMods(source,{_:m},options)).toThrow();
+   expect(JSON.stringify(source)).toBe(before);
+  }
+  expect(()=>applyMods({spellcasting:[{name:'Primary'},{name:'Primary'}]},{_:{mode:'addSpells',name:'Primary',will:[spell('alpha')]}},options)).toThrow();
  });
 });
