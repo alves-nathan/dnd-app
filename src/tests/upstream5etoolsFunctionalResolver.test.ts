@@ -372,9 +372,9 @@ describe('functional modifier diagnostics',()=>{
  test('classifies unsupported operation and shape without exposing raw values',()=>{
   const secret='PRIVATE_FIXTURE_MARKER';
   let failure:any;
-  try{applyMods({action:[{name:secret}]},{action:{mode:'renameArr',renames:{rename:secret,with:'replacement'}}},options);}catch(e){failure=e;}
+  try{applyMods({action:[{name:secret}]},{action:{mode:'calculateProp',formula:secret}},options);}catch(e){failure=e;}
   expect(failure.code).toBe('unsupportedModMode');
-  expect(failure.modifierDiagnostic).toEqual({mode:'renameArr',field:'action',shape:'array',selector:'none'});
+  expect(failure.modifierDiagnostic).toEqual({mode:'calculateProp',field:'action',shape:'array',selector:'none'});
   expect(JSON.stringify(failure.modifierDiagnostic)).not.toContain(secret);
   let other:any;
   try{applyMods({}, {[secret]:{mode:secret,prop:secret}},options);}catch(e){other=e;}
@@ -384,19 +384,62 @@ describe('functional modifier diagnostics',()=>{
   expect(historical).not.toHaveProperty('modifierDiagnostic');
  });
  test('propagates first failing modifier from roots and versions into safe rehearsal aggregates',()=>{
-  const mod={action:{mode:'renameArr',renames:{rename:'Fixture',with:'New'}}};
+  const mod={action:{mode:'calculateProp',formula:'1+1'}};
   const base=beast('Base',{action:[{name:'Fixture',entries:['Fixture']}],_versions:[{name:'Version',source:'NEW',_mod:mod}]});
   const child={name:'Child',source:'NEW',_copy:{name:'Base',source:'NEW',_mod:mod}};
   const s=fixture([base,child]),result=buildFunctionalIndexed(s,'monster',['NEW']);
   expect(result.counts.NEW).toMatchObject({total:2,converted:1,blocked:1,versionsBlocked:1});
   expect(result.diagnostics).toHaveLength(2);
-  for(const d of result.diagnostics)expect(d.modifierDiagnostic).toEqual({mode:'renameArr',field:'action',shape:'array',selector:'none'});
+  for(const d of result.diagnostics)expect(d.modifierDiagnostic).toEqual({mode:'calculateProp',field:'action',shape:'array',selector:'none'});
   const summary=summarizeRuns([{stage:'a5.2',result}]);
-  expect(summary['a5.2'].modifierDiagnostics).toEqual({'unsupportedModMode:renameArr:action:array:none':2});
+  expect(summary['a5.2'].modifierDiagnostics).toEqual({'unsupportedModMode:calculateProp:action:array:none':2});
   expect(summary['a5.2'].diagnostics).toEqual({unsupportedModMode:2});
   const secret='PRIVATE_FIXTURE_MARKER';
   const injected=summarizeRuns([{stage:'a5.2',result:{packs:[],diagnostics:[{code:'invalidModTarget',path:secret,source:secret,modifierDiagnostic:{mode:secret,field:secret,shape:secret,selector:secret,detail:secret}}]}}]);
   expect(injected['a5.2'].modifierDiagnostics).toEqual({'invalidModTarget:other:other:other:other':1});
   expect(JSON.stringify(injected)).not.toContain(secret);
+ });
+});
+
+describe('functional creature exact entry renames',()=>{
+ const {applyMods}=require('../../scripts/5etools/resolver');
+ const options={functional:true,creature:true};
+ test('renames first exact matches in declaration order, leaving entry data intact',()=>{
+  const original={name:'Fixture',action:[{name:'Old',entries:['Old prose {@spell fixture}']},{name:'Old',entries:['Second']},{name:'old',entries:['Case distinct']}],trait:[{name:'Trait',entries:['Original']}],reaction:[{name:'React',entries:['Original']}],bonus:[{name:'Bonus',entries:['Original']}]};
+  const before=JSON.stringify(original);
+  const mods={action:{mode:'renameArr',renames:[{rename:'Old',with:'Intermediate'},{rename:'Intermediate',with:'Final'}]},trait:{mode:'renameArr',renames:{rename:'Trait',with:'New trait'}},reaction:{mode:'renameArr',renames:{rename:'React',with:'New reaction'}},bonus:{mode:'renameArr',renames:{rename:'Bonus',with:'New bonus'}}};
+  const out=applyMods(JSON.parse(before),mods,options);
+  expect(out.action).toEqual([{name:'Final',entries:['Old prose {@spell fixture}']},{name:'Old',entries:['Second']},{name:'old',entries:['Case distinct']}]);
+  expect(out.name).toBe('Fixture');
+  expect(out.trait[0].name).toBe('New trait');
+  expect(out.reaction[0].name).toBe('New reaction');
+  expect(out.bonus[0].name).toBe('New bonus');
+  expect(JSON.stringify(original)).toBe(before);
+  expect(()=>applyMods(JSON.parse(before),mods)).toThrow('renameArr:action');
+  expect(()=>applyMods(JSON.parse(before),mods,{functional:true})).toThrow('renameArr:action');
+ });
+ test('supports copy and version expansion and valid staging',()=>{
+  const mods={action:{mode:'renameArr',renames:{rename:'Original',with:'Renamed'}}};
+  const base=beast('Base',{action:[{name:'Original',entries:['Original prose']}],_versions:[{name:'Variant',source:'NEW',_mod:mods}]});
+  const child={name:'Child',source:'NEW',_copy:{name:'Base',source:'NEW',_mod:mods}};
+  const s=fixture([base,child]),rows=[record(base),record(child,1)],resolver=createFunctionalResolver(s,rows);
+  const resolved=resolver.resolve(rows[1]);
+  expect(resolved.entity.action).toEqual([{name:'Renamed',entries:['Original prose']}]);
+  const variants=expandFunctionalVersions(rows[0],resolver.resolve(rows[0]),new Set(rows.map(r=>r.id)));
+  expect(variants.diagnostics).toEqual([]);
+  expect(variants.candidates[0].entity.action).toEqual(resolved.entity.action);
+  const converted=buildFunctionalIndexed(s,'monster',['NEW']);
+  expect(converted.counts.NEW).toMatchObject({total:2,converted:2,blocked:0,versionsConverted:1});
+  expect(stageImportV3(converted.packs[0]).ok).toBe(true);
+ });
+ test('rejects malformed requests, missing targets and unsupported paths without partial array updates',()=>{
+  const source={action:[{name:'Original',entries:['Original']}]};
+  for(const renames of [[],null,{rename:'Original',with:''},{rename:'Original',with:4},{rename:'Original',with:'{{dynamic}}'},{rename:'Original',with:'New',extra:true},{rename:'original',with:'New'}]){
+   expect(()=>applyMods(JSON.parse(JSON.stringify(source)),{action:{mode:'renameArr',renames}},options)).toThrow();
+  }
+  expect(()=>applyMods(source,{action:{mode:'renameArr',renames:[{rename:'Original',with:'New'},{rename:'Absent',with:'Other'}]}},options)).toThrow('action');
+  expect(source.action[0].name).toBe('Original');
+  expect(()=>applyMods({}, {action:{mode:'renameArr',renames:{rename:'Original',with:'New'}}},options)).toThrow();
+  expect(()=>applyMods({entries:source.action},{entries:{mode:'renameArr',renames:{rename:'Original',with:'New'}}},options)).toThrow();
  });
 });

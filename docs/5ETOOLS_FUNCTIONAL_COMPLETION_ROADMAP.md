@@ -186,3 +186,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_13.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_13.md)
 ## Handoff 19A.2h.4d.6
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_14.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_14.md). Diagnósticos agregados seguros de modificadores. Próxima 19A.2h.4d.7: corrigir grupo dominante identificado no CI. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.7
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_15.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_15.md). Renomeação exata de entradas de criaturas. Próxima 19A.2h.4d.8: medir delta e tratar formatos de modificadores de magias. A3/A4/A5 pendentes.

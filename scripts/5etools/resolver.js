@@ -347,7 +347,21 @@ function applyMods(entity, mods, options = {}) {
       const arr = own(parent,key) ? parent[key] : undefined;
       const items = own(m,'items') ? (Array.isArray(m.items) ? copy(m.items) : [copy(m.items)]) : null;
       const name = x => isRecord(x) ? x.name : x;
-      if (['appendArr','prependArr','appendIfNotExistsArr'].includes(m.mode)) {
+      if (m.mode==='renameArr'&&options.functional===true&&options.creature===true&&parts.length===1&&['trait','action','reaction','bonus'].includes(prop)){
+        // Upstream renameArr finds the first exact name, in declaration order.
+        // Change only the entry name, never the prose, tags or entity identity.
+        const renames=Array.isArray(m.renames)?m.renames:[m.renames];
+        const label=v=>typeof v==='string'&&v.trim().length>0&&!v.includes('<$')&&!v.includes('{{');
+        if(!Array.isArray(arr)||!renames.length||Object.keys(m).some(k=>!['mode','renames'].includes(k))||
+          renames.some(r=>!isRecord(r)||Object.keys(r).some(k=>!['rename','with'].includes(k))||!label(r.rename)||!label(r.with)))fail('invalidModTarget',prop);
+        const next=copy(arr);
+        for(const r of renames){
+          const target=next.find(x=>isRecord(x)&&x.name===r.rename);
+          if(!target)fail('missingModTarget',prop);
+          target.name=r.with;
+        }
+        parent[key]=next;
+      } else if (['appendArr','prependArr','appendIfNotExistsArr'].includes(m.mode)) {
         if (!items || (arr !== undefined && !Array.isArray(arr))) fail('invalidModTarget',prop);
         const old = arr || [];
         parent[key] = m.mode === 'prependArr' ? [...items,...old] :
