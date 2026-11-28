@@ -70,6 +70,25 @@ function resolveCopiedCreatureTemplate(t,templates,stack=new Set()){
   const entity=makeResolver(records).resolve(records[1]).entity;
   return {entity,lineage:[coordinate(t),...resolved.lineage]};
 }
+// Eligibility is a local conservative gate, not a claim that upstream
+// getCopy enforces prerequisite metadata. Check the observed conjunction
+// before applying the template's own root changes.
+function checkCreatureTemplatePrerequisite(p,entity,meta){
+  const sizeOrder=['T','S','M','L','H','G'];
+  const only=(v,keys)=>rec(v)&&Object.keys(v).length===keys.length&&keys.every(k=>own(v,k));
+  if(!only(p,['size','type','int'])||!only(p.size,['max'])||!only(p.type,['oneOf'])||!only(p.int,['max'])||
+    !sizeOrder.includes(p.size.max)||!Array.isArray(p.type.oneOf)||!p.type.oneOf.length||
+    p.type.oneOf.some(t=>!['beast','plant'].includes(t))||
+    !Number.isInteger(p.int.max)||p.int.max<1||p.int.max>30||
+    meta._templates.length!==1||meta._mod!==undefined&&(!rec(meta._mod)||Object.keys(meta._mod).length))fail('templatePrerequisitePending');
+  const sizes=entity.size,type=typeof entity.type==='string'?entity.type:rec(entity.type)?entity.type.type:undefined;
+  if(!Array.isArray(sizes)||!sizes.length||sizes.some(s=>!sizeOrder.includes(s))||
+    typeof type!=='string'||!type.trim()||!Number.isInteger(entity.int)||entity.int<1||entity.int>30)fail('templatePrerequisitePending');
+  // All declared size options must qualify; do not select one on behalf of
+  // a creature. A conditional/choice type has no proven eligibility.
+  if(sizes.some(s=>sizeOrder.indexOf(s)>sizeOrder.indexOf(p.size.max))||
+    !p.type.oneOf.includes(type)||entity.int>p.int.max)fail('templatePrerequisiteNotMet');
+}
 // Apply the explicit template subset in original declaration order. Child root values win;
 // templates then contribute root values and append mods to the child's existing operations.
 function previewExternalTemplate(r,resolver,templates,options={}){
@@ -95,7 +114,10 @@ function previewExternalTemplate(r,resolver,templates,options={}){
       ?resolveCopiedCreatureTemplate(t,templates):{entity:t.entity,lineage:[coordinate(t)]};
     const a=resolvedTemplate.entity.apply;
     if(!rec(a)||Object.keys(a).some(k=>!['_root','_mod'].includes(k)))fail('unsupportedTemplateApply');
-    if(resolvedTemplate.entity.prerequisite!==undefined)fail('templatePrerequisitePending');
+    if(resolvedTemplate.entity.prerequisite!==undefined){
+      if(options.functional!==true||r.kind!=='monster')fail('templatePrerequisitePending');
+      checkCreatureTemplatePrerequisite(resolvedTemplate.entity.prerequisite,merged,meta);
+    }
     if(a._root!==undefined){
       if(!rec(a._root))fail('invalidTemplateRoot');
       checked(a._root);

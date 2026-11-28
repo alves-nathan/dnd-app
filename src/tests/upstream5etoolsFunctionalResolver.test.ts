@@ -534,3 +534,47 @@ describe('functional copied creature templates',()=>{
   expect(()=>resolve([original,{...alias,_copy:{...alias._copy,_mod:{_:{...alias._copy._mod._,value:JSON.parse('{"type":"humanoid","__proto__":{"x":1}}')}}}}])).toThrow('unsafeProperty');
  });
 });
+
+describe('functional creature template prerequisite gate',()=>{
+ const {createTemplateIndex,previewExternalTemplate}=require('../../scripts/5etools/variant-lineage');
+ const template={name:'Eligibility fixture',source:'NEW',prerequisite:{size:{max:'H'},type:{oneOf:['beast','plant']},int:{max:3}},apply:{_root:{int:10},_mod:{languages:{mode:'appendArr',items:['Common']}}}};
+ const child={name:'Child',source:'NEW',_copy:{name:'Base',source:'NEW',_templates:[{name:template.name,source:'NEW'}]}};
+ const base=beast('Base',{size:['H'],type:{type:'beast',tags:['fixture']},int:3,languages:['Fixture']});
+ const resolve=(b:Record<string,unknown>=base,c:Record<string,unknown>=child,t:Record<string,unknown>=template,extras:unknown[]=[])=>{
+  const s=fixture([b,c],[t,...extras]),rows=[record(b),record(c,1)];
+  return createFunctionalResolver(s,rows).resolve(rows[1]);
+ };
+ test('checks all three predicates before root changes and stages a qualified explicit copy',()=>{
+  const before=JSON.stringify([base,child,template]),r=resolve();
+  expect(r.entity.int).toBe(10);
+  expect(r.entity.languages).toEqual(['Fixture','Common']);
+  expect(r.templateLineage).toHaveLength(1);
+  expect(resolve({...base,size:['S','M'],type:'plant',int:1}).entity.int).toBe(10);
+  expect(JSON.stringify([base,child,template])).toBe(before);
+  const s=fixture([base,child],[template]),rows=[record(base),record(child,1)];
+  expect(()=>previewExternalTemplate(rows[1],makeResolver(rows),createTemplateIndex(s))).toThrow('templatePrerequisitePending');
+  const result=buildFunctionalIndexed(s,'monster',['NEW']);
+  expect(result.counts.NEW).toMatchObject({total:2,converted:2,blocked:0});
+  const item=result.packs[0].items.find((i:any)=>i.name==='Child');
+  expect(item.payload.abilityScores.INT).toBe(10);
+  expect(item.metadata.reviewCodes).toContain('externalTemplateSemanticsPending');
+  expect(stageImportV3(result.packs[0]).ok).toBe(true);
+ });
+ test('rejects ineligible or unresolved pre-template state, including explicit child overrides',()=>{
+  for(const extra of [{size:['G']},{size:['M','G']},{type:'humanoid'},{int:4}]){
+   expect(()=>resolve({...base,...extra})).toThrow('templatePrerequisiteNotMet');
+  }
+  expect(()=>resolve(base,{...child,int:8})).toThrow('templatePrerequisiteNotMet');
+  for(const extra of [{size:['V']},{size:[]},{type:{type:{choose:['beast','plant']}}},{int:'3'}]){
+   expect(()=>resolve({...base,...extra})).toThrow('templatePrerequisitePending');
+  }
+ });
+ test('keeps unsupported predicates and mixed-template/mod ordering pending',()=>{
+  for(const p of [{size:{max:'H'}},{...template.prerequisite,extra:true},{...template.prerequisite,int:{max:'3'}},{...template.prerequisite,type:{oneOf:['beast','fiend']}}]){
+   expect(()=>resolve(base,child,{...template,prerequisite:p})).toThrow('templatePrerequisitePending');
+  }
+  expect(()=>resolve(base,{...child,_copy:{...child._copy,_mod:{int:{mode:'setProp',value:1}}}})).toThrow('templatePrerequisitePending');
+  const other={name:'Other',source:'NEW',apply:{_root:{int:1}}};
+  expect(()=>resolve(base,{...child,_copy:{...child._copy,_templates:[{name:other.name,source:'NEW'},...child._copy._templates]}},template,[other])).toThrow('templatePrerequisitePending');
+ });
+});

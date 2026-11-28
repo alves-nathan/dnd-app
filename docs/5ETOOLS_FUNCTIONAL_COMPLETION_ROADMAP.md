@@ -201,3 +201,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_16.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_16.md)
 ## Handoff 19A.2h.4d.9
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_17.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_17.md). Herança restrita de templates de criaturas. Próxima 19A.2h.4d.10: medir delta, pré-requisitos e projeções pendentes. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.10
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_18.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_18.md). Gate conservador de pré-requisitos de template; herança eliminou 14 bloqueios no ensaio anterior. Próxima 19A.2h.4d.11: medir delta e resolver projeções pendentes. A3/A4/A5 pendentes.
