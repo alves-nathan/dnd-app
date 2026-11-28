@@ -940,3 +940,39 @@ describe('functional creature wildcard selected entry names',()=>{
   expect(JSON.stringify([base,child])).toBe(before);
  });
 });
+
+describe('functional creature leading word boundary replacements',()=>{
+ const {applyMods}=require('../../scripts/5etools/resolver');
+ const opts={functional:true,creature:true};
+ const mod={mode:'replaceTxt',replace:'\\bfixture',with:'spirit'};
+ test('matches a word prefix including suffixes, but not mid-word or inside tags',()=>{
+  const raw={name:'fixture',trait:[{name:'fixture form',entries:['fixture fixtures unfixture _fixture. Fixture. {@creature fixture} and fixture.']}]};
+  const before=JSON.stringify(raw);
+  const out=applyMods(JSON.parse(before),{'*':mod},opts);
+  expect(out).toEqual({...raw,trait:[{name:'fixture form',entries:['spirit spirits unfixture _fixture. Fixture. {@creature fixture} and spirit.']}]});
+  expect(JSON.stringify(raw)).toBe(before);
+  const insensitive={...mod,replace:'\\bthe fixture',flags:'i'};
+  expect(applyMods({action:['The Fixture attacks. the fixtures flee. notthe fixture.']},{'*':insensitive},opts).action).toEqual(['spirit attacks. spirits flee. notthe fixture.']);
+ });
+ test('rejects arbitrary regex and historical modes',()=>{
+  for(const extra of [{replace:'\\bfixture.*'},{replace:'\\bfixture?'},{replace:'\\b(fixture)'},{replace:'\\bfixture|other'},{replace:'\\bfixture[0-9]'},{replace:'\\b'},{with:'$1'},{flags:'m'},{tagInsensitive:true}]){
+   expect(()=>applyMods({}, {'*':{...mod,...extra}},opts)).toThrow();
+  }
+  expect(()=>applyMods({}, {'*':mod})).toThrow();
+  expect(()=>applyMods({}, {'*':mod},{functional:true,item:true})).toThrow();
+ });
+ test('stages a selected copy and nested version with the same bounded replacement',()=>{
+  const mods={'*':mod};
+  const base=beast('Base',{trait:[{name:'Form',entries:['fixture fixtures unfixture']}],_versions:[{name:'Variant',source:'NEW',_mod:mods}]});
+  const child={name:'Child',source:'NEW',_copy:{name:'Base',source:'NEW',_mod:mods}};
+  const before=JSON.stringify([base,child]),r=buildFunctionalIndexed(fixture([base,child]),'monster',['NEW']);
+  expect(r.counts.NEW).toMatchObject({total:2,converted:2,blocked:0,versionsConverted:1});
+  const pack=r.packs[0];
+  expect(pack.items).toHaveLength(3);
+  for(const i of pack.items.filter((x:any)=>x.name!=='Base')){
+   expect(i.payload.mechanics.upstreamCreature.trait[0].entries).toEqual(['spirit spirits unfixture']);
+  }
+  expect(stageImportV3(pack).ok).toBe(true);
+  expect(JSON.stringify([base,child])).toBe(before);
+ });
+});
