@@ -274,3 +274,42 @@ describe('functional creature nested literal text transformations',()=>{
   expect(()=>applyMods(JSON.parse('{"trait":[{"entries":[{"__proto__":{"value":"wolf"}}]}]}'),mods,options)).toThrow();
  });
 });
+
+describe('functional creature bounded text patterns',()=>{
+ const {applyMods}=require('../../scripts/5etools/resolver');
+ const options={functional:true,creature:true};
+ const mods={'*':[
+  {mode:'replaceTxt',replace:'(^| )mage',with:'$1sage'},
+  {mode:'replaceTxt',replace:'\\bthe guardian\\b',with:'the watcher',flags:'i'},
+  {mode:'replaceTxt',replace:'(Amber|Azure) Ray',with:'Silver Ray'},
+  {mode:'replaceTxt',replace:'(amber|azure)',with:'silver'}
+ ]};
+ const entries=['mage image mage. The Guardian and the guardians. Amber Ray; Azure Ray; azure. {@spell mage|NEW} mage.'];
+ const entity={trait:[{name:'mage',entries}]};
+ test('interprets finite patterns and only the supported whitespace capture while preserving inline tags',()=>{
+  const result=applyMods(JSON.parse(JSON.stringify(entity)),mods,options);
+  expect(result.trait[0]).toEqual({name:'mage',entries:['sage image sage. the watcher and the guardians. Silver Ray; Silver Ray; silver. {@spell mage|NEW} sage.']});
+  expect(entity.trait[0].entries).toEqual(entries);
+  expect(()=>applyMods(JSON.parse(JSON.stringify(entity)),mods)).toThrow();
+  expect(()=>applyMods(JSON.parse(JSON.stringify(entity)),mods,{functional:true})).toThrow();
+ });
+ test('applies bounded operations to copy and nested version conversion',()=>{
+  const base=beast('Base',{trait:entity.trait,_versions:[{name:'Variant',source:'NEW',_mod:mods}]});
+  const child={name:'Child',source:'NEW',_copy:{name:'Base',source:'NEW',_mod:mods}};
+  const s=fixture([base,child]),rows=[record(base),record(child,1)],resolver=createFunctionalResolver(s,rows);
+  const converted=buildFunctionalIndexed(s,'monster',['NEW']);
+  const v=expandFunctionalVersions(rows[0],resolver.resolve(rows[0]),new Set(rows.map(r=>r.id)));
+  expect(v.diagnostics).toEqual([]);
+  expect(v.candidates[0].entity.trait).toEqual(resolver.resolve(rows[1]).entity.trait);
+  expect(converted.counts.NEW).toMatchObject({total:2,converted:2,blocked:0,versionsConverted:1});
+  expect(stageImportV3(converted.packs[0]).ok).toBe(true);
+ });
+ test('rejects arbitrary operators and captures even if no entry fields are present',()=>{
+  for(const [replace,withText] of [
+   ['(a+)+','x'],['(a|b)*','x'],['\\bfoo.*\\b','x'],['(foo|bar)','$1'],
+   ['(^| )mage','$2sage'],['(^| )mage','$1$&sage'],['(?=mage)','x'],
+   ['(a|b|c|d|e|f|g|h|i)','x'],['(foo|bar)','{@spell fixture}']
+  ])expect(()=>applyMods({}, {'*':{mode:'replaceTxt',replace,with:withText}},options)).toThrow();
+  expect(()=>applyMods(JSON.parse(JSON.stringify(entity)),{'*':{mode:'replaceTxt',replace:'\\bmage\\b',with:'sage',tagInsensitive:true}},options)).toThrow();
+ });
+});

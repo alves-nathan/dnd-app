@@ -107,21 +107,42 @@ function getParent(root, parts, create) {
   return parent;
 }
 const copyEntryProps = ['action','bonus','reaction','trait','legendary','mythic','variant','spellcasting','actionHeader','bonusHeader','reactionHeader','legendaryHeader','mythicHeader'];
-// Literal, bounded pattern only: no arbitrary regex, replacement expansion or tag rewriting.
-function literalReplacement(m) {
+// Literal replacements, plus three finite grammars for functional creatures.
+// Compile only validated literal tokens with fixed, locally authored operators.
+function literalReplacement(m, options = {}) {
   if (typeof m.replace !== 'string' || !m.replace.trim() || m.replace.length > 160 ||
-      /[\\^$.*+?()[\]{}|]/.test(m.replace) || typeof m.with !== 'string' || m.with.length > 512 ||
-      /[$<>]/.test(m.with) || m.with.includes('{@') ||
+      typeof m.with !== 'string' || m.with.length > 512 || /[<>]/.test(m.with) ||
+      m.with.includes('{@') ||
       ![undefined,'','i'].includes(m.flags) || (m.tagInsensitive !== undefined && m.tagInsensitive !== false) ||
       Object.keys(m).some(k=>!['mode','replace','with','flags','tagInsensitive'].includes(k)))
     fail('unsupportedTextReplacement','Nonliteral or unsupported replaceTxt');
-  const re = new RegExp(m.replace,m.flags === 'i' ? 'gi' : 'g');
+  const flags=m.flags==='i'?'gi':'g';
+  let re,replacement;
+  if(!/[\\^$.*+?()[\]{}|]/.test(m.replace)&&!m.with.includes('$')){
+    re=new RegExp(m.replace,flags);
+    replacement=()=>m.with;
+  }else if(options.functional===true&&options.creature===true){
+    // Supported upstream shapes: \bword phrase\b, (A|B) optional
+    // literal suffix, and (^| )word with an explicit $1 prefix.
+    const words=/^[A-Za-z]+(?: [A-Za-z]+)*$/;
+    const boundary=/^\\b([A-Za-z]+(?: [A-Za-z]+)*)\\b$/.exec(m.replace);
+    const alternatives=/^\(([A-Za-z]+(?: [A-Za-z]+)*(?:\|[A-Za-z]+(?: [A-Za-z]+)*){1,7})\)( ?[A-Za-z]+(?: [A-Za-z]+)*)?$/.exec(m.replace);
+    const prefix=/^\(\^\| \)([A-Za-z]+(?: [A-Za-z]+)*)$/.exec(m.replace);
+    if(boundary&&!m.with.includes('$')){
+      re=new RegExp('\\b'+boundary[1]+'\\b',flags);replacement=()=>m.with;
+    }else if(alternatives&&!m.with.includes('$')&&alternatives[1].split('|').every(x=>words.test(x))){
+      re=new RegExp('(?:'+alternatives[1].split('|').join('|')+')'+(alternatives[2]??''),flags);replacement=()=>m.with;
+    }else if(prefix&&m.with.startsWith('$1')&&!m.with.slice(2).includes('$')){
+      re=new RegExp('(^| )'+prefix[1],flags);replacement=(_,space)=>space+m.with.slice(2);
+    }
+  }
+  if(!re)fail('unsupportedTextReplacement','Nonliteral or unsupported replaceTxt');
   // Preserve complete inline tags, including nested tags. Fail closed on unbalanced tags.
   return text => {
     let result='', start=0, i=0;
     while(i<text.length){
       if(!text.startsWith('{@',i)){i++;continue;}
-      result+=text.slice(start,i).replace(re,()=>m.with);
+      result+=text.slice(start,i).replace(re,replacement);
       let depth=1,j=i+2;
       for(;j<text.length&&depth;j++){
         if(text[j]==='{')depth++;
@@ -130,11 +151,11 @@ function literalReplacement(m) {
       if(depth)fail('unsupportedTextStructure','Unbalanced inline tag');
       result+=text.slice(i,j);start=j;i=j;
     }
-    return result+text.slice(start).replace(re,()=>m.with);
+    return result+text.slice(start).replace(re,replacement);
   };
 }
 function replaceText(entity, parts, m, options = {}) {
-  const replace=literalReplacement(m);
+  const replace=literalReplacement(m,options);
   const parent=getParent(entity,parts,false),key=parts.at(-1);
   if(!parent||!own(parent,key))return;
   if(!Array.isArray(parent[key]))fail('invalidModTarget',parts.join('.'));
@@ -272,7 +293,7 @@ function applyMods(entity, mods, options = {}) {
       if(prop==='*'){
         if(m.mode!=='replaceTxt')fail('unsupportedModPath',prop);
         // Validate even if no entry properties exist.
-        literalReplacement(m);
+        literalReplacement(m,options);
         for(const field of copyEntryProps)replaceText(entity,[field],m,options);
         continue;
       }
