@@ -148,3 +148,41 @@ describe('functional Main item conversion',()=>{
   expect(stageImportV3(eq).ok).toBe(true);expect(stageImportV3(mi).ok).toBe(true);
  });
 });
+
+describe('functional mundane poison without type UID',()=>{
+ const {buildFunctionalItems}=require('../../scripts/5etools/functional-item-converter');
+ const {convertItem}=require('../../scripts/5etools/equipment-converter');
+ const poison={name:'Fixture Poison',source:'NEW',rarity:'none',poison:true,poisonTypes:['ingested','injury'],entries:['Fixture effect'],value:125};
+ const project=(rows:Record<string,unknown>[])=>{
+  const s=fixture([],rows),read=s.readJson;
+  s.files.set('data/magicvariants.json','b'.repeat(40));
+  s.readJson=(p:string)=>p==='data/magicvariants.json'?{magicvariant:[]}:read(p);
+  return buildFunctionalItems(s,rows.map((_,index)=>({path:'data/items.json',kind:'item',index,sourceId:JSON.stringify(['main','NEW'])})));
+ };
+ test('classifies explicitly declared poison for review without creating a type UID or effects',()=>{
+  const child={name:'Fixture Copy',source:'NEW',_copy:{name:poison.name,source:poison.source}};
+  const rows=[poison,child],before=JSON.stringify(rows),r=project(rows);
+  expect(r.equipment.counts.NEW).toMatchObject({inputs:2,convertedRows:2,blockedRows:0,outputs:2});
+  const pack=r.equipment.packs[0];
+  for(const item of pack.items){
+   expect(item.kind).toBe('equipment');
+   expect(item.payload).toMatchObject({equipmentCategory:'Poison',cost:{amount:125,unit:'CP'},mechanics:{classificationEvidence:{field:'poison',status:'review-required',poisonTypes:['ingested','injury']}}});
+   expect(item.payload.mechanics.upstreamItem).not.toHaveProperty('type');
+   expect(item.payload.mechanics).not.toHaveProperty('typeReference');
+   expect(item.payload).not.toHaveProperty('effectTemplates');
+   expect(item.metadata.reviewCodes).toEqual(expect.arrayContaining(['poisonMechanicsPending','equipmentTypeNotDeclaredPending']));
+   expect(item.source.status).toBe('needsReview');
+  }
+  expect(pack.items.find((i:any)=>i.name==='Fixture Copy').provenance.lineage).toHaveLength(1);
+  expect(stageImportV3(pack).ok).toBe(true);
+  expect(JSON.stringify(rows)).toBe(before);
+ });
+ test('rejects absent evidence, invalid types and historical conversion',()=>{
+  for(const extra of [{poison:false},{poisonTypes:[]},{poisonTypes:['unknown']},{poisonTypes:['injury','injury']},{poisonTypes:'injury'},{type:null}]){
+   const r=project([{...poison,...extra}]);
+   expect(r.equipment.counts.NEW).toMatchObject({inputs:1,convertedRows:0,blockedRows:1,blockCodes:{equipmentTypeUnresolved:1}});
+  }
+  const source={id:'upstream:main:NEW',rulesEra:'unknown',precedenceScope:'official-dnd'};
+  expect(()=>convertItem({}, {entity:poison,lineage:[]},source,{},'a'.repeat(40))).toThrow('equipmentTypeUnresolved');
+ });
+});

@@ -81,7 +81,7 @@ function buildFunctionalItems(snapshot,selection){
     else fail('itemClassificationPending');
     entry.mode=mode;
     projected=sourceFor(e,mode);
-    const item=mode==='equipment'?eq.convertItem(r,resolved,projected.source,defs,snapshot.commit):magic.convert(r,e,projected.source,defs,snapshot.commit,{lineage:resolved.lineage});
+    const item=mode==='equipment'?eq.convertItem(r,resolved,projected.source,defs,snapshot.commit,{functional:true}):magic.convert(r,e,projected.source,defs,snapshot.commit,{lineage:resolved.lineage});
     retainStructuralEvidence(item,resolved);
     entry.items.push(mergeReview(item,projected));
     if(resolved.versions?.length){entry.blocked=true;diagnostic(mode,r,'nestedVersionExpansionPending');}

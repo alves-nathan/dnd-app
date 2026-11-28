@@ -281,3 +281,8 @@ Ver correção em [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_30.md](5ETOOLS_FUNCTIONAL_CORP
 ## Handoff 19A.2h.4d.22b
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_30.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_30.md). Reconstrução integral de resolver.js a partir do último commit verde, diff reversível e validação Node isolada da função. Repetir ensaio direcionado; próxima 19A.2h.4d.23 após checks verdes.
+
+
+## Handoff 19A.2h.4d.23
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_31.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_31.md). Conversão de venenos mundanos sem UID de tipo com evidência explícita. Próxima 19A.2h.4d.24: medir delta e tratar equipamento sem dano/AC, referências e classificação. A3/A4/A5 pendentes.

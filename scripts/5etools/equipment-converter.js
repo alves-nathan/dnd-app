@@ -174,7 +174,18 @@ function armor(e,notes){
     baseAC:out.baseAC,...(shield?{acBonus:out.acBonus}:{}),status:'review-required'
   }}};
 }
-function equipment(e,defs,notes){
+function equipment(e,defs,notes,options={}){
+  // The pinned renderer classifies poison independently of the item type UID.
+  // Do not manufacture a type reference or derive effects from its prose.
+  if(options.functional===true&&!own(e,'type')&&e.rarity==='none'&&e.poison===true&&
+      Array.isArray(e.poisonTypes)&&e.poisonTypes.length>0&&
+      new Set(e.poisonTypes).size===e.poisonTypes.length&&
+      e.poisonTypes.every(v=>['contact','ingested','inhaled','injury'].includes(v))){
+    notes.add('poisonMechanicsPending');
+    notes.add('equipmentTypeNotDeclaredPending');
+    return {...costWeight(e,notes),equipmentCategory:'Poison',
+      mechanics:{upstreamItem:copy(e),classificationEvidence:{field:'poison',status:'review-required',poisonTypes:copy(e.poisonTypes)}}};
+  }
   if(typeof e.type!=='string')fail('equipmentTypeUnresolved');
   const u=uid(e.type,'PHB'),def=lookup(defs.types,u);
   if(!def)notes.add('equipmentTypeReferencePending');
@@ -190,7 +201,7 @@ function convertItem(r,resolved,source,defs,commit,options={}){
   if(source.rulesEra==='unknown')notes.add('rulesEraPending');
   const expected=e.edition==='classic'?'2014':e.edition==='one'?'2024':undefined;
   if(expected&&source.rulesEra!=='unknown'&&expected!==source.rulesEra)notes.add('editionConflictPending');
-  const payload=kind==='weapon'?weapon(e,defs,notes):kind==='armor'?armor(e,notes):equipment(e,defs,notes);
+  const payload=kind==='weapon'?weapon(e,defs,notes):kind==='armor'?armor(e,notes):equipment(e,defs,notes,options);
   return {id:physicalId(e.source,kind,e.name),kind,name:e.name,
     source:{...source,...(e.page===undefined?{}:{page:String(e.page)})},
     identity:{canonicalKey:kind+':'+norm(e.name),precedenceScope:source.precedenceScope},
