@@ -80,6 +80,57 @@ function resolveCreatureModVariables(entity,mods){
 }
 function applyCreatureRootOperation(entity,m){
  const allowed=keys=>Object.keys(m).every(k=>keys.includes(k));
+ // Apply the upstream monotonic sense upgrade, restricted to known
+ // sense types and literal numeric ranges. Preserve unrelated senses.
+ if(m.mode==='addSenses'){
+  const types=new Set(['blindsight','darkvision','tremorsense','truesight']);
+  const incoming=Array.isArray(m.senses)?m.senses:[m.senses];
+  if(!allowed(['mode','senses'])||!incoming.length||
+    incoming.some(s=>!rec(s)||Object.keys(s).some(k=>!['type','range'].includes(k))||!types.has(s.type)||!Number.isSafeInteger(s.range)||s.range<0)||
+    entity.senses!==undefined&&(!Array.isArray(entity.senses)||entity.senses.some(s=>typeof s!=='string')))fail('invalidModTarget');
+  const next=[...(entity.senses??[])];
+  for(const s of incoming){
+   const re=new RegExp(s.type+' (\\d+)','i');
+   const i=next.findIndex(x=>re.test(x));
+   const label=s.type+' '+s.range+' ft.';
+   if(i<0)next.push(label);
+   else if(Number(re.exec(next[i])[1])<s.range)next[i]=label;
+  }
+  entity.senses=next;return true;
+ }
+ // The observed corpus adds daily spells and replaces slot-based spells.
+ // Preserve the exact tagged strings, slots and all other trait data.
+ if(m.mode==='addSpells'||m.mode==='replaceSpells'){
+  const add=m.mode==='addSpells',field=add?'daily':'spells';
+  if(!allowed(['mode',field])||!rec(m[field])||!Object.keys(m[field]).length||
+    !Array.isArray(entity.spellcasting)||!entity.spellcasting.length||!rec(entity.spellcasting[0]))fail('invalidModTarget');
+  const trait=JSON.parse(JSON.stringify(entity.spellcasting[0]));
+  const spell=x=>typeof x==='string'&&x.length>0&&x.trim()===x&&!x.includes('<$')&&!x.includes('{{');
+  const list=x=>Array.isArray(x)&&x.every(spell);
+  const keyOk=k=>add?/^(?:[1-9]|[1-9][0-9])e?$/.test(k):/^[0-9]$/.test(k);
+  if(trait[field]!==undefined&&!rec(trait[field]))fail('invalidModTarget');
+  const group=trait[field]??{};
+  for(const [k,value] of Object.entries(m[field])){
+   if(!keyOk(k)||!Array.isArray(value)||!value.length)fail('invalidModTarget');
+   if(add){
+    if(!list(value)||own(group,k)&&!list(group[k]))fail('invalidModTarget');
+    group[k]=[...(group[k]??[]),...value];
+   }else{
+    if(value.some(v=>!rec(v)||Object.keys(v).some(p=>!['replace','with'].includes(p))||!spell(v.replace)||!list(Array.isArray(v.with)?v.with:[v.with])))fail('invalidModTarget');
+    // Upstream skips a level not present on the first spellcasting trait.
+    if(!own(group,k))continue;
+    if(!rec(group[k])||!list(group[k].spells))fail('invalidModTarget');
+    for(const v of value){
+     const arr=group[k].spells,i=arr.indexOf(v.replace);
+     if(i<0)fail('missingModTarget');
+     arr.splice(i,1,...(Array.isArray(v.with)?v.with:[v.with]));
+     arr.sort((a,b)=>a.toLowerCase()<b.toLowerCase()?-1:a.toLowerCase()>b.toLowerCase()?1:0);
+    }
+   }
+  }
+  if(add||trait[field]!==undefined)trait[field]=group;
+  entity.spellcasting=[trait,...entity.spellcasting.slice(1)];return true;
+ }
  if(['addSaves','addSkills','addAllSaves','addAllSkills'].includes(m.mode)){
   const saves=m.mode.endsWith('Saves'),field=saves?'saves':'skills',target=saves?'save':'skill';
   if(!allowed(['mode',field]))fail('invalidModTarget');

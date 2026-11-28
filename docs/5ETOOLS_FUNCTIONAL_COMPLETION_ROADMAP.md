@@ -161,3 +161,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_8.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_8.md). 
 ## Handoff 19A.2h.4d.1
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_9.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_9.md). Transformação restrita de filtros em rótulos de tabelas de classes. Próxima 19A.2h.4d.2: medir recuperação do grafo e tratar operações restantes do corpus. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.2
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_10.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_10.md). Modificadores de sentidos e listas de magias de criaturas. Grafo de classes sem bloqueios no ensaio anterior. Próxima 19A.2h.4d.3: medir delta e tratar operações remanescentes. A3/A4/A5 pendentes.

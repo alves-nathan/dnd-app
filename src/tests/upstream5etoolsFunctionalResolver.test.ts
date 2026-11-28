@@ -187,3 +187,50 @@ describe('functional version source metadata',()=>{
   }
  });
 });
+
+describe('functional creature sense and spell-list modifiers',()=>{
+ const {applyMods}=require('../../scripts/5etools/resolver');
+ const options={functional:true,creature:true};
+ test('upgrades senses monotonically and appends only declared daily spells',()=>{
+  const base=beast('Base',{senses:['darkvision 60 ft.','blindsight 30 ft. (blind beyond this radius)'],spellcasting:[{name:'Fixture casting',daily:{'1e':['{@spell fixture a}']},will:['{@spell fixture b}']},{name:'Other casting',daily:{'1e':['{@spell fixture c}']}}]});
+  const mods={_:[{mode:'addSenses',senses:[{type:'darkvision',range:120},{type:'blindsight',range:10},{type:'tremorsense',range:20}]},{mode:'addSpells',daily:{'1e':['{@spell fixture d}'],'3':['{@spell fixture e}']}}]};
+  const child={name:'Child',source:'NEW',_copy:{name:'Base',source:'NEW',_templates:[{name:'Fixture template',source:'NEW'}]}};
+  const template={name:'Fixture template',source:'NEW',apply:{_mod:mods}},snapshot=fixture([base,child],[template]),rows=[record(base),record(child,1)];
+  const before=JSON.stringify(base),out=createFunctionalResolver(snapshot,rows).resolve(rows[1]);
+  expect(out.entity.senses).toEqual(['darkvision 120 ft.','blindsight 30 ft. (blind beyond this radius)','tremorsense 20 ft.']);
+  expect(out.entity.spellcasting[0]).toEqual({name:'Fixture casting',daily:{'1e':['{@spell fixture a}','{@spell fixture d}'],'3':['{@spell fixture e}']},will:['{@spell fixture b}']});
+  expect(out.entity.spellcasting[1]).toEqual({name:'Other casting',daily:{'1e':['{@spell fixture c}']}});
+  expect(out.templateLineage).toHaveLength(1);
+  expect(JSON.stringify(base)).toBe(before);
+  const converted=buildFunctionalIndexed(snapshot,'monster',['NEW']);
+  expect(converted.counts.NEW).toMatchObject({total:2,converted:2,blocked:0});
+  expect(stageImportV3(converted.packs[0]).ok).toBe(true);
+  expect(()=>applyMods(JSON.parse(before),mods)).toThrow();
+  expect(applyMods({}, {_:{mode:'addSenses',senses:{type:'darkvision',range:60}}},options).senses).toEqual(['darkvision 60 ft.']);
+ });
+ test('replaces exact slot spells in versions, preserving slots and other spellcasting traits',()=>{
+  const base=beast('Base',{spellcasting:[{name:'Fixture casting',spells:{'3':{slots:2,spells:['{@spell zeta}','{@spell alpha}']},'4':{slots:1,spells:['{@spell other}']}}}],_versions:[{name:'Variant',source:'NEW',_mod:{_:{mode:'replaceSpells',spells:{'3':[{replace:'{@spell zeta}',with:['{@spell Beta}','{@spell gamma}']}],'9':[{replace:'{@spell missing}',with:'{@spell new}'}]}}}}]});
+  const row=record(base),s=fixture([base]),resolved=createFunctionalResolver(s,[row]).resolve(row);
+  const r=expandFunctionalVersions(row,resolved,new Set([row.id]));
+  expect(r.diagnostics).toEqual([]);
+  expect(r.candidates[0].entity.spellcasting[0].spells).toEqual({'3':{slots:2,spells:['{@spell alpha}','{@spell Beta}','{@spell gamma}']},'4':{slots:1,spells:['{@spell other}']}});
+  const converted=buildFunctionalIndexed(s,'monster',['NEW']);
+  expect(converted.counts.NEW).toMatchObject({versionsConverted:1});
+  expect(stageImportV3(converted.packs[0]).ok).toBe(true);
+ });
+ test('rejects unsupported spell shapes, dynamic selectors and missing exact targets',()=>{
+  const source={spellcasting:[{spells:{'3':{slots:2,spells:['{@spell fixture}']}},daily:{'1e':['{@spell fixture}']}}]};
+  for(const m of [
+   {mode:'addSenses',senses:{type:'dark.*',range:60}},
+   {mode:'addSenses',senses:{type:'darkvision',range:-1}},
+   {mode:'addSpells',daily:{'0':['{@spell fixture}']}},
+   {mode:'addSpells',daily:{'1e':[{entry:'fixture'}]}},
+   {mode:'addSpells',will:['{@spell fixture}']},
+   {mode:'addSpells',daily:{'1e':['{@spell fixture}']},name:'Other'},
+   {mode:'replaceSpells',spells:{'3':[{replace:'{@spell absent}',with:'{@spell new}'}]}},
+   {mode:'replaceSpells',spells:{'3':[{replace:'{@spell fixture}',with:'<$unknown$>'}]}},
+   {mode:'replaceSpells',daily:{'1e':[{replace:'{@spell fixture}',with:'{@spell new}'}]}}
+  ])expect(()=>applyMods(JSON.parse(JSON.stringify(source)),{_:m},options)).toThrow();
+  expect(()=>applyMods({}, {_:{mode:'addSpells',daily:{'1e':['{@spell fixture}']}}},options)).toThrow();
+ });
+});
