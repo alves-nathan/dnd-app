@@ -156,3 +156,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_7.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_7.md). 
 ## Handoff 19A.2h.4c.3
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_8.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_8.md). Identidade funcional de subraças sem nome e suas versões. Próxima 19A.2h.4d: medir delta e tratar bloqueios de texto/grafo e demais transformações. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.1
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_9.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_9.md). Transformação restrita de filtros em rótulos de tabelas de classes. Próxima 19A.2h.4d.2: medir recuperação do grafo e tratar operações restantes do corpus. A3/A4/A5 pendentes.

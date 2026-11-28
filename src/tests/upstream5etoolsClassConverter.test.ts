@@ -200,3 +200,43 @@ describe('functional cross-owner reskins and declared subclass references',()=>{
   expect(buildFunctionalClasses(foreign,selection).counts.TCE.blockCodes.crossOwnerFeatureReference).toBe(1);
  });
 });
+
+describe('functional class table label reskins',()=>{
+ const {applyMods}=require('../../scripts/5etools/resolver');
+ const {buildFunctionalClasses}=require('../../scripts/5etools/class-converter');
+ const mod={mode:'replaceTxt',replace:'\\bclass=Fixture\\b',with:'class=Renamed Class',flags:'i',tagInsensitive:true,props:['colLabels']};
+ const tables=[{colLabels:['Resource','{@filter Prepared|spells|level=!0|class=fixture}','{@filter 1|spells|level=1|class=FixtureExtra}'],rows:[[1,'class=Fixture',3]],title:'class=Fixture'},{colLabels:['{@filter 1|spells|level=1|class=FIXTURE}'],rowsSpellProgression:Array.from({length:20},()=>[1])}];
+ test('changes only the requested labels including tagged filters, retains closed feature ownership',()=>{
+  const base=cls('XPHB',{classTableGroups:tables,spellcastingAbility:'int',casterProgression:'half'});
+  const child=cls('TCE',{name:'Renamed Class',classFeatures:undefined,_copy:{name:'Fixture',source:'XPHB',_mod:{classTableGroups:mod}}});
+  const feature=cf(),ownFeature=cf('TCE',{name:'Child Feature',className:'Renamed Class',classSource:'TCE'});
+  const s=fixture({class:[base,child],classFeature:[feature,ownFeature]});
+  const pick=(kind:string,index:number,source:string)=>({kind,index,path:'data/class/class-fixture.json',sourceId:JSON.stringify(['main',source])});
+  const selection=[pick('class',0,'XPHB'),pick('class',1,'TCE'),pick('classFeature',0,'XPHB'),pick('classFeature',1,'TCE')];
+  const before=JSON.stringify(tables),r=buildFunctionalClasses(s,selection),items=r.packs.flatMap((p:any)=>p.items);
+  expect(items).toHaveLength(4);
+  const item=items.find((i:any)=>i.id===physicalId('class',child));
+  const converted=item.payload.mechanics.upstreamClassRecord.classTableGroups;
+  expect(converted[0].colLabels).toEqual(['Resource','{@filter Prepared|spells|level=!0|class=Renamed Class}','{@filter 1|spells|level=1|class=FixtureExtra}']);
+  expect(converted[0].rows).toEqual(tables[0].rows);
+  expect(converted[0].title).toBe('class=Fixture');
+  expect(converted[1].colLabels).toEqual(['{@filter 1|spells|level=1|class=Renamed Class}']);
+  expect(item.payload.spellcasting.slotsByLevel['1']).toEqual({'1':1});
+  expect(item.payload.featureIds).toEqual([]);
+  expect(item.payload.mechanics.inheritedFeatureGrantReferences[0].ownerId).toBe(physicalId('class',base));
+  expect(items.find((i:any)=>i.id===physicalId('classFeature',ownFeature)).payload.classId).toBe(item.id);
+  expect(combined(r).ok).toBe(true);
+  expect(JSON.stringify(tables)).toBe(before);
+  const legacy=buildPilot(s,['XPHB','TCE']);
+  expect(legacy.counts.TCE.blockCodes.unsupportedTextReplacement).toBe(1);
+  expect(legacy.counts.TCE.blockCodes.dependencyNotEmitted).toBe(1);
+ });
+ test('rejects arbitrary regex, replacement expansion, unsupported scopes and invalid table shapes',()=>{
+  for(const bad of [{replace:'\\bclass=(Fixture|Other)\\b'},{replace:'\\bclass=Fixture.*\\b'},{with:'class=$1'},{flags:'im'},{tagInsensitive:false},{props:['rows']},{props:['colLabels','rows']},{extra:true}]){
+   expect(()=>applyMods({classTableGroups:JSON.parse(JSON.stringify(tables))},{classTableGroups:{...mod,...bad}},{functional:true})).toThrow();
+  }
+  expect(()=>applyMods({entries:['class=Fixture']},{entries:mod},{functional:true})).toThrow();
+  expect(()=>applyMods({classTableGroups:[{colLabels:[42]}]},{classTableGroups:mod},{functional:true})).toThrow();
+  expect(()=>applyMods({classTableGroups:JSON.parse(JSON.stringify(tables))},{classTableGroups:mod})).toThrow();
+ });
+});

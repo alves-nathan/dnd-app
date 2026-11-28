@@ -170,6 +170,23 @@ function applyFunctionalOperation(entity,prop,parts,m){
     const parent=getParent(entity,path,false),key=path.at(-1);
     return {parent,key,value:parent&&own(parent,key)?parent[key]:undefined};
   };
+  // Pinned class reskins replace a class filter in table column labels.
+  // Accept only this bounded grammar, not user/upstream regular expressions.
+  if(m.mode==='replaceTxt'&&prop==='classTableGroups'&&own(m,'props')){
+    const old=typeof m.replace==='string'&&m.replace.length<=160?m.replace.match(/^\\bclass=([A-Za-z]+(?: [A-Za-z]+)*)\\b$/):null;
+    const next=typeof m.with==='string'&&m.with.length<=160?m.with.match(/^class=([A-Za-z]+(?: [A-Za-z]+)*)$/):null;
+    if(!old||!next||m.flags!=='i'||m.tagInsensitive!==true||
+      !Array.isArray(m.props)||m.props.length!==1||m.props[0]!=='colLabels'||
+      !allowed(['mode','replace','with','flags','tagInsensitive','props']))fail('unsupportedTextReplacement',prop);
+    const {value}=read(parts);
+    if(value===undefined||value===null)return true;
+    if(!Array.isArray(value)||value.some(t=>!isRecord(t)||own(t,'colLabels')&&(!Array.isArray(t.colLabels)||t.colLabels.some(x=>typeof x!=='string'))))fail('invalidModTarget',prop);
+    // The captured name consists exclusively of ASCII words and spaces.
+    // Build the fixed boundary pattern ourselves; use literal replacement.
+    const re=new RegExp('\\bclass='+old[1]+'\\b','gi');
+    for(const t of value)if(own(t,'colLabels'))t.colLabels=t.colLabels.map(label=>label.replace(re,()=>m.with));
+    return true;
+  }
   if(m.mode==='prefixSuffixStringProp'){
     if(prop==='*'||!allowed(['mode','prop','prefix','suffix'])||
       (m.prop!==undefined&&typeof m.prop!=='string')||
