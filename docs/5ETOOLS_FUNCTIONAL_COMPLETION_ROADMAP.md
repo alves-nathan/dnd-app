@@ -141,3 +141,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_4.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_4.md). 
 ## Handoff 19A.2h.4b.2
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_5.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_5.md). Grafo de reskins e referências qualificadas entre subclasses; próximo 19A.2h.4c: medir delta e tratar versões, operações e identidades remanescentes. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4c.1
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_6.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_6.md). Suporte a referenceSources string em versões funcionais; próximo 19A.2h.4c.2: medir delta e corrigir ordem merge/expansão e identidade das subraças. Grafo restante, A3/A4/A5 pendentes.

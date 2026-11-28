@@ -158,3 +158,32 @@ describe('functional creature variable and proficiency transformations',()=>{
   }
  });
 });
+
+describe('functional version source metadata',()=>{
+ const {previewVersion}=require('../../scripts/5etools/variant-lineage');
+ test('preserves string referenceSources and filters only matching source metadata records',()=>{
+  const parent=beast('Fixture',{referenceSources:['REF','NEW',{source:'NEW',page:2},{source:'OTHER',page:3}],additionalSources:[{source:'NEW'},{source:'ADD',page:4}],otherSources:[{source:'NEW'}],_versions:[{name:'Variant',source:'NEW'}]});
+  const row=record(parent),resolved=createFunctionalResolver(fixture([parent]),[row]).resolve(row),spec=(parent as Record<string,unknown>)._versions;
+  expect(()=>previewVersion(row,resolved.entity,(spec as any[])[0],new Set([row.id]))).toThrow('invalidVersionSources');
+  const expanded=expandFunctionalVersions(row,resolved,new Set([row.id]));
+  expect(expanded.diagnostics).toEqual([]);
+  expect(expanded.candidates).toHaveLength(1);
+  const v=expanded.candidates[0].entity;
+  expect(v.referenceSources).toEqual(['REF','NEW',{source:'OTHER',page:3}]);
+  expect(v.additionalSources).toEqual([{source:'ADD',page:4}]);
+  expect(v).not.toHaveProperty('otherSources');
+  expect((parent as Record<string,unknown>).referenceSources).toEqual(['REF','NEW',{source:'NEW',page:2},{source:'OTHER',page:3}]);
+  const converted=buildFunctionalIndexed(fixture([parent]),'monster',['NEW']);
+  expect(converted.counts.NEW).toMatchObject({total:1,converted:1,versionsConverted:1});
+  expect(converted.diagnostics).toEqual([]);
+  expect(stageImportV3(converted.packs[0]).ok).toBe(true);
+ });
+ test('keeps malformed values and string publication metadata outside referenceSources blocked',()=>{
+  for(const fields of [{referenceSources:['']},{referenceSources:[' REF ']},{referenceSources:[null]},{referenceSources:[{}]},{referenceSources:[42]},{referenceSources:'REF'},{additionalSources:['REF']},{otherSources:['REF']}]){
+   const parent=beast('Fixture',{...fields,_versions:[{name:'Variant',source:'NEW'}]});
+   const row=record(parent),r=expandFunctionalVersions(row,createFunctionalResolver(fixture([parent]),[row]).resolve(row),new Set([row.id]));
+   expect(r.candidates).toEqual([]);
+   expect(r.diagnostics).toEqual([expect.objectContaining({code:'invalidVersionSources'})]);
+  }
+ });
+});

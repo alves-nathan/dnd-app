@@ -128,7 +128,16 @@ function previewVersion(parent,baseEntity,spec,existingKeys,options={}){
   for(const k of ['_versions','hasToken','hasFluff','hasFluffImages'])delete base[k];
   for(const k of ['additionalSources','otherSources','referenceSources']){
     if(base[k]!==undefined&&!Array.isArray(base[k]))fail('invalidVersionSources');
-    if(Array.isArray(base[k])){if(base[k].some(x=>!rec(x)||typeof x.source!=='string'))fail('invalidVersionSources');base[k]=base[k].filter(x=>x.source!==spec.source);}
+    if(Array.isArray(base[k])){
+      // The pinned corpus uses string referenceSources as well as source
+      // metadata records. Upstream's version filter compares srcMeta.source,
+      // so string references survive verbatim, even if equal to version.source.
+      // Keep the historical pilot strict and do not extend this exception to
+      // additionalSources/otherSources or malformed reference metadata.
+      const validString=x=>options.functional===true&&k==='referenceSources'&&typeof x==='string'&&x.length>0&&x.trim()===x;
+      if(base[k].some(x=>!validString(x)&&(!rec(x)||typeof x.source!=='string')))fail('invalidVersionSources');
+      base[k]=base[k].filter(x=>validString(x)||x.source!==spec.source);
+    }
     if(!base[k]?.length)delete base[k];
   }
   // Owner fields are inherited, never invented. A changed owner is not a simple version.
