@@ -156,3 +156,47 @@ test('functional subclass compatibility copy retains inherited grant without cha
  const forged=fixture({class:[oldClass,newClass],subclass:[oldSubclass,{...newSubclass,_copy:undefined,subclassFeatures:oldSubclass.subclassFeatures}],subclassFeature:[oldFeature]});
  expect(buildFunctionalClasses(forged,selection).counts.TCE.blockCodes.crossOwnerFeatureReference).toBe(1);
 });
+
+describe('functional cross-owner reskins and declared subclass references',()=>{
+ const {buildFunctionalClasses}=require('../../scripts/5etools/class-converter');
+ const pick=(kind:string,index:number,source:string)=>({kind,index,path:'data/class/class-fixture.json',sourceId:JSON.stringify(['main',source])});
+ test('preserves renamed class and subclass copy ancestry without rewriting feature owners',()=>{
+  const base=cls('XPHB'),reskin=cls('NEW',{name:'Renamed',classFeatures:undefined,_copy:{name:'Fixture',source:'XPHB'}});
+  const oldSub=sub('XPHB'),newSub={name:'New Path',shortName:'New Path',source:'NEW',className:'Renamed',classSource:'NEW',_copy:{name:'Path',shortName:'Path',source:'XPHB',className:'Fixture',classSource:'XPHB'}};
+  const s=fixture({class:[base,reskin],classFeature:[cf()],subclass:[oldSub,newSub],subclassFeature:[sf()]});
+  const selection=[pick('class',0,'XPHB'),pick('class',1,'NEW'),pick('classFeature',0,'XPHB'),pick('subclass',0,'XPHB'),pick('subclass',1,'NEW'),pick('subclassFeature',0,'XPHB')];
+  const r=buildFunctionalClasses(s,selection),items=r.packs.flatMap((p:any)=>p.items);
+  expect(items).toHaveLength(6);
+  for(const [kind,child,original,featureKind,feature] of [['class',reskin,base,'classFeature',cf()],['subclass',newSub,oldSub,'subclassFeature',sf()]] as const){
+   const item=items.find((i:any)=>i.id===physicalId(kind,child));
+   expect(item.payload.featureIds).toEqual([]);
+   expect(item.payload.progression).toEqual([]);
+   expect(item.payload.mechanics.inheritedFeatureGrantReferences).toEqual([expect.objectContaining({basis:'copyAncestry',ownerId:physicalId(kind,original),featureId:physicalId(featureKind,feature),status:'inheritedGrantReviewPending'})]);
+  }
+  expect(items.find((i:any)=>i.id===physicalId('subclassFeature',sf())).payload.subclassId).toBe(physicalId('subclass',oldSub));
+  expect(combined(r).ok).toBe(true);
+  const missing=buildFunctionalClasses(s,selection.filter(x=>!(x.kind==='class'&&x.index===0)));
+  expect(missing.packs.flatMap((p:any)=>p.items)).toHaveLength(0);
+ });
+ test('preserves direct same-class cross-subclass declarations and their inherited copies, not automatic grants',()=>{
+  const old=cls('PHB',{classFeatures:[]}),modern=cls('XPHB',{classFeatures:[]});
+  const owner=sub('PHB'),alias=sub('TCE',{name:'Alias',shortName:'Alias',classSource:'PHB',subclassFeatures:['Choice|Fixture||Path||3']});
+  const child={name:'Alias',shortName:'Alias',source:'TCE',className:'Fixture',classSource:'XPHB',_copy:{name:'Alias',shortName:'Alias',source:'TCE',className:'Fixture',classSource:'PHB'}};
+  const f=sf('PHB'),s=fixture({class:[old,modern],subclass:[owner,alias,child],subclassFeature:[f]});
+  const selection=[pick('class',0,'PHB'),pick('class',1,'XPHB'),pick('subclass',0,'PHB'),pick('subclass',1,'TCE'),pick('subclass',2,'TCE'),pick('subclassFeature',0,'PHB')];
+  const r=buildFunctionalClasses(s,selection),items=r.packs.flatMap((p:any)=>p.items);
+  expect(items).toHaveLength(6);
+  for(const [record,basis] of [[alias,'explicitSameClassReference'],[child,'inheritedExplicitSameClassReference']] as const){
+   const item=items.find((i:any)=>i.id===physicalId('subclass',record));
+   expect(item.payload.featureIds).toEqual([]);
+   expect(item.payload.mechanics.explicitCrossOwnerFeatureGrantReferences).toEqual([expect.objectContaining({basis,ownerId:physicalId('subclass',owner),declaringOwnerId:physicalId('subclass',alias),featureId:physicalId('subclassFeature',f),status:'explicitCrossOwnerGrantReviewPending'})]);
+  }
+  expect(combined(r).ok).toBe(true);
+  const noDeclaration=fixture({class:[old,modern],subclass:[{...owner,subclassFeatures:[]},alias,child],subclassFeature:[f]});
+  expect(buildFunctionalClasses(noDeclaration,selection).counts.TCE.blockCodes.crossOwnerFeatureReference).toBe(2);
+  const unselected=buildFunctionalClasses(s,selection.filter(x=>!(x.kind==='subclass'&&x.index===1)));
+  expect(unselected.packs.flatMap((p:any)=>p.items).some((i:any)=>i.id===physicalId('subclass',child))).toBe(false);
+  const foreign=fixture({class:[old,modern],subclass:[owner,alias,{...child,_copy:undefined,subclassFeatures:alias.subclassFeatures}],subclassFeature:[f]});
+  expect(buildFunctionalClasses(foreign,selection).counts.TCE.blockCodes.crossOwnerFeatureReference).toBe(1);
+ });
+});

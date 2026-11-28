@@ -162,16 +162,41 @@ function buildClassGraph(snapshot,codes,selected){
   const resolver=functional?require('./functional-resolver').createFunctionalResolver(snapshot,records):makeResolver(records),nodes=new Map(),selectedIds=new Set(records.filter(r=>functional?selected.has(coordinate(r.path,r.kind,r.index)):own(counts,r.entity.source)).map(r=>r.id));
   function classOwner(e){return resolver.lookup('main','class',{name:e.className,source:e.classSource});}
   function subclassOwner(e){return resolver.lookup('main','subclass',{shortName:e.subclassShortName,source:e.subclassSource,className:e.className,classSource:e.classSource});}
-  function inheritedGrant(r,resolved,target,originalOwner,field,targetKind){
-    if(!functional||!resolved.lineage.includes(originalOwner.id))fail('crossOwnerFeatureReference');
-    const a=r.entity,b=originalOwner.entity;
-    if(norm(a.name)!==norm(b.name)||r.kind==='subclass'&&(norm(a.shortName)!==norm(b.shortName)||norm(a.className)!==norm(b.className)||norm(a.source)!==norm(b.source)))fail('crossOwnerFeatureReference');
-    const old=resolver.resolve(originalOwner).entity;
-    if(!Array.isArray(old[field])||!old[field].some(raw=>{
+  const recordById=new Map(records.map(r=>[r.id,r]));
+  function listsTarget(entity,field,targetKind,target){
+    return Array.isArray(entity[field])&&entity[field].some(raw=>{
       try{return resolver.lookup('main',targetKind,resolver.featureTarget(targetKind,typeof raw==='string'?raw:raw?.[targetKind])).id===target.id;}catch{return false;}
-    }))fail('crossOwnerFeatureReference');
-    if(!selectedIds.has(originalOwner.id)||!selectedIds.has(target.id))fail('dependencySourceNotSelected');
-    return {ownerId:physicalId(originalOwner.kind,originalOwner.entity),featureId:physicalId(target.kind,target.entity),ownerKey:originalOwner.key,featureKey:target.key,status:'inheritedGrantReviewPending'};
+    });
+  }
+  function crossOwnerGrant(r,resolved,target,originalOwner,field,targetKind){
+    if(!functional)fail('crossOwnerFeatureReference');
+    const level=Number(target.entity.level);
+    if(!Number.isInteger(level)||level<1||level>20)fail('featureLevelOutOfRange');
+    const old=resolver.resolve(originalOwner).entity;
+    if(!listsTarget(old,field,targetKind,target))fail('crossOwnerFeatureReference');
+    let declaredBy=r,basis;
+    // Exact copy ancestry proves reuse even for deliberately renamed reskins.
+    // Names alone do not prove ancestry, nor does a matching class edition.
+    if(resolved.lineage.includes(originalOwner.id)){
+      basis='copyAncestry';
+      declaredBy=originalOwner;
+    }else if(r.kind==='subclass'){
+      // A publication can explicitly list another subclass's qualified UID.
+      // Require direct raw declaration and the same exact class owner at the
+      // declaring record, not a same-name or cross-edition guess. A copy can
+      // retain such a declaration from an exact ancestor.
+      for(const candidate of [r,...resolved.lineage.map(id=>recordById.get(id))]){
+        if(!candidate||candidate.kind!=='subclass'||candidate.id===originalOwner.id)continue;
+        if(classOwner(candidate.entity).id!==classOwner(originalOwner.entity).id)continue;
+        if(norm(candidate.entity.shortName)===norm(originalOwner.entity.shortName)&&norm(candidate.entity.source)===norm(originalOwner.entity.source))continue;
+        if(!listsTarget(candidate.entity,field,targetKind,target))continue;
+        declaredBy=candidate;basis=candidate.id===r.id?'explicitSameClassReference':'inheritedExplicitSameClassReference';break;
+      }
+    }
+    if(!basis)fail('crossOwnerFeatureReference');
+    if(!selectedIds.has(originalOwner.id)||!selectedIds.has(target.id)||!selectedIds.has(declaredBy.id))fail('dependencySourceNotSelected');
+    const inherited=basis==='copyAncestry';
+    return {declaredBy,reference:{ownerId:physicalId(originalOwner.kind,originalOwner.entity),featureId:physicalId(target.kind,target.entity),ownerKey:originalOwner.key,featureKey:target.key,declaringOwnerId:physicalId(declaredBy.kind,declaredBy.entity),declaringOwnerKey:declaredBy.key,basis,status:inherited?'inheritedGrantReviewPending':'explicitCrossOwnerGrantReviewPending'}};
   }
   function convert(r){
     const resolved=resolver.resolve(r),e=resolved.entity,kind=outputKind(r.kind);
@@ -202,7 +227,7 @@ function buildClassGraph(snapshot,codes,selected){
       if(r.kind==='class')Object.assign(payload,projectClass(e,notes));
       const field=r.kind==='class'?'classFeatures':'subclassFeatures',targetKind=r.kind==='class'?'classFeature':'subclassFeature';
       if(!Array.isArray(e[field]))fail('invalidFeatureList');
-      const byLevel=new Map(),seen=new Set(),inherited=[];
+      const byLevel=new Map(),seen=new Set(),inherited=[],explicit=[];
       for(const raw of e[field]){
         const uid=typeof raw==='string'?raw:raw?.[targetKind];
         const target=resolver.lookup('main',targetKind,resolver.featureTarget(targetKind,uid));
@@ -212,10 +237,15 @@ function buildClassGraph(snapshot,codes,selected){
         if(classOwner(te).id!==(r.kind==='class'?r.id:owner.id)||
           (r.kind==='subclass'&&subclassOwner(te).id!==r.id)){
           const originalOwner=r.kind==='class'?classOwner(te):subclassOwner(te);
-          const link=inheritedGrant(r,resolved,target,originalOwner,field,targetKind);
+          const {declaredBy,reference}=crossOwnerGrant(r,resolved,target,originalOwner,field,targetKind);
           dep(originalOwner);dep(target);
-          inherited.push({...link,uid,level:Number(te.level),raw:clone(raw)});
-          notes.add('inheritedCrossOwnerGrantPending');
+          if(declaredBy.id!==r.id)dep(declaredBy);
+          const grant={...reference,uid,level:Number(te.level),raw:clone(raw)};
+          if(reference.basis==='copyAncestry'){
+            inherited.push(grant);notes.add('inheritedCrossOwnerGrantPending');
+          }else{
+            explicit.push(grant);notes.add('explicitCrossOwnerGrantPending');
+          }
           continue;
         }
         const level=Number(te.level),id=dep(target);
@@ -232,6 +262,10 @@ function buildClassGraph(snapshot,codes,selected){
       if(inherited.length){
         mechanics.inheritedFeatureGrantReferences=inherited;
         diagnostics.push({source:r.entity.source,kind:r.kind,path:r.path,index:r.index,code:'inheritedCrossOwnerGrantPending'});
+      }
+      if(explicit.length){
+        mechanics.explicitCrossOwnerFeatureGrantReferences=explicit;
+        diagnostics.push({source:r.entity.source,kind:r.kind,path:r.path,index:r.index,code:'explicitCrossOwnerGrantPending'});
       }
       if(e.startingEquipment)notes.add('startingEquipmentResolutionPending');
       if(e.multiclassing)notes.add('multiclassPolicyPending');

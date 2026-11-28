@@ -136,3 +136,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_3.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_3.md). 
 ## Handoff 19A.2h.4b.1
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_4.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_4.md). Expansão de versões de race/subrace e verificação de identidade/owner. Próximo 19A.2h.4b.2: medir delta e tratar grafo cross-owner; demais gaps, Brew e updates pendentes.
+
+
+## Handoff 19A.2h.4b.2
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_5.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_5.md). Grafo de reskins e referências qualificadas entre subclasses; próximo 19A.2h.4c: medir delta e tratar versões, operações e identidades remanescentes. A3/A4/A5 pendentes.
