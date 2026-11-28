@@ -496,3 +496,41 @@ describe('functional creature expanded spell-list modifiers',()=>{
   expect(()=>applyMods({spellcasting:[{name:'Primary'},{name:'Primary'}]},{_:{mode:'addSpells',name:'Primary',will:[spell('alpha')]}},options)).toThrow();
  });
 });
+
+describe('functional copied creature templates',()=>{
+ const {createTemplateIndex,previewExternalTemplate}=require('../../scripts/5etools/variant-lineage');
+ const base=beast('Base',{type:'humanoid',trait:[{name:'Base trait',entries:['Base']} ]});
+ const child={name:'Child',source:'NEW',_copy:{name:'Base',source:'NEW',_templates:[{name:'Alias template',source:'NEW'}]}};
+ const original={name:'Original template',source:'NEW',page:2,apply:{_root:{type:{type:'humanoid',tags:['original']},speed:{walk:25}},_mod:{trait:{mode:'appendArr',items:{name:'Inherited trait',entries:['Template']}}}}};
+ const alias={name:'Alias template',source:'NEW',_copy:{name:'Original template',source:'NEW',_preserve:{page:true},_mod:{_:{mode:'setProp',prop:'apply._root.type',value:{type:'humanoid',tags:[{tag:'fixture',prefix:'Alias',prefixHidden:true}]}}}}};
+ test('resolves exact template inheritance, preserving root precedence and both coordinates',()=>{
+  const s=fixture([base,child],[original,alias]),rows=[record(base),record(child,1)];
+  const before=JSON.stringify([base,child,original,alias]);
+  const r=createFunctionalResolver(s,rows).resolve(rows[1]);
+  expect(r.entity.type).toEqual(alias._copy._mod._.value);
+  expect(r.entity.speed).toEqual({walk:25});
+  expect(r.entity.trait.map((t:any)=>t.name)).toEqual(['Base trait','Inherited trait']);
+  expect(r.lineage).toEqual([rows[0].id]);
+  expect(r.templateLineage.map((t:any)=>t.index)).toEqual([1,0]);
+  expect(r.templateLineage.map((t:any)=>t.key)).toEqual([identity('monsterTemplate',alias),identity('monsterTemplate',original)]);
+  expect(JSON.stringify([base,child,original,alias])).toBe(before);
+  expect(()=>previewExternalTemplate(rows[1],makeResolver(rows),createTemplateIndex(s))).toThrow('unsupportedTemplateApply');
+  const converted=buildFunctionalIndexed(s,'monster',['NEW']);
+  expect(converted.counts.NEW).toMatchObject({total:2,converted:2,blocked:0});
+  const item=converted.packs[0].items.find((i:any)=>i.name==='Child');
+  expect(item.metadata.externalTemplateLineage).toEqual(r.templateLineage);
+  expect(stageImportV3(converted.packs[0]).ok).toBe(true);
+  const override={...child,type:'beast'},other=fixture([base,override],[original,alias]);
+  expect(createFunctionalResolver(other,[record(base),record(override,1)]).resolve(record(override,1)).entity.type).toBe('beast');
+ });
+ test('rejects missing/ambiguous parent, cycles, unsafe overrides and inherited prerequisites',()=>{
+  const rows=[record(base),record(child,1)];
+  const resolve=(templates:unknown[])=>createFunctionalResolver(fixture([base,child],templates),rows).resolve(rows[1]);
+  expect(()=>resolve([alias])).toThrow('missingTemplate');
+  expect(()=>resolve([original,original,alias])).toThrow('ambiguousTemplate');
+  expect(()=>resolve([alias,{...alias,name:'Original template',_copy:{...alias._copy,name:'Alias template'}}])).toThrow('copyCycle');
+  expect(()=>resolve([{...original,prerequisite:{size:{max:'H'}}},alias])).toThrow('templatePrerequisitePending');
+  expect(()=>resolve([original,{...alias,_copy:{...alias._copy,_mod:{_:{...alias._copy._mod._,prop:'apply._root.name'}}}}])).toThrow('unsupportedTemplateApply');
+  expect(()=>resolve([original,{...alias,_copy:{...alias._copy,_mod:{_:{...alias._copy._mod._,value:JSON.parse('{"type":"humanoid","__proto__":{"x":1}}')}}}}])).toThrow('unsafeProperty');
+ });
+});

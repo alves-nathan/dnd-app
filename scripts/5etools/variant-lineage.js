@@ -43,6 +43,33 @@ function appendMods(target,mods,allowModVariables=false){
     target[k]=[...(target[k]||[]),...(Array.isArray(v)?clone(v):[clone(v)])];
   }
 }
+// A few pinned creature templates are themselves copies. Resolve only the
+// observed application-root type override, never a general template program.
+function resolveCopiedCreatureTemplate(t,templates,stack=new Set()){
+  if(stack.has(t.key))fail('copyCycle');
+  if(stack.size>=100)fail('copyDepthExceeded');
+  const raw=t.entity;
+  if(!own(raw,'_copy'))return {entity:raw,lineage:[coordinate(t)]};
+  const m=raw._copy;
+  if(t.kind!=='monsterTemplate'||!rec(m)||Object.keys(raw).some(k=>!['name','source','page','_copy'].includes(k))||
+    Object.keys(m).some(k=>!['name','source','_preserve','_mod'].includes(k))||
+    own(m,'_preserve')&&(!rec(m._preserve)||Object.keys(m._preserve).some(k=>k!=='page'||m._preserve[k]!==true))||
+    !rec(m._mod)||Object.keys(m._mod).length!==1||!own(m._mod,'_'))fail('unsupportedTemplateApply');
+  const ops=Array.isArray(m._mod._)?m._mod._:[m._mod._];
+  if(ops.length!==1||!rec(ops[0])||Object.keys(ops[0]).some(k=>!['mode','prop','value'].includes(k))||
+    ops[0].mode!=='setProp'||ops[0].prop!=='apply._root.type'||!rec(ops[0].value)||
+    typeof ops[0].value.type!=='string'||!ops[0].value.type.trim())fail('unsupportedTemplateApply');
+  checked(ops[0].value);
+  const key=identity('monsterTemplate',m),matches=templates.get(JSON.stringify(['main',key]))||[];
+  if(matches.length!==1)fail(matches.length?'ambiguousTemplate':'missingTemplate');
+  const parent=matches[0],resolved=resolveCopiedCreatureTemplate(parent,templates,new Set([...stack,t.key]));
+  if(!rec(resolved.entity.apply)||!rec(resolved.entity.apply._root)||!own(resolved.entity.apply._root,'type'))fail('unsupportedTemplateApply');
+  // Reuse the conservative copy policy, including page preservation and
+  // identity checking, after verifying the single permitted override.
+  const records=[{...parent,id:JSON.stringify(['main',parent.key]),entity:resolved.entity},{...t,id:JSON.stringify(['main',t.key])}];
+  const entity=makeResolver(records).resolve(records[1]).entity;
+  return {entity,lineage:[coordinate(t),...resolved.lineage]};
+}
 // Apply the explicit template subset in original declaration order. Child root values win;
 // templates then contribute root values and append mods to the child's existing operations.
 function previewExternalTemplate(r,resolver,templates,options={}){
@@ -64,9 +91,11 @@ function previewExternalTemplate(r,resolver,templates,options={}){
     if(!rec(ref)||Object.keys(ref).some(k=>!['name','source'].includes(k)))fail('invalidTemplateReference');
     const key=identity(r.kind+'Template',ref),matches=templates.get(JSON.stringify(['main',key]))||[];
     if(matches.length!==1)fail(matches.length?'ambiguousTemplate':'missingTemplate');
-    const t=matches[0],a=t.entity.apply;
+    const t=matches[0],resolvedTemplate=options.functional===true&&r.kind==='monster'
+      ?resolveCopiedCreatureTemplate(t,templates):{entity:t.entity,lineage:[coordinate(t)]};
+    const a=resolvedTemplate.entity.apply;
     if(!rec(a)||Object.keys(a).some(k=>!['_root','_mod'].includes(k)))fail('unsupportedTemplateApply');
-    if(t.entity.prerequisite!==undefined)fail('templatePrerequisitePending');
+    if(resolvedTemplate.entity.prerequisite!==undefined)fail('templatePrerequisitePending');
     if(a._root!==undefined){
       if(!rec(a._root))fail('invalidTemplateRoot');
       checked(a._root);
@@ -75,7 +104,7 @@ function previewExternalTemplate(r,resolver,templates,options={}){
         if(!rootKeys.has(k))merged[k]=clone(v);
       }
     }
-    appendMods(mods,a._mod,options.functional===true&&r.kind==='monster');lineage.push(coordinate(t));
+    appendMods(mods,a._mod,options.functional===true&&r.kind==='monster');lineage.push(...resolvedTemplate.lineage);
   }
   applyMods(merged,mods,{...options,creature:r.kind==='monster'});
   if(identity(r.kind,merged)!==r.key)fail('identityChangedByMod');
