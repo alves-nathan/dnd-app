@@ -119,7 +119,16 @@ function buildFunctionalOriginFeatures(snapshot,selection,authorizeVersion){
      result.diagnostics.push({source:r.entity.source,kind:r.kind,path:r.path,index:r.index,code,...(version?{version}:{})});
     };
     if(spec.group==='features'||r.kind==='race'||r.kind==='subrace'){
-     const expanded=expandFunctionalVersions(r,resolved,existingKeys,authorizeVersion);
+     // Upstream expands subrace versions after merging race and subrace.
+     // Use the projected merged raw entity as the modifier input, but retain
+     // the root's raw name and qualified owner for physical identity.
+     let versionBase=resolved;
+     if(r.kind==='subrace'){
+      const parent=resolver.lookup('main','race',{name:e.raceName,source:e.raceSource});
+      if(!selectedIds.has(parent.id)){pending('subraceParentNotSelected');continue;}
+      versionBase={...resolved,entity:{...clone(item.payload.mechanics.upstreamOrigin),name:e.name,raceName:e.raceName,raceSource:e.raceSource}};
+     }
+     const expanded=expandFunctionalVersions(r,versionBase,existingKeys,authorizeVersion);
      for(const d of expanded.diagnostics)pending(d.code,{containerIndex:d.containerIndex,implementation:d.implementation});
      for(const v of expanded.candidates)versions.push({r,spec,v,resolved,pending});
     }else pending('nestedVersionExpansionPending');
@@ -142,7 +151,11 @@ function buildFunctionalOriginFeatures(snapshot,selection,authorizeVersion){
     // The physical ID and canonical name belong to the expanded species, but
     // its immutable source coordinate and provenance key belong to the root.
     const versionRecord={...r,id:v.id,key:v.key,entity:v.entity};
-    item=origin.convert(versionRecord,result,projection.source,snapshot.commit,{resolver,originals,parentKeys,featIndex});
+    item=origin.convert(versionRecord,result,projection.source,snapshot.commit,{resolver,originals,parentKeys,featIndex,premergedSubraceVersion:r.kind==='subrace'});
+    if(r.kind==='subrace'){
+     item.payload.mechanics.versionBaseSubrace=clone(resolved.entity);
+     item.metadata.reviewCodes.push('subraceVersionAfterMergeReviewPending');
+    }
     item.provenance.entityKey=r.key;
     item.metadata.reviewCodes.push('speciesVersionSelectionPending');
    }else item=feature.convert(r,result,projection.source,snapshot.commit);

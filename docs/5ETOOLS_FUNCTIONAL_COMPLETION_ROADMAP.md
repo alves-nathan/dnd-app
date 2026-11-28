@@ -146,3 +146,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_5.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_5.md). 
 ## Handoff 19A.2h.4c.1
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_6.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_6.md). Suporte a referenceSources string em versões funcionais; próximo 19A.2h.4c.2: medir delta e corrigir ordem merge/expansão e identidade das subraças. Grafo restante, A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4c.2
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_7.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_7.md). Versões de subraças nomeadas após merge, com identidade e proveniência verificadas. Próxima 19A.2h.4c.3: medir delta e tratar subraças sem nome e lacunas restantes. A3/A4/A5 pendentes.

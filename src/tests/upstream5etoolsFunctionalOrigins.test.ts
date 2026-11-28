@@ -99,3 +99,32 @@ test('species versions have distinct physical identities and exact root/source a
  expect(assembled.manifest.ledger[0].versions.map((v:any)=>v.outputs.length)).toEqual([1,0,1]);
  expect(buildFunctionalOriginFeatures(s,[selection[1]]).origins.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'subraceParentNotSelected'})]));
 });
+
+test('expands named subrace variants against the merged base, without duplicated traits or display names',()=>{
+ const {describeVersionScope,versionAuthorization,verifyVersionOutput}=require('../../scripts/5etools/functional-version-scope');
+ const {digest}=require('../../scripts/5etools/integrated-review');
+ const root={name:'Fixture Species',source,edition:'classic',size:['M'],speed:30,creatureTypes:['humanoid'],entries:[{name:'Inherited Trait',entries:['Base']},{name:'Keep Once',entries:['Base']}],languageProficiencies:[{common:true}]};
+ const sub={name:'Branch',source,raceName:root.name,raceSource:source,entries:[{name:'Branch Trait',entries:['Child']}],_versions:[
+  {name:'Fixture Species (Branch; Alternate)',source,_mod:{entries:[{mode:'replaceArr',replace:'Inherited Trait',items:{name:'New Trait',entries:['Version']}},{mode:'removeArr',names:'Branch Trait'}]}},
+  {name:'Relative Alternate',source,_mod:{entries:{mode:'appendArr',items:{name:'Extra',entries:['Version']}}}},
+  {name:'Bad Target',source,_mod:{entries:{mode:'removeArr',names:'Absent'}}}
+ ]};
+ const s=fixture(),read=s.readJson;s.readJson=(p:string)=>p==='data/races.json'?{race:[root],subrace:[sub]}:read(p);
+ const descriptor={origin:'main',path:'data/races.json',kind:'subrace',index:0,blob,rootArray:true,lane:'resolverEntity',sourceId:JSON.stringify(['main',source]),disposition:'included',valueFingerprint:digest(sub)};
+ const row={...descriptor,versions:describeVersionScope(descriptor,sub,new Map([['["main","NEW"]','include']]))};
+ const r=buildFunctionalOriginFeatures(s,[pick('data/races.json','race'),pick('data/races.json','subrace')],versionAuthorization({rows:[row]})).origins;
+ expect(r.counts.NEW).toMatchObject({total:2,converted:2,versionsConverted:2,versionsBlocked:1});
+ const items=r.packs.flatMap((p:any)=>p.items),version=items.find((i:any)=>i.name==='Fixture Species (Branch; Alternate)');
+ expect(version.payload.mechanics.upstreamOrigin.entries.map((e:any)=>e.name)).toEqual(['New Trait','Keep Once']);
+ expect(version.payload.mechanics.upstreamOrigin.languageProficiencies).toEqual([{common:true}]);
+ expect(version.payload.mechanics.versionBaseSubrace.entries).toEqual(sub.entries);
+ expect(version.metadata.reviewCodes).toContain('subraceVersionAfterMergeReviewPending');
+ expect(verifyVersionOutput(row,version)).toBe(true);
+ expect(items.find((i:any)=>i.name==='Fixture Species (Relative Alternate)').payload.mechanics.upstreamOrigin.entries.map((e:any)=>e.name)).toEqual(['Inherited Trait','Keep Once','Branch Trait','Extra']);
+ expect(r.diagnostics).toEqual([expect.objectContaining({code:'missingModTarget'})]);
+ expect(stageImportV3(r.packs[0]).ok).toBe(true);
+ const tampered=JSON.parse(JSON.stringify(version));tampered.payload.mechanics.versionBaseSubrace.raceSource='OTHER';
+ expect(verifyVersionOutput(row,tampered)).toBe(false);
+ const base=items.find((i:any)=>i.name==='Fixture Species (Branch)');
+ expect(base.payload.mechanics.upstreamOrigin.entries.map((e:any)=>e.name)).toEqual(['Inherited Trait','Keep Once','Branch Trait']);
+});

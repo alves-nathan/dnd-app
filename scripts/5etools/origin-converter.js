@@ -78,6 +78,11 @@ function speedOf(raw,notes){
 }
 // Conservative subset of the upstream merge. Preserve both originals and never
 // combine alternatives by cross product or sum fixed scores.
+// Version names may already contain the complete species display name.
+function subraceVersionDisplayName(parentName,versionName){
+  if(versionName===parentName||versionName.startsWith(parentName+' (')&&versionName.endsWith(')'))return versionName;
+  return parentName+' ('+versionName+')';
+}
 function mergeSubrace(parent,child,notes){
   const out=clone(parent);
   for(const k of ['srd','srd52','basicRules','basicRules2024','page','reprintedAs','referenceSources','hasFluff','hasFluffImages','otherSources','additionalSources','_versions','subraces'])delete out[k];
@@ -148,7 +153,14 @@ function convert(r,resolved,source,commit,ctx){
     const p=ctx.resolver.lookup('main','race',{name:e.raceName,source:e.raceSource});
     const pr=ctx.resolver.resolve(p);
     rawParent=pr.entity;parent={name:p.entity.name,source:p.entity.source,key:p.key,path:p.path,index:p.index,blob:p.blob};
-    e=mergeSubrace(pr.entity,e,notes);lineage=[...new Set([...lineage,p.id,...pr.lineage])];
+    if(ctx.premergedSubraceVersion===true){
+      // Functional versions are applied to the already merged race. Do not
+      // append inherited entries/proficiencies for a second time.
+      e={...clone(e),name:subraceVersionDisplayName(pr.entity.name,e.name)};
+      notes.add('subraceMergeReviewPending');
+      notes.add('subraceVersionAfterMergeReviewPending');
+    }else e=mergeSubrace(pr.entity,e,notes);
+    lineage=[...new Set([...lineage,p.id,...pr.lineage])];
     if(ctx.originals.get(p.id)?._versions)notes.add('parentVersionsPending');
   }
   const original=ctx.originals.get(r.id);
@@ -250,7 +262,7 @@ function buildPilot(snapshot,codes=Object.keys(pilot)){
   }
   return {commit:snapshot.commit,counts,packs,diagnostics,activation:'review-required'};
 }
-module.exports={buildPilot,convert,pilot,backgroundAbility,mergeSubrace,speedOf,proficiency};
+module.exports={buildPilot,convert,pilot,backgroundAbility,mergeSubrace,subraceVersionDisplayName,speedOf,proficiency};
 if(require.main===module){
   try{
     const [root,out,ref]=process.argv.slice(2);if(!root||!out)fail('usage');
