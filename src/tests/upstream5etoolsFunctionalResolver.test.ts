@@ -802,3 +802,14 @@ describe('functional creature undeclared hit points',()=>{
   expect(JSON.stringify([raw,child])).toBe(before);
  });
 });
+
+test('reports exceptional speed shapes without leaking the original value',()=>{
+ const {summarizeRuns}=require('../../scripts/5etools/functional-corpus-rehearsal');
+ const raw:Record<string,unknown>=beast('No speed');delete raw.speed;
+ const secret='PRIVATE_FIXTURE_SPEED';
+ const result=buildFunctionalIndexed(fixture([raw,beast('Other',{speed:secret})]),'monster',['NEW']);
+ expect(result.counts.NEW).toMatchObject({total:2,converted:0,blocked:2});
+ const summary=summarizeRuns([{stage:'a5.2',result}])['a5.2'];
+ expect(summary.projectionDiagnostics).toEqual({'invalidSpeed:speed:missing':1,'invalidSpeed:speed:string':1});
+ expect(JSON.stringify(summary)).not.toContain(secret);
+});

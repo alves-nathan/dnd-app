@@ -309,10 +309,10 @@ function applyMods(entity, mods, options = {}) {
   let activeModifier;
   try{
   for (const [prop, ops] of Object.entries(mods).sort(([a],[b])=>rank(a)-rank(b))) {
-    if(options.functional&&options.creature)activeModifier=describeModifier(entity,prop,Array.isArray(ops)?ops[0]:ops);
+    if(options.functional&&(options.creature||options.item))activeModifier=describeModifier(entity,prop,Array.isArray(ops)?ops[0]:ops);
     const parts = prop === '_' || prop === '*' ? null : safePath(prop);
     for (const m of Array.isArray(ops) ? ops : [ops]) {
-      if(options.functional&&options.creature)activeModifier=describeModifier(entity,prop,m);
+      if(options.functional&&(options.creature||options.item))activeModifier=describeModifier(entity,prop,m);
       if (m === 'remove') {
         if (!parts) fail('unsupportedModPath',prop);
         const parent = getParent(entity,parts,false);
@@ -399,8 +399,16 @@ function applyMods(entity, mods, options = {}) {
         arr.splice(m.index === -1 ? arr.length : m.index,0,...items);
       } else if (m.mode === 'replaceArr' || m.mode === 'replaceOrAppendArr') {
         if (!items || (!Array.isArray(arr) && !(arr === undefined && m.mode === 'replaceOrAppendArr'))) fail('invalidModTarget',prop);
-        if (!(typeof m.replace === 'string' || (isRecord(m.replace) && Number.isInteger(m.replace.index) && !own(m.replace,'regex')))) fail('unsupportedModSelector',prop);
-        const index = typeof m.replace === 'string' ? (arr || []).findIndex(x => name(x) === m.replace) : m.replace.index;
+        // Functional concrete items use an anchored literal prefix to select
+        // the first entry. Do not compile or execute an upstream regex.
+        const prefix=options.functional===true&&options.item===true&&prop==='entries'&&m.mode==='replaceArr'&&
+          isRecord(m.replace)&&Object.keys(m.replace).length===1&&typeof m.replace.regex==='string'&&
+          m.replace.regex.length<=160&&/^\^[A-Za-z]+(?: [A-Za-z]+)*,$/.test(m.replace.regex)&&
+          typeof m.items==='string'&&Object.keys(m).every(k=>['mode','replace','items'].includes(k))?
+          m.replace.regex.slice(1):null;
+        if (!prefix&&!(typeof m.replace === 'string' || (isRecord(m.replace) && Number.isInteger(m.replace.index) && !own(m.replace,'regex')))) fail('unsupportedModSelector',prop);
+        const index = prefix?(arr||[]).findIndex(x=>typeof name(x)==='string'&&name(x).startsWith(prefix)):
+          typeof m.replace === 'string' ? (arr || []).findIndex(x => name(x) === m.replace) : m.replace.index;
         if (index >= 0 && index < (arr || []).length) arr.splice(index,1,...items);
         else if (m.mode === 'replaceOrAppendArr') parent[key] = [...(arr || []),...items];
         else fail('missingModTarget',prop);
@@ -465,7 +473,7 @@ function makeResolver(records, options = {}) {
         templateLineage=[...(parent.templateLineage||[]),...result.templateLineage];
       }else{
         entity = merge(r.kind,parent.entity,entity);
-        if (meta._mod) applyMods(entity,meta._mod,{functional:options.functionalMods===true,creature:r.kind==='monster'});
+        if (meta._mod) applyMods(entity,meta._mod,{functional:options.functionalMods===true,creature:r.kind==='monster',item:r.kind==='item'});
         lineage = [base.id,...parent.lineage];
         templateLineage=parent.templateLineage||[];
       }

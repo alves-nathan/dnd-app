@@ -1,6 +1,7 @@
 'use strict';
 // Expanded Main equipment and magic items. Historical pilots remain unchanged.
 const {identity,normalizeIdentity}=require('./resolver');
+const {safeModifierDiagnostic}=require('./functional-mod-diagnostics');
 const {createFunctionalResolver,retainStructuralEvidence}=require('./functional-resolver');
 const {readMainPublications,projectMainSource}=require('./functional-main-source');
 const eq=require('./equipment-converter'),magic=require('./magic-item-converter');
@@ -57,14 +58,15 @@ function buildFunctionalItems(snapshot,selection){
  };
  const groups={equipment:new Map(),magic:new Map()},candidates=[];
  const summary=(mode,code)=>results[mode].counts[code]??=( {inputs:0,convertedRows:0,partialRows:0,blockedRows:0,outputs:0,variantCandidates:0,variantBlocked:0,blockCodes:Object.create(null)} );
- const diagnostic=(mode,r,reason,baseRecord)=>{
+ const diagnostic=(mode,r,reason,baseRecord,err)=>{
+  const modifierDiagnostic=safeModifierDiagnostic(err?.modifierDiagnostic);
   const c=summary(mode,r.entity.source);bump(c.blockCodes,reason);
-  results[mode].diagnostics.push({source:r.entity.source,kind:r.kind,path:r.path,index:r.index,code:reason,...(baseRecord?{base:{path:baseRecord.path,index:baseRecord.index,blob:baseRecord.blob}}:{})});
+  results[mode].diagnostics.push({source:r.entity.source,kind:r.kind,path:r.path,index:r.index,code:reason,...(modifierDiagnostic?{modifierDiagnostic}:{}),...(baseRecord?{base:{path:baseRecord.path,index:baseRecord.index,blob:baseRecord.blob}}:{})});
  };
  const modeOf=r=>r.kind==='magicvariant'?'magic':magical(r.entity)?'magic':'equipment';
  for(const r of bases){
   try{resolvedBases.push({r,resolved:resolver.resolve(r)});}
-  catch(err){resolvedBases.push({r,error:err.code||'baseResolutionPending'});}
+  catch(err){resolvedBases.push({r,error:err.code||'baseResolutionPending',modifierDiagnostic:safeModifierDiagnostic(err.modifierDiagnostic)});}
  }
  for(const r of invalid){const mode=modeOf(r),c=summary(mode,r.entity.source);c.inputs++;c.blockedRows++;diagnostic(mode,r,r.reason);}
  for(const r of selected){
@@ -107,7 +109,7 @@ function buildFunctionalItems(snapshot,selection){
      matched++;
      const c=summary(mode,r.entity.source);c.variantCandidates++;
      try{
-      if(baseEntry.error)fail(baseEntry.error);
+      if(baseEntry.error)throw Object.assign(Error(baseEntry.error),{code:baseEntry.error,modifierDiagnostic:baseEntry.modifierDiagnostic});
       if(!knownEra(templateEra)||!knownEra(baseEra))fail('variantEditionPending');
       if(!mundane(b))fail('variantBaseClassificationPending');
       const expanded=magic.expand(b,t,{functional:true});
@@ -131,12 +133,12 @@ function buildFunctionalItems(snapshot,selection){
       const transforms=['valueExpression','weightExpression','resist','immune','vulnerable','conditionImmune'].filter(k=>Object.hasOwn(e.inherits,k));
       if(transforms.length)item.metadata.variantTransformEvidence={fields:transforms,policy:barding?'explicitMountArmorArithmetic':'literalArithmeticAndFlatDamageTypeMerge',activation:'review-required'};
       entry.items.push(mergeReview(item,projected,['variantBaseDependencyPending',...(transforms.length?['variantTransformSemanticsPending']:[])]));
-     }catch(err){entry.blocked=true;c.variantBlocked++;diagnostic(mode,r,err.code||'variantConversionError',br);}
+     }catch(err){entry.blocked=true;c.variantBlocked++;diagnostic(mode,r,err.code||'variantConversionError',br,err);}
     }
     if(resolved.versions?.length){entry.blocked=true;diagnostic(mode,r,'nestedVersionExpansionPending');}
     if(!matched)fail('variantNoMatchingBase');
    }
-  }catch(err){entry.blocked=true;diagnostic(entry.mode,r,err.code||'conversionError');}
+  }catch(err){entry.blocked=true;diagnostic(entry.mode,r,err.code||'conversionError',undefined,err);}
   candidates.push(entry);
  }
  // Retain explicit disposition for selected rows outside supported root files.

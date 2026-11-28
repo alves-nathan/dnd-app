@@ -145,3 +145,44 @@ describe('functional mundane mount armor variant',()=>{
   }
  });
 });
+
+describe('functional item anchored literal entry selector',()=>{
+ const {applyMods}=require('../../scripts/5etools/resolver');
+ const {buildFunctionalItems}=require('../../scripts/5etools/functional-item-converter');
+ const {summarizeRuns}=require('../../scripts/5etools/functional-corpus-rehearsal');
+ const mod={mode:'replaceArr',replace:{regex:'^Fixture opening,'},items:'Fixture replacement'};
+ const opts={functional:true,item:true};
+ test('matches first entry only and preserves nonmatching and nested entries',()=>{
+  const raw={entries:['Before Fixture opening,','Fixture opening, first','Fixture opening, second',{entries:['Fixture opening, nested']}]};
+  const original=JSON.stringify(raw);
+  const out=applyMods(JSON.parse(original),{entries:mod},opts);
+  expect(out.entries).toEqual(['Before Fixture opening,','Fixture replacement','Fixture opening, second',{entries:['Fixture opening, nested']}]);
+  expect(JSON.stringify(raw)).toBe(original);
+  expect(applyMods({entries:[{name:'Fixture opening, named',entries:['Old']}]},{entries:mod},opts).entries).toEqual(['Fixture replacement']);
+  expect(()=>applyMods({entries:[]},{entries:mod},opts)).toThrow();
+ });
+ test('rejects arbitrary regex, flags, different paths and historical mode',()=>{
+  for(const replace of [{regex:'^Fixture .*,'},{regex:'Fixture opening,'},{regex:'^Fixture opening,$'},{regex:'^Fixture opening,',flags:'i'},{regex:'^Fixture opening,',index:0}]){
+   expect(()=>applyMods({entries:['Fixture opening, first']},{entries:{...mod,replace}},opts)).toThrow();
+  }
+  expect(()=>applyMods({entries:['Fixture opening, first']},{entries:mod})).toThrow();
+  expect(()=>applyMods({entries:['Fixture opening, first']},{entries:mod},{functional:true,creature:true})).toThrow();
+  expect(()=>applyMods({trait:['Fixture opening, first']},{trait:mod},opts)).toThrow();
+ });
+ test('resolves selected concrete copy with lineage and reports rejected selectors without raw values',()=>{
+  const parent={name:'Fixture Parent',source:'XDMG',rarity:'rare',entries:['Fixture opening, first','Fixture tail']};
+  const child={name:'Fixture Child',source:'XDMG',_copy:{name:parent.name,source:parent.source,_mod:{entries:mod}}};
+  const bad={name:'Fixture Bad',source:'XDMG',_copy:{...child._copy,_mod:{entries:{...mod,replace:{regex:'PRIVATE_FIXTURE_REGEX.*'}}}}};
+  const s=fixture([], [parent,child,bad],[]);
+  const selected=[0,1,2].map(index=>({path:'data/items.json',kind:'item',index,sourceId:JSON.stringify(['main','XDMG'])}));
+  const r=buildFunctionalItems(s,selected);
+  expect(r.magic.counts.XDMG).toMatchObject({inputs:3,convertedRows:2,blockedRows:1,outputs:2,blockCodes:{unsupportedModSelector:1}});
+  const pack=r.magic.packs[0],item=pack.items.find((i:any)=>i.name==='Fixture Child');
+  expect(item.payload.mechanics.upstreamItem.entries).toEqual(['Fixture replacement','Fixture tail']);
+  expect(item.provenance.lineage).toHaveLength(1);
+  expect(stageImportV3(pack).ok).toBe(true);
+  const summary=summarizeRuns([{stage:'a5.4',result:r.magic}])['a5.4'];
+  expect(summary.modifierDiagnostics).toEqual({'unsupportedModSelector:replaceArr:entries:array:regex':1});
+  expect(JSON.stringify(summary)).not.toContain('PRIVATE_FIXTURE_REGEX');
+ });
+});

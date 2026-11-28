@@ -236,3 +236,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_23.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_23.md)
 ## Handoff 19A.2h.4d.16
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_24.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_24.md). Variante mundana de armadura para montaria com aritmética explícita e projeção como equipamento, sem AC vestível. Próxima 19A.2h.4d.17: medir delta conjunto HP/itens e tratar seletores restantes com evidência. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.17
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_25.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_25.md). Seletor de prefixo literal para entradas de itens concretos; diagnóstico agregado de speed e modificadores de itens. Próxima 19A.2h.4d.18: medir delta, investigar speed e textos via blob Git, tratar transformações/classificação de itens com evidência. A3/A4/A5 pendentes.

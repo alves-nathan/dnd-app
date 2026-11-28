@@ -6,7 +6,7 @@ const sizes=new Set(['T','S','M','L','H','G']);
 const categories=new Set('missing null emptyArray arrayContainsText arrayContainsObject arrayContainsNumber arrayContainsVariableSize arrayContainsUnknownSize arrayContainsInvalid mixedArray string number boolean specialObject object other'.split(' '));
 const shape=v=>v===undefined?'missing':v===null?'null':rec(v)?typeof v.special==='string'?'specialObject':'object':typeof v==='string'?'string':typeof v==='number'?'number':typeof v==='boolean'?'boolean':'other';
 function describeProjection(code,entity){
- const field=code==='invalidAC'?'ac':code==='unsupportedSize'?'size':code==='invalidHP'?'hp':null;
+ const field=code==='invalidAC'?'ac':code==='unsupportedSize'?'size':code==='invalidHP'?'hp':code==='invalidSpeed'?'speed':null;
  if(!field)return null;
  const v=entity[field];
  let category;
@@ -28,12 +28,12 @@ function describeProjection(code,entity){
  return {field,category};
 }
 function safeProjectionDiagnostic(d){
- if(!rec(d)||!['ac','size','hp'].includes(d.field))return null;
+ if(!rec(d)||!['ac','size','hp','speed'].includes(d.field))return null;
  return {field:d.field,category:categories.has(d.category)?d.category:'other'};
 }
 function projectionDiagnosticKey(code,d){
  const safe=safeProjectionDiagnostic(d);
- if(!safe||!(code==='invalidAC'&&safe.field==='ac'||code==='unsupportedSize'&&safe.field==='size'||code==='invalidHP'&&safe.field==='hp'))return null;
+ if(!safe||!(code==='invalidAC'&&safe.field==='ac'||code==='unsupportedSize'&&safe.field==='size'||code==='invalidHP'&&safe.field==='hp'||code==='invalidSpeed'&&safe.field==='speed'))return null;
  return [code,safe.field,safe.category].join(':');
 }
 module.exports={describeProjection,safeProjectionDiagnostic,projectionDiagnosticKey};
