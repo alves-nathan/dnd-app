@@ -65,7 +65,14 @@ function hp(e,notes,options) {
   notes.add('dynamicHP');
   return copy(e.hp);
 }
-function speed(e,notes) {
+function speed(e,notes,options) {
+  // The pinned renderer displays undeclared speed as a dash. V3 expects
+  // a map of movement modes; an empty map plus review evidence preserves
+  // absence without inventing a mode, a zero speed or a playable default.
+  if(options.functional===true&&!own(e,'speed')){
+    notes.add('movementNotDeclaredPending');
+    return {};
+  }
   if(nonnegative(e.speed)) return {walk:e.speed};
   if(!record(e.speed)) fail('invalidSpeed');
   const out={};
@@ -213,7 +220,7 @@ function projectCreature(recordEntry,resolved,source,commit,options) {
   if(e.trait) notes.add('traitSemanticsPending');
   if(e.initiative) notes.add('initiativeSemanticsPending');
   if(e.summonedBySpell||e.summonedByClass) notes.add('summonScalingPending');
-  const creatureType=typeOf(e,notes,options),armorClass=armor(e,notes,options),hitPoints=hp(e,notes,options),movement=speed(e,notes),scoreProjection=scores(e,notes,options);
+  const creatureType=typeOf(e,notes,options),armorClass=armor(e,notes,options),hitPoints=hp(e,notes,options),movement=speed(e,notes,options),scoreProjection=scores(e,notes,options);
   const payload={
     size:sizes.length===1?sizes[0]:sizes,creatureType,
     armorClass,hitPoints,speed:movement,

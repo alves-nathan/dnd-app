@@ -805,11 +805,55 @@ describe('functional creature undeclared hit points',()=>{
 
 test('reports exceptional speed shapes without leaking the original value',()=>{
  const {summarizeRuns}=require('../../scripts/5etools/functional-corpus-rehearsal');
- const raw:Record<string,unknown>=beast('No speed');delete raw.speed;
+ const raw=beast('Invalid speed',{speed:null});
  const secret='PRIVATE_FIXTURE_SPEED';
  const result=buildFunctionalIndexed(fixture([raw,beast('Other',{speed:secret})]),'monster',['NEW']);
  expect(result.counts.NEW).toMatchObject({total:2,converted:0,blocked:2});
  const summary=summarizeRuns([{stage:'a5.2',result}])['a5.2'];
- expect(summary.projectionDiagnostics).toEqual({'invalidSpeed:speed:missing':1,'invalidSpeed:speed:string':1});
+ expect(summary.projectionDiagnostics).toEqual({'invalidSpeed:speed:null':1,'invalidSpeed:speed:string':1});
  expect(JSON.stringify(summary)).not.toContain(secret);
+});
+
+describe('functional creature undeclared movement',()=>{
+ const {convertCreature}=require('../../scripts/5etools/creature-converter');
+ const {describeProjection}=require('../../scripts/5etools/functional-creature-projection-diagnostics');
+ const source={id:'upstream:main:NEW',book:'Fixture',status:'needsReview',confidence:'importedNeedsReview',rulesEra:'2024',contentType:'official',precedenceScope:'official-dnd'};
+ const project=(raw:Record<string,unknown>,functional=true)=>convertCreature(record(raw),{entity:raw,lineage:[]},source,commit,{functional}).item;
+ test('preserves actual absence without inventing movement; zero and declared empty maps remain distinct',()=>{
+  const raw:Record<string,unknown>=beast('Fixture');delete raw.speed;
+  const before=JSON.stringify(raw),item=project(raw);
+  expect(item.payload.speed).toEqual({});
+  expect(item.payload.mechanics.upstreamCreature).not.toHaveProperty('speed');
+  expect(item.metadata.reviewCodes).toEqual(expect.arrayContaining(['movementNotDeclaredPending','runtimeCreatureIntegrationPending']));
+  expect(JSON.stringify(raw)).toBe(before);
+  expect(()=>project(raw,false)).toThrow('invalidSpeed');
+  expect(describeProjection('invalidSpeed',raw)).toEqual({field:'speed',category:'missing'});
+  for(const speed of [null,undefined,[],-1,'30',true]){
+   expect(()=>project({...raw,speed})).toThrow('invalidSpeed');
+  }
+  expect(project({...raw,speed:0}).payload.speed).toEqual({walk:0});
+  expect(project({...raw,speed:30}).payload.speed).toEqual({walk:30});
+  const empty=project({...raw,speed:{}});
+  expect(empty.payload.speed).toEqual({});
+  expect(empty.metadata.reviewCodes).toContain('movementUnresolved');
+  expect(empty.metadata.reviewCodes).not.toContain('movementNotDeclaredPending');
+  const declared=project({...raw,speed:{walk:30,fly:{number:60,condition:'Fixture condition'}}});
+  expect(declared.payload.speed).toEqual({walk:30,fly:{value:60,condition:'Fixture condition'}});
+ });
+ test('stages review-only base, copy and version with absent movement',()=>{
+  const raw:Record<string,unknown>=beast('Base',{_versions:[{name:'Variant',source:'NEW',size:['L']}]});
+  delete raw.ac;delete raw.hp;delete raw.speed;
+  const child={name:'Child',source:'NEW',_copy:{name:'Base',source:'NEW'}};
+  const before=JSON.stringify([raw,child]),r=buildFunctionalIndexed(fixture([raw,child]),'monster',['NEW']);
+  expect(r.counts.NEW).toMatchObject({total:2,converted:2,blocked:0,versionsConverted:1});
+  expect(r.packs[0].items).toHaveLength(3);
+  for(const item of r.packs[0].items){
+   expect(item.payload.speed).toEqual({});
+   expect(item.payload.mechanics.upstreamCreature).not.toHaveProperty('speed');
+   expect(item.metadata.reviewCodes).toEqual(expect.arrayContaining(['armorClassNotDeclaredPending','hitPointsNotDeclaredPending','movementNotDeclaredPending']));
+  }
+  expect(r.packs[0].metadata.activation).toBe('review-required');
+  expect(stageImportV3(r.packs[0]).ok).toBe(true);
+  expect(JSON.stringify([raw,child])).toBe(before);
+ });
 });

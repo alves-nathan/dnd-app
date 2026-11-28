@@ -246,3 +246,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_25.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_25.md)
 ## Handoff 19A.2h.4d.17a
 
 Ver atualização em [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_25.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_25.md). Correção da classificação declarada da fixture rejeitada; ensaio real anterior recuperou 15 itens, sem falhas de staging, mas CI de testes falhou. Próxima 19A.2h.4d.18 somente após Quality/fast verdes.
+
+
+## Handoff 19A.2h.4d.18
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_26.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_26.md). Ausência de movimento preservada como mapa vazio com revisão explícita. Próxima 19A.2h.4d.19: medir delta e investigar padrões de texto restantes via blobs Git. A3/A4/A5 pendentes.
