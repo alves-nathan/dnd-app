@@ -241,3 +241,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_24.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_24.md)
 ## Handoff 19A.2h.4d.17
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_25.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_25.md). Seletor de prefixo literal para entradas de itens concretos; diagnóstico agregado de speed e modificadores de itens. Próxima 19A.2h.4d.18: medir delta, investigar speed e textos via blob Git, tratar transformações/classificação de itens com evidência. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.17a
+
+Ver atualização em [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_25.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_25.md). Correção da classificação declarada da fixture rejeitada; ensaio real anterior recuperou 15 itens, sem falhas de staging, mas CI de testes falhou. Próxima 19A.2h.4d.18 somente após Quality/fast verdes.

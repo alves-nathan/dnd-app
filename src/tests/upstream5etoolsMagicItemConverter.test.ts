@@ -172,11 +172,13 @@ describe('functional item anchored literal entry selector',()=>{
  test('resolves selected concrete copy with lineage and reports rejected selectors without raw values',()=>{
   const parent={name:'Fixture Parent',source:'XDMG',rarity:'rare',entries:['Fixture opening, first','Fixture tail']};
   const child={name:'Fixture Child',source:'XDMG',_copy:{name:parent.name,source:parent.source,_mod:{entries:mod}}};
-  const bad={name:'Fixture Bad',source:'XDMG',_copy:{...child._copy,_mod:{entries:{...mod,replace:{regex:'PRIVATE_FIXTURE_REGEX.*'}}}}};
+  // An unresolved copy is routed by its own declared classification.
+  const bad={name:'Fixture Bad',source:'XDMG',rarity:'rare',_copy:{...child._copy,_mod:{entries:{...mod,replace:{regex:'PRIVATE_FIXTURE_REGEX.*'}}}}};
   const s=fixture([], [parent,child,bad],[]);
   const selected=[0,1,2].map(index=>({path:'data/items.json',kind:'item',index,sourceId:JSON.stringify(['main','XDMG'])}));
   const r=buildFunctionalItems(s,selected);
   expect(r.magic.counts.XDMG).toMatchObject({inputs:3,convertedRows:2,blockedRows:1,outputs:2,blockCodes:{unsupportedModSelector:1}});
+  expect(r.equipment.diagnostics).toEqual([]);
   const pack=r.magic.packs[0],item=pack.items.find((i:any)=>i.name==='Fixture Child');
   expect(item.payload.mechanics.upstreamItem.entries).toEqual(['Fixture replacement','Fixture tail']);
   expect(item.provenance.lineage).toHaveLength(1);
