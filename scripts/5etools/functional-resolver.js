@@ -7,6 +7,7 @@ function createFunctionalResolver(snapshot,records){
  let templates;
  return makeResolver(records,{
   separateVersions:true,
+  allowUnnamedSubrace:true,
   functionalMods:true,
   resolveTemplate(record,resolver){
    templates??=createTemplateIndex(snapshot);

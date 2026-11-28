@@ -80,7 +80,7 @@ function buildFunctionalOriginFeatures(snapshot,selection,authorizeVersion){
      try{parentKeys.add(identity('race',{name:e.raceName,source:e.raceSource}));}catch{}
     }
     try{
-     const key=identity(kind,e),id=JSON.stringify(['main',key]),entity=clone(e);
+     const key=identity(kind,e,{allowUnnamedSubrace:true}),id=JSON.stringify(['main',key]),entity=clone(e);
      // Preserve lineage containers in mechanics, not as fabricated playable
      // variants. Keep the same explicit boundary as the origin converter.
      // The functional resolver separates and validates all version containers.
@@ -93,6 +93,7 @@ function buildFunctionalOriginFeatures(snapshot,selection,authorizeVersion){
  }
  if(seen.size!==wanted.size)fail('functionalOriginSelectionCoordinateMissing');
  const resolver=createFunctionalResolver(snapshot,records),groups=new Map(),candidates=[],selectedIds=new Set(selected.map(r=>r.id)),existingKeys=new Set(records.map(r=>r.id)),versions=[];
+ const unnamedParentKeys=new Set(selected.filter(r=>r.kind==='subrace'&&!Object.hasOwn(r.entity,'name')).map(r=>identity('race',{name:r.entity.raceName,source:r.entity.raceSource})));
  for(const r of selected){
   try{
    const resolved=resolver.resolve(r),e=resolved.entity,spec=specs[r.kind];
@@ -103,9 +104,18 @@ function buildFunctionalOriginFeatures(snapshot,selection,authorizeVersion){
    if(spec.group==='origins'){
     if(r.kind==='subrace'){
      const parent=resolver.lookup('main','race',{name:e.raceName,source:e.raceSource});
-     if(!selectedIds.has(parent.id))extra.push('subraceParentNotSelected');
+     if(!selectedIds.has(parent.id)){
+      if(!Object.hasOwn(e,'name'))fail('subraceParentNotSelected');
+      extra.push('subraceParentNotSelected');
+     }
     }
-    item=origin.convert(r,resolved,projection.source,snapshot.commit,{resolver,originals,parentKeys,featIndex});
+    item=origin.convert(r,resolved,projection.source,snapshot.commit,{resolver,originals,parentKeys,featIndex,functionalUnnamedSubrace:true});
+    // As in the upstream consultation view, distinguish the chassis from
+    // the unnamed selectable subrace without changing the existing base ID.
+    if(r.kind==='race'&&unnamedParentKeys.has(r.key)){
+     item.name=e.name+' (Base)';
+     extra.push('unnamedSubraceBaseReviewPending');
+    }
    }else if(spec.group==='features')item=feature.convert(r,resolved,projection.source,snapshot.commit);
    else item=convertCondition(r,resolved,projection.source,snapshot.commit);
    item.metadata.sourceEditionEvidence=projection.editionEvidence;

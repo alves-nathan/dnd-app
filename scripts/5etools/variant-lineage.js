@@ -155,7 +155,7 @@ function previewVersion(parent,baseEntity,spec,existingKeys,options={}){
   const mods=child._mod;delete child._mod;delete child._preserve;
   child._copy={...target,_preserve:preserve,...(mods===undefined?{}:{_mod:mods})};
   const r={...parent,id,key,entity:child};
-  const entity=makeResolver([{...parent,entity:base},r],{functionalMods:options.functional===true}).resolve(r).entity;
+  const entity=makeResolver([{...parent,entity:base},r],{functionalMods:options.functional===true,allowUnnamedSubrace:options.functional===true}).resolve(r).entity;
   checked(entity);
   return {key,id,entity};
 }

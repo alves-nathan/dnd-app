@@ -92,7 +92,7 @@ function mergeSubrace(parent,child,notes){
     if(['__proto__','constructor','prototype'].includes(k))fail('unsafeSubraceProperty');
     if(v===null)delete out[k];else out[k]=clone(v);
   }
-  out.name=parent.name+' ('+child.name+')';out.source=child.source;
+  out.name=child.name===undefined?parent.name:parent.name+' ('+child.name+')';out.source=child.source;
   for(const key of special){
     if(!own(child,key))continue;
     const v=child[key],p=parent[key];
@@ -159,7 +159,10 @@ function convert(r,resolved,source,commit,ctx){
       e={...clone(e),name:subraceVersionDisplayName(pr.entity.name,e.name)};
       notes.add('subraceMergeReviewPending');
       notes.add('subraceVersionAfterMergeReviewPending');
-    }else e=mergeSubrace(pr.entity,e,notes);
+    }else{
+      if(ctx.functionalUnnamedSubrace===true&&e.name===undefined)notes.add('unnamedSubraceSelectionPending');
+      e=mergeSubrace(pr.entity,e,notes);
+    }
     lineage=[...new Set([...lineage,p.id,...pr.lineage])];
     if(ctx.originals.get(p.id)?._versions)notes.add('parentVersionsPending');
   }

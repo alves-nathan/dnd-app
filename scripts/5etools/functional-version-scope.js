@@ -44,7 +44,7 @@ function verifyVersionOutput(row,item){
    if(!Array.isArray(parentKey)||parentKey[0]!==row.kind||parentKey[2]!==JSON.parse(row.sourceId)[1].trim().toLowerCase())return false;
    name=entity.name;
    if(row.kind==='subrace'){
-    if(parentKey.length!==5||key.length!==5||parentKey[3]!==key[3]||parentKey[4]!==key[4]||identity('race',m.parent)!==m.parent.key||m.parent.key!==identity('race',{name:entity.raceName,source:entity.raceSource})||item.name!==subraceVersionDisplayName(m.parent.name,name)||m.upstreamOrigin?.name!==item.name||m.upstreamOrigin?.source!==p.sourceCode||identity('subrace',m.versionBaseSubrace)!==v.parentKey)return false;
+    if(parentKey.length!==5||key.length!==5||parentKey[3]!==key[3]||parentKey[4]!==key[4]||identity('race',m.parent)!==m.parent.key||m.parent.key!==identity('race',{name:entity.raceName,source:entity.raceSource})||item.name!==subraceVersionDisplayName(m.parent.name,name)||m.upstreamOrigin?.name!==item.name||m.upstreamOrigin?.source!==p.sourceCode||identity('subrace',m.versionBaseSubrace,{allowUnnamedSubrace:true})!==v.parentKey)return false;
    }else if(parentKey.length!==3||key.length!==3||item.name!==name)return false;
    if(item.id!=='upstream:main:species:'+createHash('sha256').update(v.versionKey).digest('hex'))return false;
   }catch{return false;}

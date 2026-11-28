@@ -19,11 +19,15 @@ function normalizeIdentity(kind, entity) {
   if (!isRecord(entity.inherits) || !norm(entity.inherits.source)) return entity;
   return {...entity,source:entity.inherits.source};
 }
-function identity(kind, e) {
+function identity(kind, e, options = {}) {
   e = normalizeIdentity(kind,e);
   const name = norm(kind === 'subclass' ? (e.shortName ?? e.name) : (e.name ?? e.abbreviation));
   const source = norm(e.source);
-  if (!name || !source) fail('invalidIdentity', kind + ': missing name or source');
+  // An explicitly unnamed subrace is a real upstream record, not a named
+  // variant or the race itself. Reserve the empty name slot only in functional
+  // mode and only when the name property is absent (not null/blank/malformed).
+  const unnamed=options.allowUnnamedSubrace===true&&kind==='subrace'&&!own(e,'name')&&!own(e,'abbreviation');
+  if ((!name&&!unnamed) || !source) fail('invalidIdentity', kind + ': missing name or source');
   const parts = [kind, name, source];
   if (['subclass','classFeature','subclassFeature'].includes(kind)) parts.push(norm(e.className),norm(e.classSource));
   if (kind === 'subclassFeature') parts.push(norm(e.subclassShortName),norm(e.subclassSource));
@@ -32,7 +36,7 @@ function identity(kind, e) {
     parts.push(String(Number(e.level)));
   }
   if (kind === 'subrace') parts.push(norm(e.raceName),norm(e.raceSource));
-  if (parts.some(x => !x)) fail('invalidIdentity',kind + ': missing owner discriminator');
+  if (parts.some((x,i) => !x&&!(unnamed&&i===1))) fail('invalidIdentity',kind + ': missing owner discriminator');
   return JSON.stringify(parts);
 }
 function mainEntityFile(p) {
@@ -312,7 +316,7 @@ function makeResolver(records, options = {}) {
     const matches = index.get(r.id) || []; matches.push(r); index.set(r.id,matches);
   }
   function lookup(origin,kind,target) {
-    const key = identity(kind,target);
+    const key = identity(kind,target,options);
     const local = index.get(JSON.stringify([origin,key])) || [];
     const matches = local.length || origin === 'main' ? local : index.get(JSON.stringify(['main',key])) || [];
     if (matches.length !== 1) fail(matches.length ? 'ambiguousReference' : 'missingReference',key);
@@ -355,7 +359,7 @@ function makeResolver(records, options = {}) {
     }
     if (entity._mod || entity._templates || entity._versions) fail('unsupportedVariantOrTemplate',r.id);
     if (r.kind==='magicvariant' && norm(entity.inherits?.source) && norm(entity.source)!==norm(entity.inherits.source)) fail('variantSourceMismatch',r.id);
-    if (identity(r.kind,entity) !== r.key) fail('identityChangedByMod',r.id);
+    if (identity(r.kind,entity,options) !== r.key) fail('identityChangedByMod',r.id);
     const value = {entity,lineage,...(versions===undefined?{}:{versions}),...(templateLineage.length?{templateLineage}:{})};
     memo.set(r.id,copy(value));
     return value;

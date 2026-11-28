@@ -128,3 +128,48 @@ test('expands named subrace variants against the merged base, without duplicated
  const base=items.find((i:any)=>i.name==='Fixture Species (Branch)');
  expect(base.payload.mechanics.upstreamOrigin.entries.map((e:any)=>e.name)).toEqual(['Inherited Trait','Keep Once','Branch Trait']);
 });
+
+test('functional unnamed subraces retain distinct source identities and expand versions on the merged race',()=>{
+ const {identity}=require('../../scripts/5etools/resolver');
+ const {describeVersionScope,versionAuthorization,verifyVersionOutput}=require('../../scripts/5etools/functional-version-scope');
+ const {assembleReviewConversion}=require('../../scripts/5etools/functional-convert');
+ const {digest}=require('../../scripts/5etools/integrated-review');
+ const root={name:'Fixture Species',source,edition:'classic',size:['M'],speed:30,creatureTypes:['humanoid'],entries:[{name:'Inherited Trait',entries:['Base']}]};
+ const sub={source,raceName:root.name,raceSource:source,ability:[{str:1}],_versions:[{_abstract:{name:'Fixture Species ({{suffix}})',source,_mod:{entries:{mode:'replaceArr',replace:'Inherited Trait',items:{name:'Version Trait',entries:['Variant']}}}},_implementations:[{_variables:{suffix:'A'},darkvision:60}]}]};
+ const s=fixture(),read=s.readJson;s.readJson=(p:string)=>p==='data/races.json'?{race:[root],subrace:[sub]}:read(p);
+ const selection=[pick('data/races.json','race'),pick('data/races.json','subrace')];
+ const decisions=new Map([['["main","NEW"]','include']]);
+ const rows=[['race',root],['subrace',sub]].map(([kind,value])=>{
+  const descriptor={origin:'main',path:'data/races.json',kind,index:0,blob,rootArray:true,lane:'resolverEntity',sourceId:JSON.stringify(['main',source]),disposition:'included',valueFingerprint:digest(value)};
+  return {...descriptor,versions:describeVersionScope(descriptor,value,decisions)};
+ });
+ const body={schemaVersion:'dnd-upstream-functional-input-plan.v1',scope:'privateConversionInputs',executable:false,commits:{main:s.commit,homebrew:'b'.repeat(40),application:'c'.repeat(40)},bindings:{corpus:'fixture',scope:'fixture'},rows};
+ const plan={...body,fingerprint:digest(body)};
+ const r=buildFunctionalOriginFeatures(s,selection,versionAuthorization(plan)).origins;
+ expect(r.counts.NEW).toMatchObject({total:2,converted:2,blocked:0,versionsConverted:1});
+ const items=r.packs.flatMap((p:any)=>p.items);
+ expect(items.map((i:any)=>i.name).sort()).toEqual(['Fixture Species','Fixture Species (A)','Fixture Species (Base)']);
+ const base=items.find((i:any)=>i.name==='Fixture Species (Base)'),unnamed=items.find((i:any)=>i.name==='Fixture Species'),version=items.find((i:any)=>i.name==='Fixture Species (A)');
+ expect(base.provenance.entityKey).toBe(identity('race',root));
+ expect(base.metadata.reviewCodes).toContain('unnamedSubraceBaseReviewPending');
+ expect(unnamed.provenance.entityKey).toBe(JSON.stringify(['subrace','','new','fixture species','new']));
+ expect(unnamed.payload.mechanics.subraceRecord).not.toHaveProperty('name');
+ expect(unnamed.metadata.reviewCodes).toContain('unnamedSubraceSelectionPending');
+ expect(new Set(items.map((i:any)=>i.id)).size).toBe(3);
+ expect(new Set(items.map((i:any)=>i.identity.canonicalKey)).size).toBe(3);
+ expect(version.payload.darkvisionFt).toBe(60);
+ expect(version.payload.mechanics.upstreamOrigin.entries.map((e:any)=>e.name)).toEqual(['Version Trait']);
+ expect(version.payload.mechanics.versionBaseSubrace).not.toHaveProperty('name');
+ expect(verifyVersionOutput(rows[1],version)).toBe(true);
+ expect(stageImportV3(r.packs[0]).ok).toBe(true);
+ expect(assembleReviewConversion(plan,[{stage:'a5.6',kinds:['species','background'],result:r}],stageImportV3).manifest.counts).toMatchObject({selected:2,exportedItems:3,validationBlocked:0});
+ expect(()=>identity('subrace',sub)).toThrow();
+ for(const name of ['',null,'   ',42])expect(()=>identity('subrace',{...sub,name},{allowUnnamedSubrace:true})).toThrow();
+ expect(()=>identity('subrace',{...sub,raceSource:undefined},{allowUnnamedSubrace:true})).toThrow();
+ const missing=buildFunctionalOriginFeatures(s,[selection[1]]).origins;
+ expect(missing.packs).toEqual([]);
+ expect(missing.diagnostics).toEqual([expect.objectContaining({code:'subraceParentNotSelected'})]);
+ const duplicate=fixture(),old=duplicate.readJson;duplicate.readJson=(p:string)=>p==='data/races.json'?{race:[root],subrace:[sub,sub]}:old(p);
+ const blocked=buildFunctionalOriginFeatures(duplicate,[...selection,pick('data/races.json','subrace',1)]).origins;
+ expect(blocked.counts.NEW.byKind.subrace).toMatchObject({total:2,converted:0,blocked:2});
+});
