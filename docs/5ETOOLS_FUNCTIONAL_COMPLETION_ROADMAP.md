@@ -226,3 +226,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_21.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_21.md)
 ## Handoff 19A.2h.4d.14
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_22.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_22.md). Captura integral restrita de frase de ação; 418/418 versões emitidas no ensaio anterior. Próxima 19A.2h.4d.15: medir delta, HP e últimos padrões textuais. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.15
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_23.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_23.md). HP ausente representado explicitamente para consulta em review; próximo 19A.2h.4d.16: medir delta, investigar texto restante e avançar lacunas de itens/origens. A3/A4/A5 pendentes.

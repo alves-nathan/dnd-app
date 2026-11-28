@@ -748,15 +748,57 @@ describe('functional creature bounded complete action sentence append',()=>{
   }
   expect(()=>applyMods({action:[{entries:[sentence.replace('}','')]}]},{action:mod},options)).toThrow('Unbalanced inline tag');
  });
- test('aggregates newly exposed invalidHP without exporting the raw value',()=>{
+ test('aggregates explicit invalidHP without exporting the raw value',()=>{
   const {summarizeRuns}=require('../../scripts/5etools/functional-corpus-rehearsal');
-  const secret='PRIVATE_FIXTURE_HP',raw:Record<string,unknown>=beast('Fixture');
-  delete raw.hp;
+  const secret='PRIVATE_FIXTURE_HP',raw=beast('Fixture',{hp:null});
   const other=beast('Other',{hp:secret});
   const r=buildFunctionalIndexed(fixture([raw,other]),'monster',['NEW']);
   expect(r.counts.NEW).toMatchObject({total:2,converted:0,blocked:2});
   const summary=summarizeRuns([{stage:'a5.2',result:r}])['a5.2'];
-  expect(summary.projectionDiagnostics).toEqual({'invalidHP:hp:missing':1,'invalidHP:hp:string':1});
+  expect(summary.projectionDiagnostics).toEqual({'invalidHP:hp:null':1,'invalidHP:hp:string':1});
   expect(JSON.stringify(summary)).not.toContain(secret);
+ });
+});
+
+describe('functional creature undeclared hit points',()=>{
+ const {convertCreature}=require('../../scripts/5etools/creature-converter');
+ const {describeProjection}=require('../../scripts/5etools/functional-creature-projection-diagnostics');
+ const source={id:'upstream:main:NEW',book:'Fixture',status:'needsReview',confidence:'importedNeedsReview',rulesEra:'2024',contentType:'official',precedenceScope:'official-dnd'};
+ const project=(raw:Record<string,unknown>,functional=true)=>convertCreature(record(raw),{entity:raw,lineage:[]},source,commit,{functional}).item;
+ test('preserves actual absence without a numeric default and leaves historical projection strict',()=>{
+  const raw:Record<string,unknown>=beast('Fixture');
+  delete raw.hp;
+  const before=JSON.stringify(raw),item=project(raw);
+  expect(item.payload.hitPoints).toEqual({status:'notDeclared'});
+  expect(item.payload.mechanics.upstreamCreature).not.toHaveProperty('hp');
+  expect(item.metadata.reviewCodes).toEqual(expect.arrayContaining(['hitPointsNotDeclaredPending','runtimeCreatureIntegrationPending']));
+  expect(JSON.stringify(raw)).toBe(before);
+  expect(()=>project(raw,false)).toThrow('invalidHP');
+  expect(describeProjection('invalidHP',raw)).toEqual({field:'hp',category:'missing'});
+  for(const hp of [null,undefined,[],9,'9',{}, {average:-1},{formula:'2d8'}]){
+   expect(()=>project({...raw,hp})).toThrow('invalidHP');
+  }
+  expect(project({...raw,hp:{average:9,formula:'2d8'}}).payload.hitPoints).toEqual({average:9,formula:'2d8'});
+  const dynamic=project({...raw,hp:{special:'Fixture scaling'}});
+  expect(dynamic.payload.hitPoints).toEqual({special:'Fixture scaling'});
+  expect(dynamic.metadata.reviewCodes).toContain('dynamicHP');
+ });
+ test('stages review-only base, copy and version without synthesizing AC or HP',()=>{
+  const raw:Record<string,unknown>=beast('Base',{_versions:[{name:'Variant',source:'NEW',size:['L']}]});
+  delete raw.ac;delete raw.hp;
+  const child={name:'Child',source:'NEW',_copy:{name:'Base',source:'NEW'}};
+  const snapshot=fixture([raw,child]),before=JSON.stringify([raw,child]);
+  const r=buildFunctionalIndexed(snapshot,'monster',['NEW']);
+  expect(r.counts.NEW).toMatchObject({total:2,converted:2,blocked:0,versionsConverted:1});
+  expect(r.packs[0].items).toHaveLength(3);
+  for(const item of r.packs[0].items){
+   expect(item.payload.armorClass).toEqual({status:'notDeclared'});
+   expect(item.payload.hitPoints).toEqual({status:'notDeclared'});
+   expect(item.payload.mechanics.upstreamCreature).not.toHaveProperty('hp');
+   expect(item.metadata.reviewCodes).toEqual(expect.arrayContaining(['armorClassNotDeclaredPending','hitPointsNotDeclaredPending']));
+  }
+  expect(r.packs[0].metadata.activation).toBe('review-required');
+  expect(stageImportV3(r.packs[0]).ok).toBe(true);
+  expect(JSON.stringify([raw,child])).toBe(before);
  });
 });

@@ -49,7 +49,13 @@ function armor(e,notes,options) {
   notes.add('dynamicOrAlternativeAC');
   return {alternatives:copy(e.ac)};
 }
-function hp(e,notes) {
+function hp(e,notes,options) {
+  // The pinned bestiary renderer displays undeclared HP as a dash.
+  // Preserve absence for review-only consultation; never invent HP.
+  if(options.functional===true&&!own(e,'hp')){
+    notes.add('hitPointsNotDeclaredPending');
+    return {status:'notDeclared'};
+  }
   if(!record(e.hp)) fail('invalidHP');
   if(nonnegative(e.hp.average)&&typeof e.hp.formula==='string'&&dice.test(e.hp.formula.trim())) {
     if(e.hp.isTemporary||e.hp.special) notes.add('dynamicHP');
@@ -207,7 +213,7 @@ function projectCreature(recordEntry,resolved,source,commit,options) {
   if(e.trait) notes.add('traitSemanticsPending');
   if(e.initiative) notes.add('initiativeSemanticsPending');
   if(e.summonedBySpell||e.summonedByClass) notes.add('summonScalingPending');
-  const creatureType=typeOf(e,notes,options),armorClass=armor(e,notes,options),hitPoints=hp(e,notes),movement=speed(e,notes),scoreProjection=scores(e,notes,options);
+  const creatureType=typeOf(e,notes,options),armorClass=armor(e,notes,options),hitPoints=hp(e,notes,options),movement=speed(e,notes),scoreProjection=scores(e,notes,options);
   const payload={
     size:sizes.length===1?sizes[0]:sizes,creatureType,
     armorClass,hitPoints,speed:movement,
