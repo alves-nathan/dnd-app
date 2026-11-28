@@ -2,6 +2,7 @@
 // Expand spell/monster conversion without changing historical pilot baselines.
 const {identity}=require('./resolver');
 const {safeModifierDiagnostic}=require('./functional-mod-diagnostics');
+const {safeProjectionDiagnostic}=require('./functional-creature-projection-diagnostics');
 const {createFunctionalResolver,expandFunctionalVersions}=require('./functional-resolver');
 const {readMainPublications,projectMainSource}=require('./functional-main-source');
 const spell=require('./spell-converter'),creature=require('./creature-converter');
@@ -45,7 +46,7 @@ function buildFunctionalIndexed(snapshot,kind,codes,authorizeVersion){
  const lookup=kind==='spell'?snapshot.readJson('data/generated/gendata-spell-source-lookup.json'):null;
  if(kind==='spell'&&!rec(lookup))throw Error('functionalSpellLookupInvalid');
  for(const code of codes)counts[code]={total:0,converted:0,blocked:0,blockCodes:Object.create(null)};
- const block=(code,path,index,reason,detail)=>{counts[code].blocked++;bump(counts[code].blockCodes,reason);const modifierDiagnostic=safeModifierDiagnostic(detail);diagnostics.push({source:code,kind,path,index,code:reason,...(modifierDiagnostic?{modifierDiagnostic}:{})});};
+ const block=(code,path,index,reason,detail,projection)=>{counts[code].blocked++;bump(counts[code].blockCodes,reason);const modifierDiagnostic=safeModifierDiagnostic(detail),projectionDiagnostic=safeProjectionDiagnostic(projection);diagnostics.push({source:code,kind,path,index,code:reason,...(modifierDiagnostic?{modifierDiagnostic}:{}),...(projectionDiagnostic?{projectionDiagnostic}:{})});};
  for(const path of [...paths].sort(cmp)){
   const data=snapshot.readJson(path);
   if(!Array.isArray(data?.[kind]))throw Error('functionalIndexedCollectionInvalid');
@@ -111,11 +112,11 @@ function buildFunctionalIndexed(snapshot,kind,codes,authorizeVersion){
    item.metadata.reviewCodes=[...new Set([...item.metadata.reviewCodes,...notes])].sort(cmp);
    return item;
   };
-  const versionBlock=(r,v,reason,detail)=>{
+  const versionBlock=(r,v,reason,detail,projection)=>{
    const code=r.entity.source,c=counts[code];
    c.versionsBlocked++;bump(c.blockCodes,reason);
-   const modifierDiagnostic=safeModifierDiagnostic(detail);
-   diagnostics.push({source:code,kind,path:r.path,index:r.index,code:reason,version:{containerIndex:v.containerIndex,implementation:v.implementation},...(modifierDiagnostic?{modifierDiagnostic}:{})});
+   const modifierDiagnostic=safeModifierDiagnostic(detail),projectionDiagnostic=safeProjectionDiagnostic(projection);
+   diagnostics.push({source:code,kind,path:r.path,index:r.index,code:reason,version:{containerIndex:v.containerIndex,implementation:v.implementation},...(modifierDiagnostic?{modifierDiagnostic}:{}),...(projectionDiagnostic?{projectionDiagnostic}:{})});
   };
   for(const code of [...codes].sort(cmp)){
    const c=counts[code];c.versionCandidates=0;c.versionsConverted=0;c.versionsBlocked=0;
@@ -126,7 +127,7 @@ function buildFunctionalIndexed(snapshot,kind,codes,authorizeVersion){
     const item=convert(r,resolved);
     group(code).push(item);c.converted++;
     if(item.metadata.reviewCodes.includes('alternativeSpellAccessPending'))diagnostics.push({source:code,kind,path:r.path,index:r.index,code:'alternativeSpellAccessPending'});
-   }catch(err){block(code,r.path,r.index,err.code||'conversionError',err.modifierDiagnostic);continue;}
+   }catch(err){block(code,r.path,r.index,err.code||'conversionError',err.modifierDiagnostic,err.projectionDiagnostic);continue;}
    const expanded=expandFunctionalVersions(r,resolved,existingKeys,authorizeVersion);
    for(const d of expanded.diagnostics){c.versionCandidates++;versionBlock(r,d,d.code,d.modifierDiagnostic);}
    for(const v of expanded.candidates){
@@ -144,7 +145,7 @@ function buildFunctionalIndexed(snapshot,kind,codes,authorizeVersion){
     if(frequencies.get(v.id)!==1)throw Object.assign(Error('versionIdentityCollision'),{code:'versionIdentityCollision'});
     const item=convert(r,{entity:v.entity,lineage:[r.id,...resolved.lineage],templateLineage:resolved.templateLineage},v);
     group(v.entity.source).push(item);counts[r.entity.source].versionsConverted++;
-   }catch(err){versionBlock(r,v,err.code||'versionConversionError',err.modifierDiagnostic);}
+   }catch(err){versionBlock(r,v,err.code||'versionConversionError',err.modifierDiagnostic,err.projectionDiagnostic);}
   }
   for(const c of Object.values(counts)){
    if(c.versionCandidates!==c.versionsConverted+c.versionsBlocked)throw Error('functionalVersionAccountingMismatch');

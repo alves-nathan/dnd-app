@@ -10,7 +10,8 @@ const {buildPinnedFunctionalCorpus,verifyPinnedInputs}=require('./functional-cor
 const {prepareFunctionalSelection}=require('./functional-scope');
 const {loadStagingValidator,run,publicConversionSummary}=require('./functional-convert');
 const {digest}=require('./integrated-review');
-const {modifierDiagnosticKey}=require('./functional-mod-diagnostics');
+const {modifierDiagnosticKey,textDiagnosticKey}=require('./functional-mod-diagnostics');
+const {projectionDiagnosticKey}=require('./functional-creature-projection-diagnostics');
 const lock=require('./functional-inputs.json');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const bump=(o,k,n=1)=>o[k]=(o[k]||0)+n;
@@ -21,13 +22,13 @@ const sha=v=>createHash('sha256').update(v).digest('hex');
 function summarizeRuns(runs){
  const result=dict();
  for(const {stage,result:r} of runs){
-  const byKind=dict(),diagnostics=dict(),reviewCodes=dict(),modifierDiagnostics=dict();
-  for(const d of r.diagnostics??[]){bump(diagnostics,safeCode(d.code));const key=modifierDiagnosticKey(d.code,d.modifierDiagnostic);if(key)bump(modifierDiagnostics,key);}
+  const byKind=dict(),diagnostics=dict(),reviewCodes=dict(),modifierDiagnostics=dict(),textDiagnostics=dict(),projectionDiagnostics=dict();
+  for(const d of r.diagnostics??[]){bump(diagnostics,safeCode(d.code));const key=modifierDiagnosticKey(d.code,d.modifierDiagnostic);if(key)bump(modifierDiagnostics,key);const textKey=textDiagnosticKey(d.code,d.modifierDiagnostic),projectionKey=projectionDiagnosticKey(d.code,d.projectionDiagnostic);if(textKey)bump(textDiagnostics,textKey);if(projectionKey)bump(projectionDiagnostics,projectionKey);}
   for(const p of r.packs)for(const item of p.items){
    bump(byKind,safeKind(item.kind));
    for(const code of item.metadata?.reviewCodes??[])bump(reviewCodes,safeCode(code));
   }
-  result[stage]={packs:r.packs.length,items:Object.values(byKind).reduce((a,b)=>a+b,0),byKind,diagnostics,reviewCodes,modifierDiagnostics};
+  result[stage]={packs:r.packs.length,items:Object.values(byKind).reduce((a,b)=>a+b,0),byKind,diagnostics,reviewCodes,modifierDiagnostics,textDiagnostics,projectionDiagnostics};
  }
  return result;
 }

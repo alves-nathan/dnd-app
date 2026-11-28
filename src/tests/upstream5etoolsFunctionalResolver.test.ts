@@ -628,3 +628,40 @@ describe('functional creature unresolved type choices and explicit dynamic abili
   expect(JSON.stringify([base,child])).toBe(before);
  });
 });
+
+describe('functional creature exceptional projection and text diagnostics',()=>{
+ const {summarizeRuns}=require('../../scripts/5etools/functional-corpus-rehearsal');
+ const {applyMods}=require('../../scripts/5etools/resolver');
+ const {describeProjection}=require('../../scripts/5etools/functional-creature-projection-diagnostics');
+ const secret='PRIVATE_FIXTURE_MARKER';
+ test('reports exact failing projection shape for base and version without exporting invalid records',()=>{
+  const base=beast('Base',{_versions:[{name:'Variant',source:'NEW',size:['V']}]}),bad=beast('Bad',{ac:[secret]});
+  const r=buildFunctionalIndexed(fixture([base,bad]),'monster',['NEW']);
+  expect(r.counts.NEW).toMatchObject({total:2,converted:1,blocked:1,versionsBlocked:1});
+  const s=summarizeRuns([{stage:'a5.2',result:r}])['a5.2'];
+  expect(s.projectionDiagnostics).toEqual({'invalidAC:ac:arrayContainsText':1,'unsupportedSize:size:arrayContainsVariableSize':1});
+  expect(JSON.stringify(s)).not.toContain(secret);
+  expect(describeProjection('invalidAC',{ac:[12,secret]})).toEqual({field:'ac',category:'mixedArray'});
+  expect(describeProjection('unsupportedSize',{size:[secret]})).toEqual({field:'size',category:'arrayContainsUnknownSize'});
+  expect(describeProjection('invalidAC',{ac:{special:secret}})).toEqual({field:'ac',category:'specialObject'});
+ });
+ test('classifies unsupported replacement shape without exposing regex or replacement values',()=>{
+  let err:any;
+  try{applyMods({action:[]},{action:{mode:'replaceTxt',replace:'^('+secret+' .* end\\.$)',with:'$1 {@spell fixture}',tagInsensitive:true}},{functional:true,creature:true});}catch(e){err=e;}
+  expect(err.code).toBe('unsupportedTextReplacement');
+  expect(err.modifierDiagnostic.text).toEqual({pattern:'anchoredCapture',replacement:'captureAndTag',flags:'default',tagMode:'insensitive'});
+  const s=summarizeRuns([{stage:'a5.2',result:{packs:[],diagnostics:[{code:err.code,modifierDiagnostic:err.modifierDiagnostic}]}}])['a5.2'];
+  expect(s.textDiagnostics).toEqual({'action:anchoredCapture:captureAndTag:default:insensitive':1});
+  expect(JSON.stringify(s)).not.toContain(secret);
+ });
+ test('re-sanitizes injected details before aggregate output',()=>{
+  const s=summarizeRuns([{stage:'a5.2',result:{packs:[],diagnostics:[
+   {code:'invalidAC',projectionDiagnostic:{field:'ac',category:secret,detail:secret}},
+   {code:'unsupportedSize',projectionDiagnostic:{field:secret,category:secret}},
+   {code:'unsupportedTextReplacement',modifierDiagnostic:{mode:'replaceTxt',field:'action',shape:'array',selector:'literal',text:{pattern:secret,replacement:secret,flags:secret,tagMode:secret}}}
+  ]}}])['a5.2'];
+  expect(s.projectionDiagnostics).toEqual({'invalidAC:ac:other':1});
+  expect(s.textDiagnostics).toEqual({'action:other:other:other:other':1});
+  expect(JSON.stringify(s)).not.toContain(secret);
+ });
+});

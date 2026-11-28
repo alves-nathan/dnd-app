@@ -2,6 +2,7 @@
 const {createHash}=require('node:crypto');
 const {openSnapshot}=require('./inventory');
 const {identity,makeResolver}=require('./resolver');
+const {describeProjection}=require('./functional-creature-projection-diagnostics');
 const fs=require('node:fs');
 const path=require('node:path');
 
@@ -159,6 +160,16 @@ function actionList(raw,actionCost,notes,metrics) {
   });
 }
 function convertCreature(recordEntry,resolved,source,commit,options={}) {
+  try{return projectCreature(recordEntry,resolved,source,commit,options);}
+  catch(err){
+    if(options.functional===true&&err&&typeof err==='object'){
+      const detail=describeProjection(err.code,resolved.entity);
+      if(detail)err.projectionDiagnostic=detail;
+    }
+    throw err;
+  }
+}
+function projectCreature(recordEntry,resolved,source,commit,options) {
   const e=resolved.entity,notes=new Set(['effectSemanticsPending','precedencePending','runtimeCreatureIntegrationPending']);
   const metrics={actions:0,simpleAttacks:0,multiattacks:0};
   if(source.rulesEra==='unknown') notes.add('rulesEraPending');

@@ -211,3 +211,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_18.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_18.md)
 ## Handoff 19A.2h.4d.11
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_19.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_19.md). Projeção de escolhas de tipo e atributos dinâmicos, sem valores mecânicos inventados. Próxima 19A.2h.4d.12: medir delta e classificar formas excepcionais restantes. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.12
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_20.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_20.md). Diagnóstico seguro de AC/size e famílias de padrões textuais; 415/418 versões emitidas no ensaio anterior. Próxima 19A.2h.4d.13: resolver formatos comprovados e avançar para itens. A3/A4/A5 pendentes.
