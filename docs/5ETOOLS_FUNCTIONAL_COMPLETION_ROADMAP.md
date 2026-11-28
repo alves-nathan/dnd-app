@@ -221,3 +221,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_20.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_20.md)
 ## Handoff 19A.2h.4d.13
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_21.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_21.md). AC não declarado e tamanho escalar reconhecido como projeção de consulta. Próxima 19A.2h.4d.14: medir delta e avaliar últimas transformações textuais. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.14
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_22.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_22.md). Captura integral restrita de frase de ação; 418/418 versões emitidas no ensaio anterior. Próxima 19A.2h.4d.15: medir delta, HP e últimos padrões textuais. A3/A4/A5 pendentes.

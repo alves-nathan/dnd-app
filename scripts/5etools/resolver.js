@@ -108,9 +108,37 @@ function getParent(root, parts, create) {
 }
 const {describeModifier}=require('./functional-mod-diagnostics');
 const copyEntryProps = ['action','bonus','reaction','trait','legendary','mythic','variant','spellcasting','actionHeader','bonusHeader','reactionHeader','legendaryHeader','mythicHeader'];
-// Literal replacements, plus three finite grammars for functional creatures.
+// A pinned creature template appends prose to a complete matched action
+// sentence, retaining the entire capture (including renderer tags).
+// Parse only a bounded literal-prefix/suffix grammar; never execute its regex.
+function anchoredActionAppend(m,options){
+  if(options.functional!==true||options.creature!==true||options.actionAppend!==true||m.tagInsensitive!==true||
+    ![undefined,''].includes(m.flags)||Object.keys(m).some(k=>!['mode','replace','with','flags','tagInsensitive'].includes(k))||
+    typeof m.replace!=='string'||m.replace.length>160||typeof m.with!=='string'||m.with.length>512)return null;
+  const parts=/^\^\(([A-Za-z][A-Za-z ,'-]* )\.\*( [A-Za-z][A-Za-z ,'-]*)\\\.\$\)$/.exec(m.replace);
+  if(!parts||!m.with.startsWith('$1 '))return null;
+  const suffix=m.with.slice(2);
+  const tag=/\{@creature [A-Za-z]+(?:[ '-][A-Za-z]+)*\}/g;
+  if(!suffix.match(tag)||!/^[ A-Za-z0-9,.';:!?-]+$/.test(suffix.replace(tag,'X'))||!suffix.endsWith('.'))return null;
+  const end=parts[2]+'.';
+  return text=>{
+    if(/[\r\n\u2028\u2029]/.test(text)||!text.startsWith(parts[1])||!text.endsWith(end)||text.length<parts[1].length+end.length)return text;
+    // Preserve every original tag byte; reject malformed tags before append.
+    for(let i=0;i<text.length;i++){
+      if(!text.startsWith('{@',i))continue;
+      let depth=1,j=i+2;
+      for(;j<text.length&&depth;j++){if(text[j]==='{')depth++;else if(text[j]==='}')depth--;}
+      if(depth)fail('unsupportedTextStructure','Unbalanced inline tag');
+      i=j-1;
+    }
+    return text+suffix;
+  };
+}
+// Literal replacements, plus finite grammars for functional creatures.
 // Compile only validated literal tokens with fixed, locally authored operators.
 function literalReplacement(m, options = {}) {
+  const append=anchoredActionAppend(m,options);
+  if(append)return append;
   if (typeof m.replace !== 'string' || !m.replace.trim() || m.replace.length > 160 ||
       typeof m.with !== 'string' || m.with.length > 512 || /[<>]/.test(m.with) ||
       m.with.includes('{@') ||
@@ -156,7 +184,7 @@ function literalReplacement(m, options = {}) {
   };
 }
 function replaceText(entity, parts, m, options = {}) {
-  const replace=literalReplacement(m,options);
+  const replace=literalReplacement(m,{...options,actionAppend:parts.length===1&&parts[0]==='action'});
   const parent=getParent(entity,parts,false),key=parts.at(-1);
   if(!parent||!own(parent,key))return;
   if(!Array.isArray(parent[key]))fail('invalidModTarget',parts.join('.'));

@@ -715,3 +715,48 @@ describe('functional creature scalar size and undeclared armor class',()=>{
   expect(JSON.stringify(raw)).toBe(before);
  });
 });
+
+describe('functional creature bounded complete action sentence append',()=>{
+ const {applyMods}=require('../../scripts/5etools/resolver');
+ const options={functional:true,creature:true};
+ const sentence='The fixture emits {@damage 2d6} fire damage, or half on a save.';
+ const suffix=' A {@creature fixture spirit} appears.';
+ const mod={mode:'replaceTxt',replace:'^(The fixture emits .* damage, or half on a save\\.$)',with:'$1'+suffix,tagInsensitive:true};
+ test('matches only the complete single-line sentence and preserves existing tags and action name',()=>{
+  const source={action:[{name:'Fixture',entries:[sentence,'Prefix '+sentence,sentence+' More.',sentence.replace('fire','fire\n'),{type:'list',items:[sentence]}]}]};
+  const out=applyMods(JSON.parse(JSON.stringify(source)),{action:mod},options);
+  expect(out.action[0].name).toBe('Fixture');
+  expect(out.action[0].entries).toEqual([sentence+suffix,'Prefix '+sentence,sentence+' More.',sentence.replace('fire','fire\n'),{type:'list',items:[sentence+suffix]}]);
+  expect(()=>applyMods(JSON.parse(JSON.stringify(source)),{action:mod})).toThrow();
+  expect(()=>applyMods(JSON.parse(JSON.stringify(source)),{'*':mod},options)).toThrow();
+  expect(()=>applyMods({trait:source.action},{trait:mod},options)).toThrow();
+ });
+ test('retains copy/template and version evidence and stages converted output',()=>{
+  const base=beast('Base',{action:[{name:'Fixture',entries:[sentence]}],_versions:[{name:'Version',source:'NEW',_mod:{action:mod}}]});
+  const child={name:'Child',source:'NEW',_copy:{name:'Base',source:'NEW',_templates:[{name:'Template',source:'NEW'}]}};
+  const template={name:'Template',source:'NEW',apply:{_mod:{action:mod}}};
+  const s=fixture([base,child],[template]),r=buildFunctionalIndexed(s,'monster',['NEW']);
+  expect(r.counts.NEW).toMatchObject({total:2,converted:2,blocked:0,versionsConverted:1});
+  for(const item of r.packs[0].items.filter((i:any)=>i.name!=='Base')){
+   expect(item.payload.mechanics.upstreamCreature.action[0].entries).toEqual([sentence+suffix]);
+  }
+  expect(stageImportV3(r.packs[0]).ok).toBe(true);
+ });
+ test('rejects other regex operators, capture substitutions, tag kinds and malformed matching source tags',()=>{
+  for(const extra of [{replace:'^(The fixture emits .+ damage, or half on a save\\.$)'},{replace:'^(The fixture emits .* .* damage, or half on a save\\.$)'},{with:'$2'+suffix},{with:'$1 {@spell fixture}.'},{with:'$1 {@creature fixture} $&.'},{with:'$1 {@creature fixture.'},{flags:'i'},{props:['entries']}]){
+   expect(()=>applyMods({action:[]},{action:{...mod,...extra}},options)).toThrow();
+  }
+  expect(()=>applyMods({action:[{entries:[sentence.replace('}','')]}]},{action:mod},options)).toThrow('Unbalanced inline tag');
+ });
+ test('aggregates newly exposed invalidHP without exporting the raw value',()=>{
+  const {summarizeRuns}=require('../../scripts/5etools/functional-corpus-rehearsal');
+  const secret='PRIVATE_FIXTURE_HP',raw:Record<string,unknown>=beast('Fixture');
+  delete raw.hp;
+  const other=beast('Other',{hp:secret});
+  const r=buildFunctionalIndexed(fixture([raw,other]),'monster',['NEW']);
+  expect(r.counts.NEW).toMatchObject({total:2,converted:0,blocked:2});
+  const summary=summarizeRuns([{stage:'a5.2',result:r}])['a5.2'];
+  expect(summary.projectionDiagnostics).toEqual({'invalidHP:hp:missing':1,'invalidHP:hp:string':1});
+  expect(JSON.stringify(summary)).not.toContain(secret);
+ });
+});
