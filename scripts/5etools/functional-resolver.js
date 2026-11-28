@@ -2,6 +2,7 @@
 // Opt-in structural expansion, separate from the historical strict baseline.
 const {makeResolver}=require('./resolver');
 const {createTemplateIndex,previewExternalTemplate,versionSpecs,previewVersion}=require('./variant-lineage');
+const {safeModifierDiagnostic}=require('./functional-mod-diagnostics');
 const fail=code=>{throw Object.assign(Error(code),{code});};
 function createFunctionalResolver(snapshot,records){
  let templates;
@@ -28,7 +29,7 @@ function expandFunctionalVersions(record,resolved,existingKeys,authorize){
     if(authorize?!authorize(record,location,v.spec):v.spec.source!==record.entity.source)fail('versionSourceSelectionPending');
     const expanded=previewVersion(record,resolved.entity,v.spec,existingKeys,{functional:true});
     candidates.push({...location,...expanded,specFingerprint:require('./integrated-review').digest(v.spec)});
-   }catch(e){diagnostics.push({...location,code:e.code||'versionExpansionError'});}
+   }catch(e){const modifierDiagnostic=safeModifierDiagnostic(e.modifierDiagnostic);diagnostics.push({...location,code:e.code||'versionExpansionError',...(modifierDiagnostic?{modifierDiagnostic}:{})});}
   }
  }
  return {candidates,diagnostics};

@@ -181,3 +181,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_12.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_12.md)
 ## Handoff 19A.2h.4d.5
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_13.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_13.md). Escala de XP e mapas opcionais de bônus de criaturas. Próxima 19A.2h.4d.6: medir delta, diagnóstico agregado seguro e operações remanescentes. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.6
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_14.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_14.md). Diagnósticos agregados seguros de modificadores. Próxima 19A.2h.4d.7: corrigir grupo dominante identificado no CI. A3/A4/A5 pendentes.

@@ -106,6 +106,7 @@ function getParent(root, parts, create) {
   }
   return parent;
 }
+const {describeModifier}=require('./functional-mod-diagnostics');
 const copyEntryProps = ['action','bonus','reaction','trait','legendary','mythic','variant','spellcasting','actionHeader','bonusHeader','reactionHeader','legendaryHeader','mythicHeader'];
 // Literal replacements, plus three finite grammars for functional creatures.
 // Compile only validated literal tokens with fixed, locally authored operators.
@@ -277,9 +278,13 @@ function applyMods(entity, mods, options = {}) {
   if(options.functional&&options.creature&&JSON.stringify(mods).includes('<$'))mods=resolveCreatureModVariables(entity,mods);
   // Upstream applies named paths first, then root operations, then entry wildcard.
   const rank = p => p === '*' ? 2 : p === '_' ? 1 : 0;
+  let activeModifier;
+  try{
   for (const [prop, ops] of Object.entries(mods).sort(([a],[b])=>rank(a)-rank(b))) {
+    if(options.functional&&options.creature)activeModifier=describeModifier(entity,prop,Array.isArray(ops)?ops[0]:ops);
     const parts = prop === '_' || prop === '*' ? null : safePath(prop);
     for (const m of Array.isArray(ops) ? ops : [ops]) {
+      if(options.functional&&options.creature)activeModifier=describeModifier(entity,prop,m);
       if (m === 'remove') {
         if (!parts) fail('unsupportedModPath',prop);
         const parent = getParent(entity,parts,false);
@@ -369,6 +374,10 @@ function applyMods(entity, mods, options = {}) {
         }
       } else fail('unsupportedModMode',m.mode + ':' + prop);
     }
+  }
+  }catch(err){
+    if(activeModifier&&err&&typeof err==='object'&&!err.modifierDiagnostic)err.modifierDiagnostic=activeModifier;
+    throw err;
   }
   return entity;
 }
