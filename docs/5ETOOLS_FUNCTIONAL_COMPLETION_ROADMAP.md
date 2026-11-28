@@ -231,3 +231,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_22.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_22.md)
 ## Handoff 19A.2h.4d.15
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_23.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_23.md). HP ausente representado explicitamente para consulta em review; próximo 19A.2h.4d.16: medir delta, investigar texto restante e avançar lacunas de itens/origens. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.16
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_24.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_24.md). Variante mundana de armadura para montaria com aritmética explícita e projeção como equipamento, sem AC vestível. Próxima 19A.2h.4d.17: medir delta conjunto HP/itens e tratar seletores restantes com evidência. A3/A4/A5 pendentes.

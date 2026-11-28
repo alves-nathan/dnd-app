@@ -75,12 +75,23 @@ function mergeFlatDamageTypes(base,h,out){
     if(merged.length)out[k]=merged;else delete out[k];
   }
 }
+// Pinned mundane mount-armor variant: explicit expressions are authoritative;
+// the redundant legacy multipliers must agree. Never treat it as wearable armor.
+function isBardingTemplate(t){
+ const h=t?.inherits;
+ return rec(h)&&h.barding===true&&h.rarity==='none'&&h.type==='TAH'&&
+   h.valueMult===4&&h.weightMult===2&&h.valueExpression==='[[baseItem.value]] * 4'&&
+   h.weightExpression==='[[baseItem.weight]] * 2';
+}
 function expand(base,t,options={}){
   const h=t.inherits;
   if(!rec(h)||typeof h.source!=='string')fail('missingVariantInheritance');
   // Expressions, multiplier and special merges are not simulated.
   const optIn=['valueExpression','weightExpression','resist','immune','vulnerable','conditionImmune'];
-  if(Object.keys(h).some(k=>!safeKey(k)||['valueMult','weightMult','barding'].includes(k)||!options.functional&&optIn.includes(k)))fail('unsupportedVariantTransform');
+  const barding=options.functional===true&&isBardingTemplate(t);
+  if(barding&&(base.armor!==true||base.rarity!=='none'||typeof base.type!=='string'||!['LA','MA','HA'].includes(base.type.split('|')[0])||
+     base.weapon===true||Object.keys(h).some(k=>!['nameSuffix','nameRemove','source','page','srd','basicRules','type','rarity','weightMult','weightExpression','valueMult','valueExpression','barding','entries'].includes(k))))fail('unsupportedVariantTransform');
+  if(Object.keys(h).some(k=>!safeKey(k)||!barding&&['valueMult','weightMult','barding'].includes(k)||!options.functional&&optIn.includes(k)))fail('unsupportedVariantTransform');
   if(options.functional&&['value','weight'].some(k=>own(h,k)&&own(h,k+'Expression')))fail('unsupportedVariantTransform');
   const out=clone(base);
   for(const k of ['value','srd','srd52','basicRules','basicRules2024','page','reprintedAs','referenceSources','hasFluff','hasFluffImages','additionalSources','otherSources','entries','additionalEntries'])delete out[k];
@@ -88,7 +99,7 @@ function expand(base,t,options={}){
   if(h.namePrefix!==undefined&&typeof h.namePrefix!=='string'||h.nameSuffix!==undefined&&typeof h.nameSuffix!=='string')fail('invalidVariantName');
   out.name=(h.namePrefix||'')+(h.nameRemove?base.name.split(h.nameRemove).join(''):base.name)+(h.nameSuffix||'');
   for(const [k,v] of Object.entries(h)){
-    if(['nameRemove','namePrefix','nameSuffix','propertyAdd','propertyRemove','entries',...(options.functional?optIn:[])].includes(k))continue;
+    if(['nameRemove','namePrefix','nameSuffix','propertyAdd','propertyRemove','entries',...(options.functional?optIn:[]),...(barding?['barding']:[])].includes(k))continue;
     out[k]=clone(v);
   }
   if(h.propertyAdd!==undefined||h.propertyRemove!==undefined){
@@ -101,6 +112,7 @@ function expand(base,t,options={}){
   }
   if(options.functional){
     for(const field of ['value','weight'])if(own(h,field+'Expression'))out[field]=literalVariantExpression(base,field,h[field+'Expression']);
+    if(barding)out.bardingType=base.type;
     mergeFlatDamageTypes(base,h,out);
     if(own(h,'conditionImmune')){
       const flat=v=>Array.isArray(v)&&v.every(x=>typeof x==='string'&&x.trim()===x&&x.length>0);
@@ -221,7 +233,7 @@ function buildPilot(snapshot,codes=Object.keys(pilot)){
   }
   return {commit:snapshot.commit,counts,packs,diagnostics,activation:'review-required'};
 }
-module.exports={buildPilot,matches,expand,pilot,convert,validateSelector};
+module.exports={buildPilot,matches,expand,pilot,convert,validateSelector,isBardingTemplate};
 if(require.main===module){
   try{
     const [root,out,ref]=process.argv.slice(2);if(!root||!out)fail('usage');

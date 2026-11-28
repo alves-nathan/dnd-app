@@ -84,7 +84,9 @@ function buildFunctionalItems(snapshot,selection){
     entry.items.push(mergeReview(item,projected));
     if(resolved.versions?.length){entry.blocked=true;diagnostic(mode,r,'nestedVersionExpansionPending');}
    }else{
-    projected=sourceFor(e,'magic');
+    const barding=magic.isBardingTemplate(e);
+    mode=barding?'equipment':'magic';entry.mode=mode;
+    projected=sourceFor(e,mode);
     if(e.inherits?.source!==e.source)fail('variantSourceMismatch');
     if(!Array.isArray(e.requires)||!e.requires.length)fail('unsupportedVariantSelector');
     e.requires.forEach(magic.validateSelector);
@@ -103,28 +105,35 @@ function buildFunctionalItems(snapshot,selection){
      if(!magic.matches(selectorBase,selectorTemplate))continue;
      if(knownEra(templateEra)&&knownEra(baseEra)&&templateEra!==baseEra)continue;
      matched++;
-     const c=summary('magic',r.entity.source);c.variantCandidates++;
+     const c=summary(mode,r.entity.source);c.variantCandidates++;
      try{
       if(baseEntry.error)fail(baseEntry.error);
       if(!knownEra(templateEra)||!knownEra(baseEra))fail('variantEditionPending');
       if(!mundane(b))fail('variantBaseClassificationPending');
       const expanded=magic.expand(b,t,{functional:true});
       if(expanded.source!==e.source)fail('variantSourceMismatch');
-      const item=magic.convert(r,expanded,projected.source,defs,snapshot.commit,{template:e,base:b,baseIndex:br.index,baseBlob:br.blob,lineage:resolved.lineage});
+      const item=barding?eq.convertItem(r,{entity:expanded,lineage:resolved.lineage},projected.source,defs,snapshot.commit,{functionalBarding:true}):
+        magic.convert(r,expanded,projected.source,defs,snapshot.commit,{template:e,base:b,baseIndex:br.index,baseBlob:br.blob,lineage:resolved.lineage});
+      if(barding){
+       item.metadata.variantTemplateKey=r.key;
+       item.metadata.variantBase={name:b.name,source:b.source};
+       item.payload.mechanics.variantTemplate=clone(e);
+       item.payload.mechanics.baseItem=clone(b);
+      }
       // Preserve exact base provenance and both copy lineages. The existing
       // stable ID remains template identity + base identity.
       item.metadata.variantBase={...item.metadata.variantBase,path:br.path,blob:br.blob,index:br.index,lineage:baseEntry.resolved.lineage};
       retainStructuralEvidence(item,resolved);
       if(baseEntry.resolved.versions?.length){
        item.metadata.variantBase.versionContainer=baseEntry.resolved.versions;
-       entry.blocked=true;diagnostic('magic',r,'variantBaseVersionsPending',br);
+       entry.blocked=true;diagnostic(mode,r,'variantBaseVersionsPending',br);
       }
       const transforms=['valueExpression','weightExpression','resist','immune','vulnerable','conditionImmune'].filter(k=>Object.hasOwn(e.inherits,k));
-      if(transforms.length)item.metadata.variantTransformEvidence={fields:transforms,policy:'literalArithmeticAndFlatDamageTypeMerge',activation:'review-required'};
+      if(transforms.length)item.metadata.variantTransformEvidence={fields:transforms,policy:barding?'explicitMountArmorArithmetic':'literalArithmeticAndFlatDamageTypeMerge',activation:'review-required'};
       entry.items.push(mergeReview(item,projected,['variantBaseDependencyPending',...(transforms.length?['variantTransformSemanticsPending']:[])]));
-     }catch(err){entry.blocked=true;c.variantBlocked++;diagnostic('magic',r,err.code||'variantConversionError',br);}
+     }catch(err){entry.blocked=true;c.variantBlocked++;diagnostic(mode,r,err.code||'variantConversionError',br);}
     }
-    if(resolved.versions?.length){entry.blocked=true;diagnostic('magic',r,'nestedVersionExpansionPending');}
+    if(resolved.versions?.length){entry.blocked=true;diagnostic(mode,r,'nestedVersionExpansionPending');}
     if(!matched)fail('variantNoMatchingBase');
    }
   }catch(err){entry.blocked=true;diagnostic(entry.mode,r,err.code||'conversionError');}

@@ -182,8 +182,11 @@ function equipment(e,defs,notes){
   return {...costWeight(e,notes),equipmentCategory:def?.name||u.key,
     mechanics:{upstreamItem:copy(e),typeReference:{uid:e.type,resolved:!!def}}};
 }
-function convertItem(r,resolved,source,defs,commit){
-  const e=resolved.entity,kind=classify(e),notes=new Set(['effectSemanticsPending','precedencePending']);
+function convertItem(r,resolved,source,defs,commit,options={}){
+  const e=resolved.entity,barding=options.functionalBarding===true;
+  if(barding&&(e.type!=='TAH'||e.rarity!=='none'||typeof e.bardingType!=='string'||!['LA','MA','HA'].includes(e.bardingType.split('|')[0])))fail('unsupportedVariantTransform');
+  const kind=barding?'equipment':classify(e),notes=new Set(['effectSemanticsPending','precedencePending']);
+  if(barding)notes.add('mountArmorSemanticsPending');
   if(source.rulesEra==='unknown')notes.add('rulesEraPending');
   const expected=e.edition==='classic'?'2014':e.edition==='one'?'2024':undefined;
   if(expected&&source.rulesEra!=='unknown'&&expected!==source.rulesEra)notes.add('editionConflictPending');

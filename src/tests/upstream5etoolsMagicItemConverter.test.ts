@@ -114,3 +114,34 @@ test('functional variants use reviewed publication family and literal transforms
  expect(()=>expand({...b,resist:[{resist:['cold'],note:'conditional'}]},t,{functional:true})).toThrow('unsupportedVariantTransform');
  expect(()=>expand(b,{...t,inherits:{...t.inherits,immune:['fire']}},{functional:true})).toThrow('unsupportedVariantTransform');
 });
+
+describe('functional mundane mount armor variant',()=>{
+ const {buildFunctionalItems}=require('../../scripts/5etools/functional-item-converter');
+ const armor={name:'Fixture Armor',source:'PHB',edition:'classic',type:'MA',armor:true,ac:14,rarity:'none',value:1000,weight:10};
+ const mount={name:'Fixture Mount Template',requires:[{armor:true}],inherits:{source:'PHB',type:'TAH',rarity:'none',nameSuffix:' Mount',barding:true,valueMult:4,weightMult:2,valueExpression:'[[baseItem.value]] * 4',weightExpression:'[[baseItem.weight]] * 2'}};
+ const pick={path:'data/magicvariants.json',kind:'magicvariant',index:0,sourceId:JSON.stringify(['main','PHB'])};
+ test('routes explicit mundane variant into equipment with original armor evidence, not wearable AC',()=>{
+  const other={...armor,source:'XPHB',edition:'one',type:'MA|XPHB'};
+  const r=buildFunctionalItems(fixture([mount],[],[armor,other]),[pick]);
+  expect(r.magic.packs).toEqual([]);
+  expect(r.equipment.counts.PHB).toMatchObject({inputs:1,convertedRows:1,outputs:1,variantCandidates:1,variantBlocked:0});
+  const p=r.equipment.packs[0],i=p.items[0];
+  expect(i.kind).toBe('equipment');
+  expect(i.payload).toMatchObject({cost:{amount:40,unit:'GP'},weight:20,mechanics:{upstreamItem:{bardingType:'MA',ac:14,rarity:'none'},baseItem:armor,variantTemplate:mount}});
+  expect(i.payload).not.toHaveProperty('baseAC');
+  expect(i.payload).not.toHaveProperty('armorCategory');
+  expect(i.metadata.reviewCodes).toEqual(expect.arrayContaining(['mountArmorSemanticsPending','variantBaseDependencyPending','variantTransformSemanticsPending']));
+  expect(i.metadata.variantBase).toMatchObject({source:'PHB',index:0,blob:'b'.repeat(40),path:'data/items-base.json',lineage:[]});
+  expect(i.provenance.entityKey).toContain('magicvariant');
+  expect(stageImportV3(p).ok).toBe(true);
+  expect(()=>expand(armor,mount)).toThrow('unsupportedVariantTransform');
+ });
+ test('rejects inconsistent multipliers, unsupported base categories and arbitrary expressions',()=>{
+  for(const h of [{valueMult:3},{valueExpression:'[[baseItem.value]] * 1d4'},{rarity:'rare'},{type:'HA'},{barding:false},{extra:'fixture'}]){
+   expect(()=>expand(armor,{...mount,inherits:{...mount.inherits,...h}},{functional:true})).toThrow('unsupportedVariantTransform');
+  }
+  for(const b of [{...armor,type:'S'},{...armor,rarity:'unknown'},{...armor,weight:undefined},{...armor,armor:false}]){
+   expect(()=>expand(b,mount,{functional:true})).toThrow('unsupportedVariantTransform');
+  }
+ });
+});
