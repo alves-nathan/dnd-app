@@ -313,3 +313,54 @@ describe('functional creature bounded text patterns',()=>{
   expect(()=>applyMods(JSON.parse(JSON.stringify(entity)),{'*':{mode:'replaceTxt',replace:'\\bmage\\b',with:'sage',tagInsensitive:true}},options)).toThrow();
  });
 });
+
+describe('functional creature XP scaling and optional bonus maps',()=>{
+ const {applyMods}=require('../../scripts/5etools/resolver');
+ const options={functional:true,creature:true};
+ const scale={mode:'scalarMultXp',scalar:0.5,floor:true};
+ test('scales standard CR experience and explicit overrides without changing challenge',()=>{
+  for(const [cr,xp] of [['0',5],['1/8',12],['1/4',25],['1/2',50],['5',900],['30',77500]]){
+   expect(applyMods({cr},{_:scale},options).cr).toEqual({cr,xp});
+  }
+  expect(applyMods({cr:{cr:'5',xp:1201,lair:'6'}},{_:scale},options).cr).toEqual({cr:'5',xp:600,lair:'6'});
+  expect(applyMods({cr:{cr:'0',xp:0}},{_:scale},options).cr).toEqual({cr:'0',xp:5});
+  expect(()=>applyMods({cr:'5'},{_:scale})).toThrow();
+  expect(()=>applyMods({cr:'Unknown'},{_:scale},options)).toThrow();
+  expect(()=>applyMods({cr:{cr:'5',xp:'1200'}},{_:scale},options)).toThrow();
+  for(const invalid of [{scalar:-1},{scalar:Infinity},{scalar:'0.5'},{floor:'yes'},{extra:true}]){
+   expect(()=>applyMods({cr:'5'},{_:{...scale,...invalid}},options)).toThrow();
+  }
+  expect(()=>applyMods({cr:'1/8'},{_:{mode:'scalarMultXp',scalar:0.5}},options)).toThrow();
+ });
+ test('does not synthesize absent save or skill maps, but updates existing bonuses',()=>{
+  const mods={save:{mode:'scalarAddProp',prop:'*',scalar:-2},skill:{mode:'scalarAddProp',prop:'*',scalar:-2}};
+  expect(applyMods({},mods,options)).toEqual({});
+  expect(applyMods({save:{dex:'+4'},skill:{stealth:'+1'}},mods,options)).toEqual({save:{dex:'+2'},skill:{stealth:'-1'}});
+  expect(()=>applyMods({},mods)).toThrow();
+  expect(()=>applyMods({},mods,{functional:true})).toThrow();
+  expect(()=>applyMods({save:null},mods,options)).toThrow();
+  expect(()=>applyMods({save:{dex:'special'}},mods,options)).toThrow();
+  expect(()=>applyMods({}, {save:{...mods.save,prop:'dex'}},options)).toThrow();
+  expect(()=>applyMods({}, {save:{...mods.save,scalar:'bad'}},options)).toThrow();
+  expect(()=>applyMods({}, {unknown:mods.save},options)).toThrow();
+ });
+ test('applies XP and optional maps through an external template and preserves upstream evidence at staging',()=>{
+  const base=beast('Base',{cr:'5',hp:{average:11,formula:'2d10'},skill:{stealth:'+4'}});
+  const child={name:'Child',source:'NEW',_copy:{name:'Base',source:'NEW',_templates:[{name:'Fixture template',source:'NEW'}]}};
+  const template={name:'Fixture template',source:'NEW',apply:{_mod:{_:scale,hp:{mode:'scalarMultProp',prop:'average',scalar:0.5,floor:true},save:{mode:'scalarAddProp',prop:'*',scalar:-2},skill:{mode:'scalarAddProp',prop:'*',scalar:-2}}}};
+  const s=fixture([base,child],[template]),rows=[record(base),record(child,1)];
+  const resolved=createFunctionalResolver(s,rows).resolve(rows[1]);
+  expect(resolved.entity.cr).toEqual({cr:'5',xp:900});
+  expect(resolved.entity.hp.average).toBe(5);
+  expect(resolved.entity.skill).toEqual({stealth:'+2'});
+  expect(resolved.entity).not.toHaveProperty('save');
+  expect(base.cr).toBe('5');
+  const converted=buildFunctionalIndexed(s,'monster',['NEW']);
+  expect(converted.counts.NEW).toMatchObject({total:2,converted:2,blocked:0});
+  const item=converted.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name==='Child');
+  expect(item.payload.challenge).toBe('5');
+  expect(item.payload.mechanics.upstreamCreature.cr).toEqual({cr:'5',xp:900});
+  expect(item.metadata.reviewCodes).toContain('challengeVariantsPending');
+  expect(stageImportV3(converted.packs[0]).ok).toBe(true);
+ });
+});

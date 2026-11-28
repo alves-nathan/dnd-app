@@ -8,6 +8,11 @@ const fail=code=>{throw Object.assign(Error(code),{code});};
 const abilities=new Set(['str','dex','con','int','wis','cha']);
 const skills=Object.freeze({athletics:'str',acrobatics:'dex','sleight of hand':'dex',stealth:'dex',arcana:'int',history:'int',investigation:'int',nature:'int',religion:'int','animal handling':'wis',insight:'wis',medicine:'wis',perception:'wis',survival:'wis',deception:'cha',intimidation:'cha',performance:'cha',persuasion:'cha'});
 const sizes=['T','S','M','L','H','G'];
+// Standard CR XP table, as used by the pinned Parser.crToXpNumber.
+const xpByCr=Object.freeze(Object.fromEntries([
+ ['0',10],['1/8',25],['1/4',50],['1/2',100],
+ ...[200,450,700,1100,1800,2300,2900,3900,5000,5900,7200,8400,10000,11500,13000,15000,18000,20000,22000,25000,33000,41000,50000,62000,75000,90000,105000,120000,135000,155000].map((xp,i)=>[String(i+1),xp])
+]));
 const numeric=x=>typeof x==='number'?x:typeof x==='string'&&/^[+-]?\d+$/.test(x)?Number(x):NaN;
 function ability(entity,key){
  if(!abilities.has(key)||!Number.isInteger(entity[key])||entity[key]<1||entity[key]>30)fail('dynamicAbilityPending');
@@ -80,6 +85,19 @@ function resolveCreatureModVariables(entity,mods){
 }
 function applyCreatureRootOperation(entity,m){
  const allowed=keys=>Object.keys(m).every(k=>keys.includes(k));
+ if(m.mode==='scalarMultXp'){
+  if(!allowed(['mode','scalar','floor'])||typeof m.scalar!=='number'||!Number.isFinite(m.scalar)||m.scalar<0||
+    m.floor!==undefined&&typeof m.floor!=='boolean')fail('invalidModTarget');
+  const raw=entity.cr,cr=rec(raw)?raw.cr:raw;
+  if(!['string','number'].includes(typeof cr)||!own(xpByCr,String(cr)))fail('invalidModTarget');
+  if(rec(raw)&&own(raw,'xp')&&(!Number.isSafeInteger(raw.xp)||raw.xp<0))fail('invalidModTarget');
+  // Mirror the upstream truthy XP override (zero falls back to the CR table).
+  const xp=rec(raw)&&raw.xp?raw.xp:xpByCr[String(cr)];
+  const value=m.floor===true?Math.floor(xp*m.scalar):xp*m.scalar;
+  if(!Number.isSafeInteger(value)||value<0)fail('invalidModTarget');
+  entity.cr={...(rec(raw)?raw:{cr:raw}),xp:value};
+  return true;
+ }
  // Apply the upstream monotonic sense upgrade, restricted to known
  // sense types and literal numeric ranges. Preserve unrelated senses.
  if(m.mode==='addSenses'){

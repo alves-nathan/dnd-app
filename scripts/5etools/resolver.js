@@ -316,9 +316,16 @@ function applyMods(entity, mods, options = {}) {
       }
       if(m.mode==='scalarAddProp'||m.mode==='scalarMultProp'){
         const target=own(parent,key)?parent[key]:undefined;
-        if(!isRecord(target)||!(options.functional&&m.mode==='scalarMultProp'&&m.floor===true?typeof m.scalar==='number'&&Number.isFinite(m.scalar):Number.isSafeInteger(m.scalar))||
+        // Missing optional save/skill maps are an upstream no-op, not an
+        // instruction to synthesize proficiency. Validate the operation first.
+        const optionalBonusMap=options.functional===true&&options.creature===true&&parts.length===1&&['save','skill'].includes(key)&&target===undefined&&!own(parent,key);
+        if((!optionalBonusMap&&!isRecord(target))||!(options.functional&&m.mode==='scalarMultProp'&&m.floor===true?typeof m.scalar==='number'&&Number.isFinite(m.scalar):Number.isSafeInteger(m.scalar))||
           (m.floor!==undefined&&typeof m.floor!=='boolean')||Object.keys(m).some(k=>!['mode','prop','scalar','floor'].includes(k)))fail('invalidModTarget',prop);
         if(typeof m.prop!=='string'||(m.prop!=='*'&&safePath(m.prop).length!==1))fail('unsupportedModSelector',prop);
+        if(optionalBonusMap){
+          if(m.prop!=='*')fail('invalidModTarget',prop);
+          continue;
+        }
         const keys=m.prop==='*'?Object.keys(target):[m.prop],updates=[];
         for(const k of keys){
           if(bad.has(k)||!own(target,k))fail('invalidModTarget',prop);

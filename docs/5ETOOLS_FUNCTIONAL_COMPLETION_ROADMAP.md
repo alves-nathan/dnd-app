@@ -176,3 +176,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_11.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_11.md)
 ## Handoff 19A.2h.4d.4
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_12.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_12.md). Gramáticas finitas de substituição textual para criaturas. Próxima 19A.2h.4d.5: medir delta e tratar operações estruturais remanescentes. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.5
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_13.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_13.md). Escala de XP e mapas opcionais de bônus de criaturas. Próxima 19A.2h.4d.6: medir delta, diagnóstico agregado seguro e operações remanescentes. A3/A4/A5 pendentes.
