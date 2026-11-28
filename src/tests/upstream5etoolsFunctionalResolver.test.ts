@@ -857,3 +857,14 @@ describe('functional creature undeclared movement',()=>{
   expect(JSON.stringify([raw,child])).toBe(before);
  });
 });
+
+test('aggregates first invalid ability score shape without raw values',()=>{
+ const {summarizeRuns}=require('../../scripts/5etools/functional-corpus-rehearsal');
+ const raw:Record<string,unknown>=beast('Missing score');delete raw.str;
+ const secret='PRIVATE_FIXTURE_ABILITY';
+ const result=buildFunctionalIndexed(fixture([raw,beast('Other',{dex:secret})]),'monster',['NEW']);
+ expect(result.counts.NEW).toMatchObject({total:2,converted:0,blocked:2});
+ const summary=summarizeRuns([{stage:'a5.2',result}])['a5.2'];
+ expect(summary.projectionDiagnostics).toEqual({'invalidAbilityScore:abilityScore:missing':1,'invalidAbilityScore:abilityScore:string':1});
+ expect(JSON.stringify(summary)).not.toContain(secret);
+});

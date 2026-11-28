@@ -188,3 +188,31 @@ describe('functional item anchored literal entry selector',()=>{
   expect(JSON.stringify(summary)).not.toContain('PRIVATE_FIXTURE_REGEX');
  });
 });
+
+describe('functional item selected caption and prose replacement',()=>{
+ const {applyMods}=require('../../scripts/5etools/resolver');
+ const {buildFunctionalItems}=require('../../scripts/5etools/functional-item-converter');
+ const mod={mode:'replaceTxt',replace:'Fixture Object',with:'Fixture Device',props:[null,'caption']};
+ const opts={functional:true,item:true};
+ const entries=['A Fixture Object and {@item Fixture Object}.',{type:'table',caption:'Fixture Object table',colLabels:['Fixture Object'],rows:[['Fixture Object']]},{type:'entries',name:'Fixture Object',entries:['Fixture Object']}];
+ test('changes only selected strings and table captions, preserving inline tags and other fields',()=>{
+  const before=JSON.stringify(entries),out=applyMods({entries:JSON.parse(before)},{entries:mod},opts);
+  expect(out.entries).toEqual(['A Fixture Device and {@item Fixture Object}.',{...entries[1] as object,caption:'Fixture Device table'},entries[2]]);
+  expect(JSON.stringify(entries)).toBe(before);
+  for(const extra of [{props:['caption']},{props:[null,'rows']},{flags:'i'},{replace:'Fixture .*'},{with:'$1'}]){
+   expect(()=>applyMods({entries:JSON.parse(before)},{entries:{...mod,...extra}},opts)).toThrow();
+  }
+  expect(()=>applyMods({entries:JSON.parse(before)},{entries:mod})).toThrow();
+  expect(()=>applyMods({entries:[{type:'table',caption:['Fixture Object']}]},{entries:mod},opts)).toThrow();
+ });
+ test('selected copy stages with exact lineage and scoped replacement',()=>{
+  const parent={name:'Fixture Parent',source:'XDMG',rarity:'rare',entries};
+  const child={name:'Fixture Child',source:'XDMG',_copy:{name:parent.name,source:parent.source,_mod:{entries:mod}}};
+  const r=buildFunctionalItems(fixture([], [parent,child],[]),[0,1].map(index=>({path:'data/items.json',kind:'item',index,sourceId:JSON.stringify(['main','XDMG'])})));
+  expect(r.magic.counts.XDMG).toMatchObject({inputs:2,convertedRows:2,blockedRows:0,outputs:2});
+  const pack=r.magic.packs[0],i=pack.items.find((x:any)=>x.name==='Fixture Child');
+  expect(i.payload.mechanics.upstreamItem.entries[1].caption).toBe('Fixture Device table');
+  expect(i.provenance.lineage).toHaveLength(1);
+  expect(stageImportV3(pack).ok).toBe(true);
+ });
+});

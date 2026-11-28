@@ -251,3 +251,8 @@ Ver atualização em [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_25.md](5ETOOLS_FUNCTIONAL_C
 ## Handoff 19A.2h.4d.18
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_26.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_26.md). Ausência de movimento preservada como mapa vazio com revisão explícita. Próxima 19A.2h.4d.19: medir delta e investigar padrões de texto restantes via blobs Git. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.19
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_27.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_27.md). replaceTxt de item com props null/caption e diagnóstico de atributos. Próxima 19A.2h.4d.20: medir delta e investigar atributos ausentes e wildcard restantes. A3/A4/A5 pendentes.

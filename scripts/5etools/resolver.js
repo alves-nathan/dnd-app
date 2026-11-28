@@ -331,7 +331,28 @@ function applyMods(entity, mods, options = {}) {
         continue;
       }
       if(prop==='_'&&(m.mode!=='setProp'||typeof m.prop!=='string'))fail('unsupportedModPath',prop);
-      if(m.mode==='replaceTxt'){replaceText(entity,parts,m,options);continue;}
+      if(m.mode==='replaceTxt'){
+        // Pinned concrete-item reskin: selected root strings and table captions,
+        // not rows, nested entries, outer names or renderer tags.
+        if(options.functional===true&&options.item===true&&prop==='entries'&&own(m,'props')){
+          if(!Array.isArray(m.props)||m.props.length!==2||m.props[0]!==null||m.props[1]!=='caption'||
+            typeof m.replace!=='string'||typeof m.with!=='string'||!/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(m.replace)||
+            !/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(m.with)||m.flags!==undefined||m.tagInsensitive!==undefined)
+            fail('unsupportedTextReplacement',prop);
+          const {props,...literal}=m,replace=literalReplacement(literal,options);
+          if(!own(entity,'entries'))continue;
+          if(!Array.isArray(entity.entries))fail('invalidModTarget',prop);
+          entity.entries=entity.entries.map(entry=>{
+            if(typeof entry==='string')return replace(entry);
+            if(!isRecord(entry))fail('unsupportedTextStructure',prop);
+            if(!own(entry,'caption'))return entry;
+            if(entry.type!=='table'||typeof entry.caption!=='string')fail('unsupportedTextStructure',prop);
+            return {...entry,caption:replace(entry.caption)};
+          });
+          continue;
+        }
+        replaceText(entity,parts,m,options);continue;
+      }
       const fullPath = m.mode === 'setProp' && m.prop !== undefined ? [...(parts||[]),...safePath(m.prop)] : parts;
       const parent = getParent(entity,fullPath,['appendArr','prependArr','appendIfNotExistsArr','setProp','replaceOrAppendArr','appendStr'].includes(m.mode));
       if (!parent) fail('invalidModTarget',prop);
