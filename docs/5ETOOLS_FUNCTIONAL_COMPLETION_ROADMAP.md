@@ -336,3 +336,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_39.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_39.md)
 ## Handoff 19A.2h.4d.31a
 
 Ver correção em [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_39.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_39.md). Mapeamento exaustivo de usage no ledger mantém auxiliar distinto de referência mecânica; sem mudança de escopo. Próxima 19A.2h.4d.32 após CI verde.
+
+
+## Handoff 19A.2h.4d.32
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_40.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_40.md). Coleções auxiliares verificadas recebem uso de consulta/referência mecânica; demais recebem categoria fechada e agregado privado-seguro. Próxima: medir delta e iniciar 19A.3, mantendo backlog Main explícito e sem fechar gate 19A. A4/A5 pendentes.

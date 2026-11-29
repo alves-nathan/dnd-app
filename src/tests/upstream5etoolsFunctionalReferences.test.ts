@@ -96,3 +96,47 @@ test('retains selected non-array support evidence, not source-less shared metada
  const {fingerprint:old,...packBody}=p;p.fingerprint=digest(packBody);
  expect(()=>validateReferencePacks(selected,changed)).toThrow('functionalReferenceRecordInvalid');
 });
+
+test('routes verified auxiliary collections and keeps external VTT data in a separate non-executable bucket',()=>{
+ const {summarizeLedger}=require('../../scripts/5etools/functional-corpus-rehearsal');
+ const {plan,inputs}=fixture();
+ const specs=[
+  ['data/recipes.json','recipe','otherCollection','consultation'],
+  ['data/homecrafts.json','crochetPattern','otherCollection','consultation'],
+  ['data/names.json','name','otherCollection','consultation'],
+  ['data/fluff-recipes.json','recipeFluff','otherCollection','consultation'],
+  ['data/fluff-homecrafts.json','crochetPatternFluff','otherCollection','consultation'],
+  ['data/fluff-bastions.json','facilityFluff','otherCollection','consultation'],
+  ['data/fluff-languages.json','languageFluff','otherCollection','consultation'],
+  ['data/fluff-charcreationoptions.json','charoptionFluff','otherCollection','consultation'],
+  ['data/encounters.json','encounter','otherCollection','mechanicalReferencePending'],
+  ['data/loot.json','hoard','otherCollection','mechanicalReferencePending'],
+  ['data/foundry-items.json','item','unscannedEntity','auxiliaryPending'],
+  ['data/foundry-races.json','raceFeature','otherCollection','auxiliaryPending'],
+  ['data/unfamiliar.json','recipe','otherCollection','auxiliaryPending'],
+  ['data/recipes.json','unfamiliar','otherCollection','auxiliaryPending']
+ ];
+ const added=specs.map(([path,kind,lane])=>{
+  const value={name:'PRIVATE_FIXTURE_NAME',source:'FIX',entries:['PRIVATE_FIXTURE_TEXT']};
+  const descriptor={...plan.rows[0],path,kind,lane,valueFingerprint:digest(value)};
+  return {descriptor,value};
+ });
+ const {fingerprint,...body}=plan,extended={...body,rows:[...plan.rows,...added.map(r=>r.descriptor)]};
+ const bound={...extended,fingerprint:digest(extended)},packs=buildReferencePacks(bound,[...inputs,...added]),index=createReferenceIndex(bound,packs);
+ const records=packs.flatMap((p:any)=>p.records);
+ const old=buildReferencePacks(plan,inputs).flatMap((p:any)=>p.records);
+ for(const r of old)expect(records.find((v:any)=>v.id===r.id)).toEqual(r);
+ for(const [path,kind,,usage] of specs){
+  const r=records.find((r:any)=>r.provenance.path===path&&r.kind===kind);
+  expect(r).toMatchObject({usage,mechanicallyExecutable:false,activation:'review-required'});
+  if(path.includes('foundry-'))expect(r.provenance.auxiliaryCategory).toBe('externalVttSupport');
+ }
+ expect(index.search({query:'PRIVATE_FIXTURE_NAME'}).total).toBe(10);
+ const result=assembleReviewConversion(bound,[],stageImportV3,packs),summary=summarizeLedger(result.manifest);
+ expect(result.manifest.counts).toMatchObject({consultationReview:10,mechanicalReferencePending:3,auxiliaryPending:5,referenceRecords:19,conversionPending:1});
+ expect(summary.auxiliaryByCategory).toEqual({externalVttSupport:2,unclassifiedCollection:3});
+ expect(JSON.stringify(summary)).not.toContain('PRIVATE_FIXTURE_NAME');
+ expect(JSON.stringify(summary)).not.toContain('data/foundry-items.json');
+ const row=result.manifest.ledger.find((r:any)=>r.referenceOutput?.auxiliaryCategory==='externalVttSupport');
+ expect(row).toMatchObject({status:'auxiliaryPending',pendingWork:[{code:'auxiliaryEvidencePreserved',owner:'19A'}]});
+});

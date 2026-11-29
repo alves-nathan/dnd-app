@@ -13,6 +13,32 @@ const consultation=new Set(['variantrule','table','tableGroup','deity']);
 const definitions=new Set(['itemProperty','itemType','itemMastery','language','skill','sense','legendaryGroup']);
 const mechanics=new Set(['itemGroup','action','status','disease','reward','vehicle','trap','hazard','object','psionic','charoption','facility','deck','card','cult','boon']);
 const fluff=new Set(['raceFluff','backgroundFluff','classFluff','subclassFluff','featFluff','optionalfeatureFluff','spellFluff','monsterFluff','itemFluff','conditionFluff','vehicleFluff','objectFluff','trapFluff','hazardFluff','deityFluff']);
+// Explicit Main collection/path pairs observed in the pinned snapshot.
+// These are references, never executable loot rolls, crafting or grants.
+const extraConsultation=new Map([
+ ['data/recipes.json',new Set(['recipe'])],
+ ['data/homecrafts.json',new Set(['crochetPattern'])],
+ ['data/names.json',new Set(['name'])],
+ ['data/fluff-recipes.json',new Set(['recipeFluff'])],
+ ['data/fluff-homecrafts.json',new Set(['crochetPatternFluff'])],
+ ['data/fluff-bastions.json',new Set(['facilityFluff'])],
+ ['data/fluff-languages.json',new Set(['languageFluff'])],
+ ['data/fluff-charcreationoptions.json',new Set(['charoptionFluff'])]
+]);
+const extraMechanics=new Map([
+ ['data/encounters.json',new Set(['encounter'])],
+ ['data/loot.json',new Set(['individual','hoard','dragon','gems','artObjects','magicItems','dragonMundaneItems'])]
+]);
+const auxiliaryCategories=new Set(['externalVttSupport','unscannedEntity','sourceMetadata','sourceSupportValue','publicationStructure','unclassifiedCollection']);
+function auxiliaryCategory(r){
+ if(/^data\/(?:[^/]+\/)*foundry-[^/]+\.json$/.test(r.path))return 'externalVttSupport';
+ if(r.lane==='unscannedEntity')return 'unscannedEntity';
+ if(r.lane==='supportMetadata')return 'sourceMetadata';
+ if(r.lane==='supportValue')return 'sourceSupportValue';
+ if(['publicationSection','publicationIndex'].includes(r.lane))return 'publicationStructure';
+ return 'unclassifiedCollection';
+}
+function safeAuxiliaryCategory(value){return auxiliaryCategories.has(value)?value:'unclassifiedCollection';}
 function referenceUsage(r){
  if(r.origin!=='main'||r.disposition!=='included')return null;
  if(r.lane==='publicationSection'&&['data','bookData','adventureData'].includes(r.kind)||r.lane==='publicationIndex'&&['book','adventure'].includes(r.kind))return 'consultation';
@@ -22,6 +48,10 @@ function referenceUsage(r){
   if(consultation.has(r.kind))return 'consultation';
  }
  if(r.lane==='otherCollection'&&fluff.has(r.kind)&&/(?:^|\/)fluff-[^/]+\.json$/.test(r.path))return 'consultation';
+ if(r.lane==='otherCollection'&&r.rootArray===true){
+  if(extraConsultation.get(r.path)?.has(r.kind))return 'consultation';
+  if(extraMechanics.get(r.path)?.has(r.kind))return 'mechanicalReferencePending';
+ }
  // Retain selected auxiliary input as private evidence, not consultation or
  // canonical mechanics. Unselected/shared-source records remain excluded.
  // Resolver-root kinds remain the responsibility of the canonical converters.
@@ -44,7 +74,7 @@ function recordFor(r,value,commit){
  const source=JSON.parse(r.sourceId);
  assert(Array.isArray(source)&&source.length===2&&source[0]===r.origin&&nonempty(source[1])&&sourceKey(r)===r.sourceId,'functionalReferenceSourceInvalid');
  assert(nonempty(r.path)&&!r.path.startsWith('/')&&!r.path.includes('\\')&&r.path.split('/').every(x=>x&&x!=='.'&&x!=='..')&&nonempty(r.kind)&&(r.rootArray===true&&Number.isSafeInteger(r.index)&&r.index>=0||usage==='auxiliaryPending'&&r.rootArray===false&&r.index===null),'functionalReferenceCoordinateInvalid');
- const provenance={origin:r.origin,commit,blob:r.blob,path:r.path,kind:r.kind,index:r.index,attribution:r.attribution??'unrecorded',inputFingerprint:r.valueFingerprint,...(usage==='auxiliaryPending'?{lane:r.lane,rootArray:r.rootArray}:{})};
+ const provenance={origin:r.origin,commit,blob:r.blob,path:r.path,kind:r.kind,index:r.index,attribution:r.attribution??'unrecorded',inputFingerprint:r.valueFingerprint,...(usage==='auxiliaryPending'?{lane:r.lane,rootArray:r.rootArray,auxiliaryCategory:auxiliaryCategory(r)}:{})};
  return {id:'upstream:reference:'+digest([r.sourceId,coordinate(r)]),sourceId:r.sourceId,kind:r.kind,usage,title:titleOf(r,value),provenance,content:clone(value),activation:'review-required',mechanicallyExecutable:false};
 }
 function packId(sourceId,usage){return 'upstream:reference-pack:'+digest([sourceId,usage]);}
@@ -81,7 +111,7 @@ function validateReferencePacks(plan,packs){
    const k=coordinate(item.provenance),r=expected.get(k);
    assert(r&&!seen.has(k)&&!ids.has(item.id)&&item.sourceId===pack.sourceId&&item.usage===pack.usage&&digest(item)===digest(recordFor(r,item.content,plan.commits[r.origin])),'functionalReferenceRecordInvalid');
    seen.add(k);ids.add(item.id);
-   outputs.set(k,{id:item.id,packId:pack.id,fingerprint:digest(item),usage:item.usage});
+   outputs.set(k,{id:item.id,packId:pack.id,fingerprint:digest(item),usage:item.usage,...(item.usage==='auxiliaryPending'?{auxiliaryCategory:item.provenance.auxiliaryCategory}:{})});
   }
  }
  assert(seen.size===expected.size,'functionalReferenceCoverageMismatch');
@@ -104,4 +134,4 @@ function createReferenceIndex(plan,packs){
   }
  };
 }
-module.exports={referenceUsage,buildReferencePacks,validateReferencePacks,createReferenceIndex};
+module.exports={referenceUsage,buildReferencePacks,validateReferencePacks,createReferenceIndex,safeAuxiliaryCategory};

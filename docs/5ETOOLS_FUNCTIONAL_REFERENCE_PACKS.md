@@ -12,3 +12,8 @@ Próximo 19A.2g: tratar copies/templates/variants e bloqueios estruturais com ba
 ## Extensão 19A.2h.4d.31
 
 `auxiliaryPending` preserva valores selecionados Main de lanes não canônicos, inclusive objetos de suporte com índice null; não promove conteúdo à consulta padrão nem a entidades. `createReferenceIndex.search` exige usage explícito para estes registros; get por ID continua revisão privada. O ledger mantém status auxiliaryPending mesmo quando raw foi preservado; `referenceRecords` passa a incluir essa evidência. `pendingReview.auxiliaryEvidenceRecords` separa essa contagem e `pendingReview.byOwner` conta ocorrências por responsável (uma ocorrência pode ter mais de um). Não autoriza ativação. Shared/sourcePending e Brew não são promovidos.
+
+
+## Extensão 19A.2h.4d.32
+
+Pares exatos path/kind verificados no snapshot: receitas, crochetPattern, nomes e fluff específico são consulta; encontros e tabelas de loot ficam em mechanicalReferencePending, sem rolagem automática. IDs de registro permanecem por coordenada; packId muda quando usage muda. Auxiliares restantes recebem categoria fechada (externalVttSupport, unscannedEntity, sourceMetadata, sourceSupportValue, publicationStructure, unclassifiedCollection). Ensaio publica somente contagens por categoria, sem path, source ou conteúdo. Foundry nunca é executado/importado como entidade. Sem exclusões implícitas.
