@@ -421,3 +421,8 @@ Ver [5ETOOLS_FUNCTIONAL_PRIVATE_READBACK.md](5ETOOLS_FUNCTIONAL_PRIVATE_READBACK
 ## Handoff 19A.4a
 
 Ver [5ETOOLS_FUNCTIONAL_AUXILIARY_CLASSIFICATION.md](5ETOOLS_FUNCTIONAL_AUXILIARY_CLASSIFICATION.md). Classificação de tabelas, modelos e evidência técnica; Foundry não é mecânica canônica. Próxima 19A.4b residual e disposição explícita. Gate 19A aberto.
+
+
+## Handoff 19A.4b
+
+Ver [5ETOOLS_FUNCTIONAL_AUXILIARY_DISPOSITION.md](5ETOOLS_FUNCTIONAL_AUXILIARY_DISPOSITION.md). Worksheet por grupo exato e decisão explícita vinculada ao manifesto. Próxima 19A.4c residual e contrato do catálogo inicial. Gate 19A aberto.

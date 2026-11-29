@@ -214,3 +214,31 @@ test('classifies exact history and creature templates and separates technical to
  expect(r.manifest.complete).toBe(false);
  expect(createReferenceIndex(bound,packs).search({kind:'renderdemo'}).total).toBe(0);
 });
+
+test('auxiliary disposition binds exact private groups, never silently excludes or promotes unresolved entities',()=>{
+ const {prepareAuxiliaryDisposition,applyAuxiliaryDisposition}=require('../../scripts/5etools/functional-auxiliary-disposition');
+ const {plan,inputs}=fixture(),value={name:'Private evidence',source:'FIX'};
+ const added=[
+  {path:'data/foundry-items.json',kind:'item',lane:'unscannedEntity'},
+  {path:'data/unknown.json',kind:'spell',lane:'unscannedEntity'},
+  {path:'data/unknown.json',kind:'creatureDetails',lane:'otherCollection'}
+ ].map(v=>({value,descriptor:{...plan.rows[0],...v,valueFingerprint:digest(value)}}));
+ const {fingerprint,...body}=plan,extended={...body,rows:[...plan.rows,...added.map(r=>r.descriptor)]},bound={...extended,fingerprint:digest(extended)};
+ const m=assembleReviewConversion(bound,[],stageImportV3,buildReferencePacks(bound,[...inputs,...added])).manifest;
+ const {worksheet,decisionsTemplate}=prepareAuxiliaryDisposition(m);
+ expect(worksheet.counts).toMatchObject({preserved:4,missing:0,byFamily:{items:1,spells:1,other:2},byRole:{externalToolEvidence:1,entityClassificationReview:1,unclassifiedReview:2}});
+ expect(applyAuxiliaryDisposition(m,worksheet,decisionsTemplate).summary.undecidedRows).toBe(4);
+ const tool=worksheet.candidates.find((g:any)=>g.role==='externalToolEvidence'),unknown=worksheet.candidates.find((g:any)=>g.role==='entityClassificationReview');
+ const decision={groupId:tool.groupId,rowFingerprint:tool.rowFingerprint,disposition:'retainTechnicalEvidence',reviewer:'fixture',reason:'fixture'};
+ const doc={...decisionsTemplate,decisions:[decision]},result=applyAuxiliaryDisposition(m,worksheet,doc);
+ expect(result.summary).toMatchObject({rows:4,technicalEvidenceRows:1,undecidedRows:3});
+ expect(result).toMatchObject({complete:false,runtimeEligible:false,executable:false});
+ expect(m.counts.auxiliaryPending).toBe(4);
+ expect(JSON.stringify(result.summary)).not.toContain('data/foundry-items.json');
+ expect(()=>applyAuxiliaryDisposition(m,worksheet,{...doc,decisions:[decision,decision]})).toThrow('functionalAuxiliaryDecisionBindingMismatch');
+ expect(()=>applyAuxiliaryDisposition(m,worksheet,{...doc,decisions:[{...decision,groupId:unknown.groupId,rowFingerprint:unknown.rowFingerprint}]})).toThrow('functionalAuxiliaryDispositionNotAuthorized');
+ expect(()=>applyAuxiliaryDisposition(m,worksheet,{...doc,decisions:[{...decision,disposition:'exclude'}]})).toThrow('functionalAuxiliaryDispositionNotAuthorized');
+ expect(()=>applyAuxiliaryDisposition(m,worksheet,{...doc,decisions:[{...decision,rowFingerprint:'stale'}]})).toThrow('functionalAuxiliaryDecisionBindingMismatch');
+ const stale=JSON.parse(JSON.stringify(worksheet));stale.candidates[0].rows=[];
+ expect(()=>applyAuxiliaryDisposition(m,stale,doc)).toThrow('functionalAuxiliaryWorksheetStale');
+});

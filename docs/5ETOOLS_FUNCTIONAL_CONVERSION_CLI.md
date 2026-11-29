@@ -17,3 +17,8 @@ Após selecionar fontes, siga o fluxo PowerShell em [5ETOOLS_FUNCTIONAL_HOMEBREW
 ## Readback independente e relatório de pendências
 
 Após a conversão, executar o comando em [5ETOOLS_FUNCTIONAL_PRIVATE_READBACK.md](5ETOOLS_FUNCTIONAL_PRIVATE_READBACK.md). O verificador não instala, não ativa e não concede aprovação; relatório privado permite priorizar por fonte/owner/código e confirmar a integridade estrutural do catálogo de revisão.
+
+
+## Disposição de evidência auxiliar
+
+O fluxo local documentado em [5ETOOLS_FUNCTIONAL_AUXILIARY_DISPOSITION.md](5ETOOLS_FUNCTIONAL_AUXILIARY_DISPOSITION.md) gera worksheet e decisões privadas após readback. Decisões não excluem registros nem concedem autorização de ativação.

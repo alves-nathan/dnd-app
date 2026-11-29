@@ -112,7 +112,17 @@ function main(args){
   observe('readback');
   const plan=require('./functional-input-plan').buildFunctionalInputPlan(main,brew,inventory,draft,selection);
   const readback=require('./functional-review-readback').verifyReviewDirectory(out,plan,{expectedFingerprint:manifest.fingerprint}).summary,summary=summarizeLedger(manifest);
-  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',summary,readback,complete:false,runtimeEligible:false}));
+  observe('auxiliaryDisposition');
+  const {prepareAuxiliaryDisposition,applyAuxiliaryDisposition}=require('./functional-auxiliary-disposition');
+  const {worksheet:auxiliaryWorksheet,decisionsTemplate:auxiliaryTemplate}=prepareAuxiliaryDisposition(manifest);
+  const unapproved=applyAuxiliaryDisposition(manifest,auxiliaryWorksheet,auxiliaryTemplate);
+  assert(unapproved.summary.undecidedRows===manifest.counts.auxiliaryPending,'functionalRehearsalAuxiliaryDecisionMismatch');
+  const sample=auxiliaryWorksheet.candidates.find(g=>g.role==='externalToolEvidence');
+  assert(sample,'functionalRehearsalAuxiliaryFixtureMissing');
+  const synthetic={...auxiliaryTemplate,decisions:auxiliaryTemplate.decisions.map(d=>d.groupId===sample.groupId?{...d,disposition:'retainTechnicalEvidence',reviewer:'disposable-ci-fixture',reason:'synthetic evidence retention test only'}:d)};
+  const auxiliary=applyAuxiliaryDisposition(manifest,auxiliaryWorksheet,synthetic);
+  assert(auxiliary.summary.technicalEvidenceRows===sample.rows.length&&auxiliary.runtimeEligible===false,'functionalRehearsalAuxiliaryDecisionMismatch');
+  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',summary,readback,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},complete:false,runtimeEligible:false}));
   // Staging failures must be visible to CI, but known coverage gaps are
   // reported rather than asserting a false completion gate.
   assert(manifest.validation.status==='stagingValid'&&readback.items>0&&readback.references>0,'functionalRehearsalStagingBlocked');
