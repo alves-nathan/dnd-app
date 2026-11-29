@@ -19,7 +19,7 @@ function uid(raw){
   if(!parts[1])return {status:'sourceRequired',name:parts[0]};
   return {name:parts[0],source:parts[1]};
 }
-function createReferenceIndex(records,items,{referenceEndpoints=[]}={}){
+function createReferenceIndex(records,items,{referenceEndpoints=[],versionEndpoints}={}){
   const raw=new Map(),outputs=new Map(),byId=new Map();
   const push=(map,k,v)=>{const a=map.get(k)||[];a.push(v);map.set(k,a);};
   for(const r of records)push(raw,JSON.stringify([r.origin,r.key]),r);
@@ -31,6 +31,13 @@ function createReferenceIndex(records,items,{referenceEndpoints=[]}={}){
     if(!origin)continue;
     // Templates are not aliases for arbitrary generated variants.
     if(i.metadata?.variantTemplateKey)continue;
+    // In functional review, a derived version is indexed under its verified
+    // version identity, never under its parent's provenance key.
+    if(versionEndpoints&&i.metadata?.versionOrigin){
+      const endpoint=versionEndpoints.get(i.id);
+      if(endpoint)push(outputs,JSON.stringify([origin,endpoint.key]),i);
+      continue;
+    }
     push(outputs,JSON.stringify([origin,p.entityKey]),i);
   }
   const referenceByKey=new Map();

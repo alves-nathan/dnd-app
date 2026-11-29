@@ -1,0 +1,7 @@
+# 19A.4h — identidades de versões emitidas
+
+Base fb36898aa912e11597c0ee91a4e4bf6d791dc156; Quality 46305028627 e ensaio 46305021828 aprovados, duplicado 46305028572 skipped. Fingerprint 88fb322680c20c50fe2f783042f74596289f6cf3610aa3d6dfd0040f7ffaed4e. 16492 itens, 15721 referências, 846 arquivos, 418 versões incluídas e emitidas, 173 auxiliares sem classificação, zero conversionPending/validationBlocked. Raw 58477 observações: 11659 resolvedIdentity, 28509 defaultIdentityCandidate, 9894 resolvedReferenceIdentity, 3952 defaultReferenceIdentityCandidate; targetNotEmitted 85 (-13846), 492 missingSelectedRootIdentity, 121 ambiguousIdentity. Endpoints de referência 3112.
+
+Índice funcional usa chave da versão, não chave-pai, apenas após revalidar autorização de container/implementation/source/spec, proveniência, fingerprint da saída e vínculo de ledger com verifyVersionOutput. Raízes sem identidade válida deixam versões pendentes; não usar fallback. Versões não emitidas continuam fora do índice e colisões continuam ambíguas. Histórico sem opt-in inalterado. Contagens separadas de endpoints e resolução de versões; sem promoção semântica. Teste sintético de identidade pai/versão e ledger adulterado. Suite local não executada.
+
+Próxima 19A.4i: medir resolução/ambiguidades restantes, identificar residual com evidência de coleções e iniciar comparação incremental de manifestos/snapshots. Gate 19A aberto, reprodução real/full no fechamento, sem ativação, emulador, merge main, DRM ou payload upstream.

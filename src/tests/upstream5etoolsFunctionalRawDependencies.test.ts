@@ -52,3 +52,27 @@ test('resolves only input-bound reference endpoints, with explicit defaults stil
  const tampered={...reference,content:{...value,name:'changed'}};
  expect(()=>buildRawDependencyReport(extended,sealed,packs,{main:snapshot},[{...rp,records:[tampered]}])).toThrow('functionalRawReferenceEndpointMismatch');
 });
+
+test('indexes an authorized emitted version separately from its parent identity',()=>{
+ const {plan,manifest,packs,snapshots,raw}=fixture();
+ const parent=packs[0].items[1],item=packs[0].items[0];
+ item.payload.mechanics.upstreamSpell.entries=['{@spell Two|PHB} {@spell Two Revised|XPHB}'];
+ const name='Two Revised',source='XPHB',spec={name,source},sourceId=JSON.stringify(['main',source]);
+ const versionOrigin={parentKey:parent.provenance.entityKey,versionKey:identity('spell',spec),containerIndex:0,implementation:null,specFingerprint:digest(spec)};
+ const version={...parent,id:'spell-version',name,source:{rulesEra:'2024'},provenance:{...parent.provenance,commit:plan.commits.main,sourceCode:source},metadata:{versionOrigin}};
+ // Independently bind the root descriptor and emitted version ledger.
+ const {fingerprint:pf,...pb}=plan;
+ const descriptor={containerIndex:0,implementation:null,sourceId,name,disposition:'included',specFingerprint:digest(spec)};
+ raw[1]= {...raw[1],_versions:[spec]} as typeof raw[number];
+ const rows=pb.rows.map((r:any)=>r.index===1?{...r,valueFingerprint:digest(raw[1]),versions:[descriptor]}:r);
+ const body={...pb,rows},extended={...body,fingerprint:digest(body)};
+ const {fingerprint:mf,...mb}=manifest;
+ const pack={...packs[0],items:[item,parent,version]};
+ const ledger=pack.items.slice(0,2).map((i,index)=>({coordinate:JSON.stringify(['main',i.provenance.path,'spell',index]),status:'convertedReview',outputs:[{id:i.id,packId:pack.id,fingerprint:digest(i)},...(index===1?[{id:version.id,packId:pack.id,fingerprint:digest(version),versionOrigin,sourceId}]:[])],...(index===1?{versions:[{...descriptor,outputs:[version.id]}]}:{})}));
+ const m={...mb,bindings:{inputPlan:extended.fingerprint},counts:{exportedItems:3},files:[{packId:pack.id,items:3}],ledger},sealed={...m,fingerprint:digest(m)};
+ const result=buildRawDependencyReport(extended,sealed,[pack],snapshots);
+ expect(result.summary).toMatchObject({versionEndpoints:1,resolvedVersionIdentity:1,versionParentIdentityPending:0});
+ expect(result.edges.map((e:any)=>[e.status,e.targetId])).toEqual([['resolvedIdentity','spell-1'],['resolvedIdentity','spell-version']]);
+ const stale={...m,ledger:ledger.map(l=>({...l,...(l.versions?{versions:l.versions.map(v=>({...v,outputs:[]}))}:{})}))};
+ expect(()=>buildRawDependencyReport(extended,{...stale,fingerprint:digest(stale)},[pack],snapshots)).toThrow('functionalRawVersionEndpointMismatch');
+});

@@ -44,18 +44,41 @@ function collectReferenceEndpoints(plan,manifest,roots,referencePacks){
  }
  return endpoints;
 }
+// Versions are authorized by exact container/implementation, source and
+// spec fingerprint. Use the same version output verifier as conversion.
+function collectVersionEndpoints(plan,manifest,roots,items){
+ const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
+ const rootByCoordinate=new Map(roots.records.map(r=>[coord(r),r]));
+ const descriptors=new Map(plan.rows.filter(r=>r.disposition==='included'&&r.versions?.length).map(r=>[coord(r),r]));
+ const ledgers=new Map(manifest.ledger.filter(r=>r.versions?.length).map(r=>[r.coordinate,r]));
+ const {verifyVersionOutput}=require('./functional-version-scope');
+ const endpoints=new Map();let pendingParentIdentity=0;
+ for(const item of items){
+  const v=item.metadata?.versionOrigin;
+  if(!v)continue;
+  const p=item.provenance,kind=JSON.parse(p.entityKey)[0],k=coord({origin:'main',path:p.path,kind,index:p.index});
+  const row=descriptors.get(k),l=ledgers.get(k),root=rootByCoordinate.get(k);
+  const output=l?.outputs.find(o=>o.id===item.id);
+  assert(p.origin==='5etools'&&row&&p.commit===plan.commits.main&&p.blob===row.blob&&verifyVersionOutput(row,item)&&output&&digest(output.versionOrigin)===digest(v)&&output.sourceId===JSON.stringify(['main',p.sourceCode])&&l.versions.some(n=>n.disposition==='included'&&n.containerIndex===v.containerIndex&&n.implementation===v.implementation&&n.specFingerprint===v.specFingerprint&&n.outputs.includes(item.id)),'functionalRawVersionEndpointMismatch');
+  if(!root){pendingParentIdentity++;continue;}
+  assert(root.key===v.parentKey,'functionalRawVersionParentMismatch');
+  endpoints.set(item.id,{...root,key:v.versionKey});
+ }
+ return {endpoints,pendingParentIdentity};
+}
 function buildRawDependencyReport(plan,manifest,packs,snapshots,referencePacks=[]){
  const {fingerprint:pf,...pb}=plan,{fingerprint:mf,...mb}=manifest;
  assert(plan.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&plan.executable===false&&digest(pb)===pf&&manifest.schemaVersion==='dnd-upstream-functional-conversion.v1'&&manifest.runtimeEligible===false&&digest(mb)===mf&&manifest.bindings.inputPlan===pf&&digest(manifest.commits)===digest(plan.commits),'functionalRawDependencyBindingMismatch');
  // Validate canonical IDs and fingerprints before using them as endpoints.
  const typed=require('./functional-typed-dependencies').buildTypedDependencyReport(manifest,packs);
- const items=packs.flatMap(p=>p.items),roots=selectedRootRecords(plan,snapshots),referenceEndpoints=collectReferenceEndpoints(plan,manifest,roots,referencePacks),index=createReferenceIndex(roots.records,items,{referenceEndpoints});
+ const items=packs.flatMap(p=>p.items),roots=selectedRootRecords(plan,snapshots),referenceEndpoints=collectReferenceEndpoints(plan,manifest,roots,referencePacks);
+ const versions=collectVersionEndpoints(plan,manifest,roots,items),index=createReferenceIndex([...roots.records,...versions.endpoints.values()],items,{referenceEndpoints,versionEndpoints:versions.endpoints});
  const edges=[],byStatus=Object.create(null),byFamily=Object.create(null);
  for(const item of items){
   const add=(family,e)=>{
    // The existing resolver reports missing upstream identity. Here the index
-   // covers selected root records only; versions and unselected roots are not
-   // evidence of global absence.
+   // covers selected roots and verified emitted versions only; missing
+   // identity is not evidence of global absence.
    const status=e.status==='missingUpstreamIdentity'?'missingSelectedRootIdentity':e.status;
    const edge={...e,status,family};edges.push(edge);bump(byStatus,status);bump(byFamily,family);
   };
@@ -65,8 +88,8 @@ function buildRawDependencyReport(plan,manifest,packs,snapshots,referencePacks=[
   for(const e of spellLists(item,index))add('structuredSpell',e);
  }
  edges.sort((a,b)=>cmp(a.fromId,b.fromId)||cmp(a.family,b.family)||cmp(a.path,b.path)||(a.start??-1)-(b.start??-1)||cmp(a.relation??'',b.relation??''));
- const summary={items:items.length,selectedRoots:roots.selectedRoots,indexedRoots:roots.records.length,invalidIdentity:roots.invalidIdentity,referenceEndpoints:referenceEndpoints.length,resolvedReferenceIdentity:edges.filter(e=>e.status==='resolvedReferenceIdentity').length,defaultReferenceIdentityCandidate:edges.filter(e=>e.status==='defaultReferenceIdentityCandidate').length,edges:edges.length,byStatus,byFamily,crossEra:edges.filter(e=>e.crossEra).length,resolvedIdentity:edges.filter(e=>e.status==='resolvedIdentity').length};
- const body={schemaVersion:'dnd-upstream-functional-raw-dependencies.v1',commits:plan.commits,inputPlan:pf,manifest:mf,typedDependencies:typed.fingerprint,scope:'selectedRootCanonicalAndReferenceEndpointReview',summary,edges,semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false};
+ const summary={items:items.length,selectedRoots:roots.selectedRoots,indexedRoots:roots.records.length,invalidIdentity:roots.invalidIdentity,referenceEndpoints:referenceEndpoints.length,versionEndpoints:versions.endpoints.size,versionParentIdentityPending:versions.pendingParentIdentity,resolvedVersionIdentity:edges.filter(e=>e.status==='resolvedIdentity'&&versions.endpoints.has(e.targetId)).length,defaultVersionIdentityCandidate:edges.filter(e=>e.status==='defaultIdentityCandidate'&&versions.endpoints.has(e.targetId)).length,resolvedReferenceIdentity:edges.filter(e=>e.status==='resolvedReferenceIdentity').length,defaultReferenceIdentityCandidate:edges.filter(e=>e.status==='defaultReferenceIdentityCandidate').length,edges:edges.length,byStatus,byFamily,crossEra:edges.filter(e=>e.crossEra).length,resolvedIdentity:edges.filter(e=>e.status==='resolvedIdentity').length};
+ const body={schemaVersion:'dnd-upstream-functional-raw-dependencies.v1',commits:plan.commits,inputPlan:pf,manifest:mf,typedDependencies:typed.fingerprint,scope:'selectedRootVersionCanonicalAndReferenceEndpointReview',summary,edges,semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};
 }
 module.exports={buildRawDependencyReport,selectedRootRecords};
