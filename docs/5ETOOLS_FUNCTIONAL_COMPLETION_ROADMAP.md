@@ -381,3 +381,8 @@ Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_COPIES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_COPIES.m
 ## Handoff 19A.3c.5a
 
 Correção TS2339 em staging V3: captura do lineage após narrowing, sem alterações de política. Ensaio anterior confirmou copy real. Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_COPIES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_COPIES.md). Próxima 19A.3c.6 após CI verde.
+
+
+## Handoff 19A.3c.6
+
+Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_VARIANTS.md](5ETOOLS_FUNCTIONAL_HOMEBREW_VARIANTS.md). Expansão qualificada por template/base emitida, evidência e IDs estáveis, revisão somente. Próxima 19A.3c.7 classes/subclasses/owners e demais famílias. Gate 19A aberto.

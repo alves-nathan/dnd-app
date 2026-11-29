@@ -31,7 +31,7 @@ const deferredReviewOwners=Object.freeze({
  homebrewOptionalFeatureOwnerPending:'19D',homebrewFeatureReferencePending:'19A.3/19D',
  homebrewItemMechanicsReviewPending:'19C/19D',homebrewItemReferencePending:'19A.3/19D',
  homebrewSpellAccessReviewPending:'19C/19D',homebrewSpellReferencePending:'19A.3/19D',
- homebrewDependencyMaterializationPending:'19A.3/19D',homebrewCopySemanticsReviewPending:'19C/19D'
+ homebrewDependencyMaterializationPending:'19A.3/19D',homebrewCopySemanticsReviewPending:'19C/19D',homebrewVariantSemanticsReviewPending:'19C/19D'
 });
 function pendingWorkFor(status,diagnostics,reference){
  if(status==='partialReview')return diagnostics.map(code=>({code,owner:Object.hasOwn(deferredReviewOwners,code)?deferredReviewOwners[code]:'19A'}));
@@ -90,7 +90,7 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null){
     else {
      const b=r.homebrewReview;
      assert(r.disposition==='included'&&b&&b.path===p.path&&b.blob===p.blob&&item.source.id===b.sourceId&&item.source.contentType===b.classification&&item.source.rulesEra===b.rulesEra&&
-      item.identity.precedenceScope==='homebrew-source:'+b.sourceId&&item.source.precedenceScope===item.identity.precedenceScope&&item.id===require('./homebrew-policy').physicalCandidateId({kind,key:p.entityKey})&&
+      item.identity.precedenceScope==='homebrew-source:'+b.sourceId&&item.source.precedenceScope===item.identity.precedenceScope&&(kind==='magicvariant'?require('./functional-homebrew-variants').verifyVariantOutput(r,item,rows,plan.commits):!item.metadata?.homebrewVariantReview&&item.id===require('./homebrew-policy').physicalCandidateId({kind,key:p.entityKey}))&&
       digest(item.metadata?.homebrewReview)===digest(b)&&require('./functional-homebrew-copy').verifyCopyOutput(r,item,rows,plan.commits)&&item.metadata?.homebrewPolicy?.classificationProvisional===false&&pack.metadata.distribution==='blocked'&&pack.metadata.localOnly===true,'functionalHomebrewOutputBindingMismatch');
     }
     assert(typeof item.id==='string'&&!ids.has(item.id),'functionalConversionDuplicateItem');
@@ -105,6 +105,11 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null){
  }
  packs.sort((a,b)=>cmp(a.id,b.id));
  const all=packs.flatMap(p=>p.items),validationCodes={};
+ const emittedById=new Map(all.map(i=>[i.id,i]));
+ for(const i of all)if(i.metadata?.homebrewVariantReview){
+  const b=i.metadata.homebrewVariantReview.base,target=emittedById.get(b.endpointId),p=target?.provenance;
+  assert(target&&['weapon','armor','equipment'].includes(target.kind)&&!target.metadata?.variantTemplateKey&&target.source.rulesEra===i.source.rulesEra&&p&&originFor(p)===b.origin&&p.commit===b.commit&&p.path===b.path&&p.index===b.index&&p.blob===b.blob&&p.entityKey===b.key,'functionalHomebrewVariantEndpointMismatch');
+ }
  let valid=false;
  if(all.length){
   // A joint validation catches dependencies between different packs. Individual

@@ -190,3 +190,25 @@ test('materializes qualified Main copies without inheriting generated class acce
  delete f.brewData[path]._meta.dependencies;
  expect(run([...f.body.rows,mainRow,childRow]).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'spell',code:'homebrewCopyDeclarationPending'})]));
 });
+
+test('expands a selected qualified mundane or magical template per emitted base with stable IDs and exact evidence',()=>{
+ const f=fixture(),baseRow=f.body.rows[0],type={abbreviation:'M',source:'PHB',name:'Melee Weapon'};
+ f.main.readJson('data/items-base.json').itemType=[type];
+ const bases=[{name:'Base One',source:'FIX',type:'M',rarity:'none',weapon:true,weaponCategory:'martial',dmg1:'1d8',dmgType:'S',value:100},{name:'Base Two',source:'FIX',type:'M',rarity:'none',weapon:true,weaponCategory:'martial',dmg1:'1d6',dmgType:'S',value:200}];
+ const templates=[{name:'Template',type:'GV',requires:[{weapon:true}],inherits:{source:'FIX',rarity:'none',namePrefix:'Crafted ',valueExpression:'[[baseItem.value]] * 5',entries:['Fixture.']}},{name:'Magic Template',type:'GV',requires:[{weapon:true}],inherits:{source:'FIX',rarity:'rare',namePrefix:'Magic ',entries:['Fixture.']}}];
+ f.brewData[path].baseitem=bases;f.brewData[path].magicvariant=templates;
+ const typeRow={origin:'main',path:'data/items-base.json',blob,kind:'itemType',index:0,rootArray:true,lane:'resolverEntity',sourceId:JSON.stringify(['main','PHB']),attribution:'explicitRecord',disposition:'included',valueFingerprint:digest(type)};
+ const rows=[...f.body.rows,typeRow,...bases.map((e,index)=>({...baseRow,kind:'baseitem',index,valueFingerprint:digest(e)})),...templates.map((e,index)=>({...baseRow,kind:'magicvariant',index,valueFingerprint:digest(e)}))];
+ const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)};const r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);return {r,plan};};
+ const {r,plan}=run(rows),result=assembleReviewConversion(plan,[r],stageImportV3),items=result.packs.flatMap((p:any)=>p.items),variants=items.filter((i:any)=>i.metadata.homebrewVariantReview);
+ expect(variants).toHaveLength(4);
+ expect(new Set(variants.map((i:any)=>i.id)).size).toBe(4);
+ expect(variants.find((i:any)=>i.name==='Crafted Base One')).toMatchObject({kind:'weapon',payload:{cost:{amount:5,unit:'GP'}}});
+ expect(variants.find((i:any)=>i.name==='Magic Base One')).toMatchObject({kind:'magicItem',payload:{rarity:'rare'}});
+ expect(result.manifest.ledger.filter((v:any)=>JSON.parse(v.coordinate)[2]==='magicvariant').map((v:any)=>[v.status,v.outputs.length])).toEqual([['partialReview',2],['partialReview',2]]);
+ expect(run([...rows].reverse()).r).toEqual(r);
+ const tampered=JSON.parse(JSON.stringify(r));tampered.result.packs[0].items.find((i:any)=>i.metadata.homebrewVariantReview).metadata.homebrewVariantReview.base.inputFingerprint='forged';
+ expect(()=>assembleReviewConversion(plan,[tampered],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
+ const restricted=run(rows.map(v=>v.kind==='baseitem'&&v.index===1?{...v,disposition:'excluded'}:v));
+ expect(restricted.r.result.packs.flatMap((p:any)=>p.items).filter((i:any)=>i.metadata.homebrewVariantReview)).toHaveLength(2);
+});
