@@ -10,7 +10,7 @@ const {buildPinnedFunctionalCorpus,verifyPinnedInputs}=require('./functional-cor
 const {prepareFunctionalSelection}=require('./functional-scope');
 const {loadStagingValidator,run,publicConversionSummary}=require('./functional-convert');
 const {digest}=require('./integrated-review');
-const {safeAuxiliaryCategory}=require('./functional-reference-pack');
+const {safeAuxiliaryCategory,auxiliaryRole}=require('./functional-reference-pack');
 const {modifierDiagnosticKey,textDiagnosticKey}=require('./functional-mod-diagnostics');
 const {projectionDiagnosticKey}=require('./functional-creature-projection-diagnostics');
 const lock=require('./functional-inputs.json');
@@ -34,7 +34,7 @@ function summarizeRuns(runs){
  return result;
 }
 function summarizeLedger(m){
- const byOrigin=dict(),byLane=dict(),diagnosticCodes=dict(),versions=dict(),validationCodes=dict(),auxiliaryByCategory=dict();
+ const byOrigin=dict(),byLane=dict(),diagnosticCodes=dict(),versions=dict(),validationCodes=dict(),auxiliaryByCategory=dict(),auxiliaryByRole=dict();
  let rows=0,outputs=0,referenceOutputs=0;
  for(const r of m.ledger){
   const origin=JSON.parse(r.coordinate)[0];
@@ -43,14 +43,19 @@ function summarizeLedger(m){
   bump(byLane[safeCode(r.lane)]??=dict(),safeCode(r.status));
   for(const code of r.diagnostics)bump(diagnosticCodes,safeCode(code));
   for(const v of r.versions??[])bump(versions,safeCode(v.disposition)+(v.outputs.length?':emitted':':noOutput'));
-  if(r.status==='auxiliaryPending')bump(auxiliaryByCategory,r.referenceOutput?.usage==='auxiliaryPending'?safeAuxiliaryCategory(r.referenceOutput.auxiliaryCategory):'notPreserved');
+  if(r.status==='auxiliaryPending'){
+   const preserved=r.referenceOutput?.usage==='auxiliaryPending';
+   const category=preserved?safeAuxiliaryCategory(r.referenceOutput.auxiliaryCategory):'notPreserved';
+   bump(auxiliaryByCategory,category);bump(auxiliaryByRole,preserved?auxiliaryRole(category):'notPreserved');
+   if(preserved)assert(r.referenceOutput.auxiliaryRole===auxiliaryRole(category),'functionalRehearsalAuxiliaryRoleMismatch');
+  }
   rows++;outputs+=r.outputs.length;if(r.referenceOutput)referenceOutputs++;
  }
  for(const [code,n] of Object.entries(m.validation.codes))bump(validationCodes,safeCode(code),n);
  assert(outputs===m.counts.emittedItems&&referenceOutputs===m.counts.referenceRecords,'functionalRehearsalLedgerMismatch');
  assert(rows===m.counts.selected+m.counts.excluded+m.counts.sourcePending+m.counts.sharedSupportPending,'functionalRehearsalDenominatorMismatch');
  assert(Object.values(auxiliaryByCategory).reduce((a,b)=>a+b,0)===m.counts.auxiliaryPending,'functionalRehearsalAuxiliaryAccountingMismatch');
- return {...publicConversionSummary(m),rows,byOrigin,byLane,diagnosticCodes,versions,validationCodes,auxiliaryByCategory};
+ return {...publicConversionSummary(m),rows,byOrigin,byLane,diagnosticCodes,versions,validationCodes,auxiliaryByCategory,auxiliaryByRole};
 }
 function verifyPrivateReadback(dir,manifest){
  const read=p=>fs.readFileSync(path.join(dir,p));

@@ -19,6 +19,7 @@ const extraConsultation=new Map([
  ['data/recipes.json',new Set(['recipe'])],
  ['data/homecrafts.json',new Set(['crochetPattern'])],
  ['data/names.json',new Set(['name'])],
+ ['data/life.json',new Set(['lifeClass','lifeBackground','lifeTrinket'])],
  ['data/fluff-recipes.json',new Set(['recipeFluff'])],
  ['data/fluff-homecrafts.json',new Set(['crochetPatternFluff'])],
  ['data/fluff-bastions.json',new Set(['facilityFluff'])],
@@ -27,11 +28,21 @@ const extraConsultation=new Map([
 ]);
 const extraMechanics=new Map([
  ['data/encounters.json',new Set(['encounter'])],
+ ['data/makebrew-creature.json',new Set(['makebrewCreatureTrait','makebrewCreatureAction'])],
+ ['data/monsterfeatures.json',new Set(['monsterfeatures'])],
  ['data/loot.json',new Set(['individual','hoard','dragon','gems','artObjects','magicItems','dragonMundaneItems'])]
 ]);
-const auxiliaryCategories=new Set(['externalVttSupport','unscannedEntity','sourceMetadata','sourceSupportValue','publicationStructure','unclassifiedCollection']);
+const auxiliaryCategories=new Set(['externalVttSupport','unscannedEntity','sourceMetadata','sourceSupportValue','publicationStructure','unclassifiedCollection','cardRenderingSupport','rendererExample','encounterBuilderSupport','converterSampleSupport','challengeRatingSupport']);
+const technicalCollections=new Map([
+ ['data/makecards.json',new Map([['reducedItemProperty','cardRenderingSupport'],['reducedItemType','cardRenderingSupport']])],
+ ['data/renderdemo.json',new Map([['renderdemo','rendererExample']])],
+ ['data/encounterbuilder.json',new Map([['encounterShape','encounterBuilderSupport']])],
+ ['data/converter.json',new Map([['converterSample','converterSampleSupport']])],
+ ['data/msbcr.json',new Map([['cr','challengeRatingSupport']])]
+]);
 function auxiliaryCategory(r){
  if(/^data\/(?:[^/]+\/)*foundry-[^/]+\.json$/.test(r.path))return 'externalVttSupport';
+ if(r.origin==='main'&&r.rootArray===true&&r.lane==='otherCollection'&&technicalCollections.get(r.path)?.has(r.kind))return technicalCollections.get(r.path).get(r.kind);
  if(r.lane==='unscannedEntity')return 'unscannedEntity';
  if(r.lane==='supportMetadata')return 'sourceMetadata';
  if(r.lane==='supportValue')return 'sourceSupportValue';
@@ -39,6 +50,17 @@ function auxiliaryCategory(r){
  return 'unclassifiedCollection';
 }
 function safeAuxiliaryCategory(value){return auxiliaryCategories.has(value)?value:'unclassifiedCollection';}
+// Proposed bootstrap treatment only. Never auto-close or exclude an input.
+function auxiliaryRole(category){
+ switch(safeAuxiliaryCategory(category)){
+  case 'externalVttSupport':case 'cardRenderingSupport':case 'rendererExample':case 'converterSampleSupport':return 'externalToolEvidence';
+  case 'sourceMetadata':case 'sourceSupportValue':return 'sourceAndDependencyEvidence';
+  case 'encounterBuilderSupport':case 'challengeRatingSupport':return 'mechanicalSupportReview';
+  case 'publicationStructure':return 'publicationReview';
+  case 'unscannedEntity':return 'entityClassificationReview';
+  default:return 'unclassifiedReview';
+ }
+}
 function referenceUsage(r){
  if(r.disposition!=='included')return null;
  if(r.origin==='homebrew'){
@@ -60,6 +82,9 @@ function referenceUsage(r){
   return null;
  }
  if(r.origin!=='main')return null;
+ // Foundry records are adapter metadata, not canonical definitions or
+ // mechanical grants, even if the collection has a recognized kind.
+ if(/^data\/(?:[^/]+\/)*foundry-[^/]+\.json$/.test(r.path)&&['otherCollection','unscannedEntity','supportMetadata','supportValue'].includes(r.lane))return 'auxiliaryPending';
  if(r.lane==='publicationSection'&&['data','bookData','adventureData'].includes(r.kind)||r.lane==='publicationIndex'&&['book','adventure'].includes(r.kind))return 'consultation';
  if(['resolverEntity','unscannedEntity'].includes(r.lane)){
   if(definitions.has(r.kind))return 'definitionSupport';
@@ -93,7 +118,7 @@ function recordFor(r,value,commit){
  const source=JSON.parse(r.sourceId);
  assert(Array.isArray(source)&&source.length===2&&source[0]===r.origin&&nonempty(source[1])&&sourceKey(r)===r.sourceId,'functionalReferenceSourceInvalid');
  assert(nonempty(r.path)&&!r.path.startsWith('/')&&!r.path.includes('\\')&&r.path.split('/').every(x=>x&&x!=='.'&&x!=='..')&&nonempty(r.kind)&&(r.rootArray===true&&Number.isSafeInteger(r.index)&&r.index>=0||usage==='auxiliaryPending'&&r.rootArray===false&&r.index===null),'functionalReferenceCoordinateInvalid');
- const provenance={origin:r.origin,commit,blob:r.blob,path:r.path,kind:r.kind,index:r.index,attribution:r.attribution??'unrecorded',inputFingerprint:r.valueFingerprint,...(r.origin==='homebrew'?{homebrewReview:clone(r.homebrewReview)}:{}),...(usage==='auxiliaryPending'?{lane:r.lane,rootArray:r.rootArray,auxiliaryCategory:auxiliaryCategory(r)}:{})};
+ const provenance={origin:r.origin,commit,blob:r.blob,path:r.path,kind:r.kind,index:r.index,attribution:r.attribution??'unrecorded',inputFingerprint:r.valueFingerprint,...(r.origin==='homebrew'?{homebrewReview:clone(r.homebrewReview)}:{}),...(usage==='auxiliaryPending'?{lane:r.lane,rootArray:r.rootArray,auxiliaryCategory:auxiliaryCategory(r),auxiliaryRole:auxiliaryRole(auxiliaryCategory(r))}:{})};
  return {id:'upstream:reference:'+digest([r.sourceId,coordinate(r)]),sourceId:r.sourceId,kind:r.kind,usage,title:titleOf(r,value),provenance,content:clone(value),activation:'review-required',mechanicallyExecutable:false};
 }
 function packId(sourceId,usage){return 'upstream:reference-pack:'+digest([sourceId,usage]);}
@@ -130,7 +155,7 @@ function validateReferencePacks(plan,packs){
    const k=coordinate(item.provenance),r=expected.get(k);
    assert(r&&!seen.has(k)&&!ids.has(item.id)&&item.sourceId===pack.sourceId&&item.usage===pack.usage&&digest(item)===digest(recordFor(r,item.content,plan.commits[r.origin])),'functionalReferenceRecordInvalid');
    seen.add(k);ids.add(item.id);
-   outputs.set(k,{id:item.id,packId:pack.id,fingerprint:digest(item),usage:item.usage,...(item.usage==='auxiliaryPending'?{auxiliaryCategory:item.provenance.auxiliaryCategory}:{})});
+   outputs.set(k,{id:item.id,packId:pack.id,fingerprint:digest(item),usage:item.usage,...(item.usage==='auxiliaryPending'?{auxiliaryCategory:item.provenance.auxiliaryCategory,auxiliaryRole:item.provenance.auxiliaryRole}:{})});
   }
  }
  assert(seen.size===expected.size,'functionalReferenceCoverageMismatch');
@@ -153,4 +178,4 @@ function createReferenceIndex(plan,packs){
   }
  };
 }
-module.exports={referenceUsage,buildReferencePacks,validateReferencePacks,createReferenceIndex,safeAuxiliaryCategory};
+module.exports={referenceUsage,buildReferencePacks,validateReferencePacks,createReferenceIndex,safeAuxiliaryCategory,auxiliaryRole};

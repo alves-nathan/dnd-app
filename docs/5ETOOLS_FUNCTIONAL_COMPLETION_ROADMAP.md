@@ -416,3 +416,8 @@ Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_LOCAL_REVIEW.md](5ETOOLS_FUNCTIONAL_HOMEBREW_LO
 ## Handoff 19A.3d.3
 
 Ver [5ETOOLS_FUNCTIONAL_PRIVATE_READBACK.md](5ETOOLS_FUNCTIONAL_PRIVATE_READBACK.md). Readback vinculado ao plano e relatório acionável privado. Próxima 19A.4: classificação/resolução de pendências e contrato de catálogo inicial. Gate 19A aberto; escopo real ainda requer decisão do proprietário.
+
+
+## Handoff 19A.4a
+
+Ver [5ETOOLS_FUNCTIONAL_AUXILIARY_CLASSIFICATION.md](5ETOOLS_FUNCTIONAL_AUXILIARY_CLASSIFICATION.md). Classificação de tabelas, modelos e evidência técnica; Foundry não é mecânica canônica. Próxima 19A.4b residual e disposição explícita. Gate 19A aberto.

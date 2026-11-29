@@ -179,3 +179,38 @@ test('preserves only approved exact unique-file metadata and reports full privat
  expect(index.search({sourceId}).total).toBe(0);
  expect(index.search({sourceId,usage:'auxiliaryPending'}).total).toBe(1);
 });
+
+test('classifies exact history and creature templates and separates technical tooling evidence without closing review',()=>{
+ const {plan,inputs}=fixture();
+ const specs=[
+  ['data/life.json','lifeClass','otherCollection','consultation',null],
+  ['data/life.json','lifeBackground','otherCollection','consultation',null],
+  ['data/makebrew-creature.json','makebrewCreatureTrait','otherCollection','mechanicalReferencePending',null],
+  ['data/makebrew-creature.json','makebrewCreatureAction','otherCollection','mechanicalReferencePending',null],
+  ['data/monsterfeatures.json','monsterfeatures','otherCollection','mechanicalReferencePending',null],
+  ['data/makecards.json','reducedItemProperty','otherCollection','auxiliaryPending','externalToolEvidence'],
+  ['data/renderdemo.json','renderdemo','otherCollection','auxiliaryPending','externalToolEvidence'],
+  ['data/encounterbuilder.json','encounterShape','otherCollection','auxiliaryPending','mechanicalSupportReview'],
+  ['data/msbcr.json','cr','otherCollection','auxiliaryPending','mechanicalSupportReview'],
+  ['data/foundry-actions.json','action','unscannedEntity','auxiliaryPending','externalToolEvidence'],
+  ['data/foundry-items.json','itemProperty','unscannedEntity','auxiliaryPending','externalToolEvidence'],
+  ['data/unrelated.json','lifeClass','otherCollection','auxiliaryPending','unclassifiedReview']
+ ];
+ const added=specs.map(([path,kind,lane])=>{
+  const value={name:'Fixture',source:'FIX',entries:['Fixture.']};
+  return {descriptor:{...plan.rows[0],path,kind,lane,valueFingerprint:digest(value)},value};
+ });
+ const {fingerprint,...body}=plan,extended={...body,rows:[...plan.rows,...added.map(r=>r.descriptor)]},bound={...extended,fingerprint:digest(extended)};
+ const packs=buildReferencePacks(bound,[...inputs,...added]),records=packs.flatMap((p:any)=>p.records);
+ for(const [path,kind,,usage,role] of specs){
+  const r=records.find((v:any)=>v.provenance.path===path&&v.kind===kind);
+  expect(r).toMatchObject({usage,mechanicallyExecutable:false});
+  if(role)expect(r.provenance.auxiliaryRole).toBe(role);
+ }
+ const r=assembleReviewConversion(bound,[],stageImportV3,packs);
+ expect(r.manifest.counts).toMatchObject({consultationReview:4,mechanicalReferencePending:4,auxiliaryPending:8,referenceRecords:17});
+ const summary=require('../../scripts/5etools/functional-corpus-rehearsal').summarizeLedger(r.manifest);
+ expect(summary.auxiliaryByRole).toEqual({externalToolEvidence:4,mechanicalSupportReview:2,unclassifiedReview:2});
+ expect(r.manifest.complete).toBe(false);
+ expect(createReferenceIndex(bound,packs).search({kind:'renderdemo'}).total).toBe(0);
+});
