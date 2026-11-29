@@ -386,3 +386,8 @@ Correção TS2339 em staging V3: captura do lineage após narrowing, sem altera�
 ## Handoff 19A.3c.6
 
 Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_VARIANTS.md](5ETOOLS_FUNCTIONAL_HOMEBREW_VARIANTS.md). Expansão qualificada por template/base emitida, evidência e IDs estáveis, revisão somente. Próxima 19A.3c.7 classes/subclasses/owners e demais famílias. Gate 19A aberto.
+
+
+## Handoff 19A.3c.7
+
+Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_CLASSES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_CLASSES.md). Grafo fechado de classes e features, progressão qualificada e acesso a magias por endpoint emitido. Próxima 19A.3c.8 origens e demais famílias; gate 19A aberto.

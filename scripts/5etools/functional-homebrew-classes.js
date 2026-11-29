@@ -1,0 +1,131 @@
+'use strict';
+// Build a closed, qualified review graph before spells consume class IDs.
+// Owner/feature cycles are legitimate; missing endpoints propagate failure.
+const {projectClass}=require('./class-converter');
+const {makeResolver}=require('./resolver');
+const {physicalCandidateId}=require('./homebrew-policy');
+const {sourceProjection,packFor}=require('./homebrew-pilot');
+const {digest}=require('./integrated-review');
+const {createReferenceIndex}=require('./reference-index');
+const {createQualifiedReviewIndex}=require('./functional-homebrew-dependencies');
+const kinds=new Set(['class','subclass','classFeature','subclassFeature']);
+const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
+const cmp=(a,b)=>a<b?-1:a>b?1:0;
+const norm=v=>typeof v==='string'?v.trim().toLowerCase():'';
+const clone=v=>JSON.parse(JSON.stringify(v));
+const fail=code=>{throw Object.assign(Error(code),{code});};
+function canonicalKey(kind,e){
+ const parts=[kind,norm(kind==='subclass'?e.shortName??e.name:e.name)];
+ if(kind!=='class')parts.push(norm(e.className));
+ if(kind==='subclassFeature')parts.push(norm(e.subclassShortName));
+ if(kind.endsWith('Feature'))parts.push(String(Number(e.level)));
+ return JSON.stringify(parts);
+}
+function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKeys,manifest,scope,mainItems,commit,validate}){
+ const nodes=new Map(),diagnostics=[],ordered=eligible.filter(r=>kinds.has(r.kind)).sort((a,b)=>cmp(coord(a),coord(b)));
+ const block=(row,code)=>diagnostics.push({row,code});
+ if(!ordered.length)return {nodes:[],diagnostics};
+ const featureTarget=makeResolver([]).featureTarget;
+ for(const row of ordered){
+  try{
+   const raw=byCoordinate.get(coord(row)),b=row.homebrewReview,code=JSON.parse(row.sourceId)[1],file=manifest.files.get(row.path);
+   if(!raw||frequency.get(raw.id)!==1||mainKeys.has(raw.key)||raw.blob!==row.blob||raw.entity.source!==code||digest(raw.entity)!==row.valueFingerprint)fail('homebrewClassIdentityPending');
+   const d=file?.declarations.find(v=>v.index===b.declarationIndex&&v.code===code);
+   if(!d||file.blob!==row.blob||b.path!==row.path||b.blob!==row.blob||file.metaIssues.length||scope.nodes.get(row.path)?.status!=='scopeReady')fail('homebrewClassSourceBindingPending');
+   const e=raw.entity;
+   if(['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k))||e.reprintedAs?.length||e.additionalSources?.length||e.otherSources?.length)fail('homebrewClassStructuralReviewPending');
+   if(!['2014','2024'].includes(b.rulesEra)||e.edition!==undefined&&e.edition!==(b.rulesEra==='2014'?'classic':'one'))fail('homebrewClassEditionPending');
+   const source=sourceProjection({id:b.sourceId,code,classification:b.classification,rulesEra:b.rulesEra,precedenceScope:'homebrew-source:'+b.sourceId,publication:{precision:'unknown',date:null,year:null,evidence:'publication-not-established'},review:{usagePolicy:'localReviewOnly'}},d.metadata);
+   const notes=new Set(['effectSemanticsPending','classRuntimeIntegrationPending','precedencePending','homebrewLocalReviewOnly','distributionBlocked','homebrewClassGraphReviewPending']);
+   const kind=raw.kind.endsWith('Feature')?'feature':raw.kind,payload={mechanics:{upstreamClassRecord:clone(e)}};
+   if(raw.kind==='class')Object.assign(payload,projectClass(e,notes));
+   if(kind==='feature'){
+    if(!Array.isArray(e.entries)||!Number.isInteger(Number(e.level))||Number(e.level)<1||Number(e.level)>20)fail('homebrewClassFeatureStructurePending');
+    payload.sourceType=raw.kind;payload.levelGained=Number(e.level);
+    notes.add('featureGrantSemanticsPending');
+   }
+   for(const [field,note] of [['startingEquipment','startingEquipmentResolutionPending'],['multiclassing','multiclassPolicyPending'],['classTableGroups','resourceTableSemanticsPending'],['subclassTableGroups','resourceTableSemanticsPending'],['optionalfeatureProgression','selectionProgressionPending'],['additionalSpells','spellGrantChoicesPending'],['classSpells','classSpellListReviewPending'],['includeSubclassesFrom','classAliasPolicyPending'],['reskinOf','classAliasPolicyPending']])if(Object.hasOwn(e,field))notes.add(note);
+   if(raw.kind==='subclass'&&(e.casterProgression||e.spellcastingAbility||e.subclassTableGroups))notes.add('subclassSpellcastingPending');
+   const item={id:physicalCandidateId(raw),kind,name:e.name,source:{...source,...(e.page===undefined?{}:{page:String(e.page)})},
+    identity:{canonicalKey:canonicalKey(raw.kind,e),precedenceScope:source.precedenceScope},
+    precedence:{relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[],basis:'homebrewEditorialReviewPending'},
+    provenance:{origin:'homebrew',repository:'TheGiddyLimit/homebrew',commit,blob:row.blob,path:row.path,entityKey:raw.key,index:row.index,sourceCode:code,resolverVersion:'19A.3c.7',lineage:[]},
+    payload,metadata:{reviewCodes:[...notes].sort(cmp),upstreamReprintedAs:[],homebrewReview:b,
+     homebrewPolicy:{sourceId:b.sourceId,sourceFingerprint:b.sourceFingerprint,classification:b.classification,classificationProvisional:false,distribution:'blocked',activation:'review-required'}}};
+   nodes.set(item.id,{row,raw,item,deps:new Set()});
+  }catch(e){block(row,e.code||'homebrewClassProjectionPending');}
+ }
+ const provisional=[...mainItems,...[...nodes.values()].map(n=>n.item)],index=createReferenceIndex(records,provisional);
+ const mainIds=new Set(mainItems.map(i=>i.id));
+ const remove=(node,code)=>{nodes.delete(node.item.id);block(node.row,code);};
+ function endpoint(node,kind,target){
+  const local=createQualifiedReviewIndex(records,provisional,scope,node.row.path,node.item.source.rulesEra,index);
+  const result=local.lookup('homebrew',[kind],target);
+  const item=index.byId.get(result.targetId);
+  if(result.status!=='resolvedIdentity'||!item||item.source.rulesEra!==node.item.source.rulesEra)fail('homebrewClassEndpointPending');
+  node.deps.add(item.id);return item;
+ }
+ // Resolve feature ownership first so the progression pass can verify it.
+ for(const node of [...nodes.values()]){
+  const {raw,item}=node,e=raw.entity;
+  try{
+   if(raw.kind!=='class'){
+    const owner=endpoint(node,'class',{name:e.className,source:e.classSource});
+    item.payload.classId=owner.id;
+   }
+   if(raw.kind==='subclassFeature'){
+    const owner=endpoint(node,'subclass',{name:e.subclassShortName,shortName:e.subclassShortName,source:e.subclassSource,className:e.className,classSource:e.classSource});
+    item.payload.subclassId=owner.id;
+   }
+  }catch(e){remove(node,e.code||'homebrewClassOwnerPending');}
+ }
+ for(const node of [...nodes.values()]){
+  const {raw,item}=node,e=raw.entity;
+  try{
+   if(raw.kind==='subclassFeature'){
+    const owner=index.byId.get(item.payload.subclassId);
+    if(owner?.payload.classId!==item.payload.classId)fail('homebrewClassOwnerMismatch');
+   }
+   if(item.kind==='feature')continue;
+   const field=raw.kind==='class'?'classFeatures':'subclassFeatures',targetKind=raw.kind==='class'?'classFeature':'subclassFeature';
+   if(!Array.isArray(e[field]))fail('homebrewClassFeatureListPending');
+   const seen=new Set(),levels=new Map(),links=[];
+   for(const value of e[field]){
+    const uid=typeof value==='string'?value:value?.[targetKind];
+    const t=featureTarget(targetKind,uid),target=endpoint(node,targetKind,t),level=Number(t.level);
+    if(target.kind!=='feature'||target.payload.levelGained!==level||
+       target.payload.classId!==(raw.kind==='class'?item.id:item.payload.classId)||
+       raw.kind==='subclass'&&target.payload.subclassId!==item.id)fail('homebrewClassFeatureOwnerMismatch');
+    links.push({uid,featureId:target.id,level,raw:clone(value)});
+    if(!seen.has(target.id)){
+     seen.add(target.id);const at=levels.get(level)||[];at.push(target.id);levels.set(level,at);
+    }
+   }
+   item.payload.featureIds=[...seen];item.payload.progression=[...levels].sort((a,b)=>a[0]-b[0]).map(([level,featureIds])=>({level,featureIds}));
+   item.payload.mechanics.featureGrantReferences=links;
+  }catch(e){remove(node,e.code||'homebrewClassProgressionPending');}
+ }
+ // Validate the typed projection before exposing any class endpoint. Local
+ // owner links are checked above, and joint staging rechecks the whole graph.
+ const ext=provisional.map(i=>({id:i.id,kind:i.kind,...(i.kind==='condition'?{conditionId:i.payload.conditionId}:{})}));
+ for(const node of [...nodes.values()]){
+  try{if(validate(packFor(node.item),{externalItems:ext.filter(i=>i.id!==node.item.id)}).ok!==true)fail('homebrewClassStagingPending');}
+  catch(e){remove(node,e.code||'homebrewClassStagingPending');}
+ }
+ const reverse=new Map(),queue=[];
+ for(const [id,n] of nodes){
+  for(const dep of n.deps){const list=reverse.get(dep)||[];list.push(id);reverse.set(dep,list);}
+  if([...n.deps].some(dep=>!nodes.has(dep)&&!mainIds.has(dep)))queue.push(id);
+ }
+ for(let i=0;i<queue.length;i++){
+  const n=nodes.get(queue[i]);if(!n)continue;
+  remove(n,'homebrewClassGraphNotClosed');for(const id of reverse.get(queue[i])||[])if(nodes.has(id))queue.push(id);
+ }
+ return {nodes:[...nodes.values()].sort((a,b)=>cmp(coord(a.row),coord(b.row))),diagnostics};
+}
+function classGraphReview(item,edges){
+ const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.status==='resolvedIdentity'&&e.targetId?{targetId:e.targetId}:{}),activation:'review-required'}));
+ item.metadata.homebrewClassGraphReview={activation:'review-required',runtimeEligible:false,links};
+ return ['homebrewClassGraphReviewPending',...(links.some(e=>e.status!=='resolvedIdentity')?['homebrewClassReferencePending']:[])];
+}
+module.exports={classKinds:kinds,buildHomebrewClassGraph,classGraphReview};

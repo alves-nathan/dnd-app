@@ -31,7 +31,8 @@ const deferredReviewOwners=Object.freeze({
  homebrewOptionalFeatureOwnerPending:'19D',homebrewFeatureReferencePending:'19A.3/19D',
  homebrewItemMechanicsReviewPending:'19C/19D',homebrewItemReferencePending:'19A.3/19D',
  homebrewSpellAccessReviewPending:'19C/19D',homebrewSpellReferencePending:'19A.3/19D',
- homebrewDependencyMaterializationPending:'19A.3/19D',homebrewCopySemanticsReviewPending:'19C/19D',homebrewVariantSemanticsReviewPending:'19C/19D'
+ homebrewDependencyMaterializationPending:'19A.3/19D',homebrewCopySemanticsReviewPending:'19C/19D',homebrewVariantSemanticsReviewPending:'19C/19D',
+ homebrewClassGraphReviewPending:'19C/19D',homebrewClassReferencePending:'19A.3/19D'
 });
 function pendingWorkFor(status,diagnostics,reference){
  if(status==='partialReview')return diagnostics.map(code=>({code,owner:Object.hasOwn(deferredReviewOwners,code)?deferredReviewOwners[code]:'19A'}));

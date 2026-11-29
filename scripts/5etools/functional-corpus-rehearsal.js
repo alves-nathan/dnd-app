@@ -89,7 +89,7 @@ function main(args){
   observe('corpusDraft');
   const draft=buildPinnedFunctionalCorpus(main,brew,baseline,application);
   // Disposable review of complete pinned sources, never a real approval.
-  const codes=['9F','FFItemsGalore','cmi','ERTW','Alex152Spells','ArcaneArcherSpells','GiddySpellCopy'],sourceIndex=brew.readJson('_generated/index-sources.json');
+  const codes=['9F','FFItemsGalore','cmi','ERTW','Alex152Spells','ArcaneArcherSpells','GiddySpellCopy','Hunter','WayOfTheDragon'],sourceIndex=brew.readJson('_generated/index-sources.json');
   const selection=prepareFunctionalSelection(draft,{mainPolicy:'allObservedMain',homebrewSourceIds:codes.map(code=>JSON.stringify(['homebrew',code])),reason:'disposable Main and complete Homebrew feature and item sources review rehearsal'}).selection;
   const {sourceId}=require('./homebrew-policy');
   const hints=o=>['license','licence','copyright','permissions','rights'].filter(k=>Object.hasOwn(o,k)).map(field=>({field,value:o[field]}));
@@ -106,7 +106,7 @@ function main(args){
   const manifest=run([mainDir,brewDir,draftPath,selectionPath,out],{observe,print:()=>{}});
   observe('readback');
   const readback=verifyPrivateReadback(out,manifest),summary=summarizeLedger(manifest);
-  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewFeatureItemSpellSourcesReviewOnly',summary,readback,complete:false,runtimeEligible:false}));
+  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewClassFeatureItemSpellSourcesReviewOnly',summary,readback,complete:false,runtimeEligible:false}));
   // Staging failures must be visible to CI, but known coverage gaps are
   // reported rather than asserting a false completion gate.
   assert(manifest.validation.status==='stagingValid'&&readback.items>0&&readback.references>0,'functionalRehearsalStagingBlocked');

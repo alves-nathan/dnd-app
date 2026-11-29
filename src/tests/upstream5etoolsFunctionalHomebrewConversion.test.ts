@@ -212,3 +212,31 @@ test('expands a selected qualified mundane or magical template per emitted base 
  const restricted=run(rows.map(v=>v.kind==='baseitem'&&v.index===1?{...v,disposition:'excluded'}:v));
  expect(restricted.r.result.packs.flatMap((p:any)=>p.items).filter((i:any)=>i.metadata.homebrewVariantReview)).toHaveLength(2);
 });
+
+test('builds a closed qualified class graph before spell projection and blocks incomplete owner progression',()=>{
+ const f=fixture(),baseRow=f.body.rows[0],code='FIX';
+ const cls={name:'Fixture Class',source:code,hd:{number:1,faces:8},proficiency:['str','wis'],classFeatures:['First|Fixture Class|FIX|1']};
+ const feat={name:'First',source:code,className:cls.name,classSource:code,level:1,entries:['Fixture.']};
+ const sub={name:'Fixture Subclass',shortName:'Sub',source:code,className:cls.name,classSource:code,subclassFeatures:['Sub First|Fixture Class|FIX|Sub|FIX|3']};
+ const subfeat={name:'Sub First',source:code,className:cls.name,classSource:code,subclassShortName:'Sub',subclassSource:code,level:3,entries:['Fixture.']};
+ const spell={name:'Fixture Class Spell',source:code,level:1,school:'V',time:[{number:1,unit:'action'}],range:{type:'point',distance:{type:'feet',amount:30}},components:{v:true},duration:[{type:'instant'}],entries:['Fixture.'],classes:{fromClassList:[{name:cls.name,source:code}]}};
+ const specs=[{kind:'class',e:cls},{kind:'classFeature',e:feat},{kind:'subclass',e:sub},{kind:'subclassFeature',e:subfeat},{kind:'spell',e:spell}];
+ for(const {kind,e} of specs)f.brewData[path][kind]=[e];
+ const added=specs.map(({kind,e})=>({...baseRow,kind,index:0,valueFingerprint:digest(e)}));
+ const rows=[...f.body.rows,...added];
+ const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)},r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);return {plan,r};};
+ const {plan,r}=run(rows),result=assembleReviewConversion(plan,[r],stageImportV3),items=result.packs.flatMap((p:any)=>p.items),find=(name:string)=>items.find((i:any)=>i.name===name);
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ const c=find(cls.name),first=find(feat.name),s=find(sub.name),sf=find(subfeat.name);
+ expect(c.payload).toMatchObject({hitDie:8,savingThrowProficiencies:['STR','WIS'],featureIds:[first.id],progression:[{level:1,featureIds:[first.id]}]});
+ expect(first.payload).toMatchObject({classId:c.id,sourceType:'classFeature',levelGained:1});
+ expect(s.payload).toMatchObject({classId:c.id,featureIds:[sf.id],progression:[{level:3,featureIds:[sf.id]}]});
+ expect(sf.payload).toMatchObject({classId:c.id,subclassId:s.id,sourceType:'subclassFeature'});
+ expect(find(spell.name).payload.classIds).toEqual([c.id]);
+ expect(c.metadata.homebrewClassGraphReview.runtimeEligible).toBe(false);
+ expect(run([...rows].reverse()).r).toEqual(r);
+ const incomplete=run(rows.map(v=>v.kind==='classFeature'?{...v,disposition:'excluded'}:v)).r;
+ const remaining=incomplete.result.packs.flatMap((p:any)=>p.items);
+ expect(remaining.some((i:any)=>['class','subclass','spell'].includes(i.kind))).toBe(false);
+ expect(incomplete.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'class',code:'homebrewClassEndpointPending'})]));
+});
