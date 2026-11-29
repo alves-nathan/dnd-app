@@ -80,12 +80,13 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint}={}){
  for(const key of ['excluded','sourcePending','sharedSupportPending','convertedReview','partialReview','conversionPending','homebrewPending','auxiliaryPending','validationBlocked','consultationReview','definitionSupportReview','mechanicalReferencePending'])assert((counts[key]||0)===m.counts[key],'functionalReadbackCountsMismatch');
  assert(expectedItems.size===m.counts.emittedItems&&expectedRefs.size===m.counts.referenceRecords,'functionalReadbackCountsMismatch');
  assert(digest(buildCoverage(plan,m.ledger,m.counts))===digest(m.coverage),'functionalReadbackCoverageMismatch');
- const seenItems=new Set(),packIds=new Set();
+ const seenItems=new Set(),packIds=new Set(),canonicalPacks=[];
  for(const f of m.files){
   assert(f.file==='pack-'+sha(f.packId)+'.v3.json'&&!packIds.has(f.packId),'functionalReadbackPackInvalid');packIds.add(f.packId);
   const {bytes,value:p}=read(f.file);
   assert(sha(bytes)===f.sha256,'functionalReadbackHashMismatch');
   assert(p.id===f.packId&&p.templateVersion==='dnd-combat-import.v3'&&p.contractRevision==='canonical-v3.1'&&p.source?.status==='needsReview'&&p.metadata?.activation==='review-required'&&Array.isArray(p.items)&&p.items.length===f.items,'functionalReadbackPackInvalid');
+  canonicalPacks.push(p);
   for(const i of p.items){
    const match=expectedItems.get(i.id),prov=i.provenance;
    assert(match&&!seenItems.has(i.id)&&match.o.packId===p.id&&match.o.fingerprint===digest(i)&&['convertedReview','partialReview'].includes(match.l.status),'functionalReadbackItemMismatch');
@@ -109,7 +110,8 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint}={}){
  }else assert(m.referenceValidation==='notRun'&&!references.length&&!expectedRefs.size,'functionalReadbackReferenceMismatch');
  assert(fs.readdirSync(dir).length===seenFiles.size&&fs.readdirSync(dir).every(f=>seenFiles.has(f)),'functionalReadbackUnexpectedFile');
  const report=buildPendingReport(m);
- return {manifest:m,report,summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,pending:report.summary,referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
+ const dependencies=require('./functional-typed-dependencies').buildTypedDependencyReport(m,canonicalPacks);
+ return {manifest:m,report,dependencies,summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,pending:report.summary,typedDependencies:dependencies.summary,referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
 }
 function run(args){
  assert(args.length===6,'functionalReadbackUsageInvalid');
@@ -120,7 +122,7 @@ function run(args){
  execFileSync('git',['-C',root,'diff','--quiet','HEAD','--'],{stdio:'ignore'});
  const plan=buildFunctionalInputPlan(main,brew,buildInventory(main,brew,lock.asOf),draft,doc.selection??doc);
  const r=verifyReviewDirectory(dir,plan);
- require('./functional-homebrew-review-workflow').privateOutput(out,root,r.report);
+ require('./functional-homebrew-review-workflow').privateOutput(out,root,{pending:r.report,typedDependencies:r.dependencies});
  console.log(JSON.stringify(r.summary));
 }
 module.exports={verifyReviewDirectory,buildPendingReport};

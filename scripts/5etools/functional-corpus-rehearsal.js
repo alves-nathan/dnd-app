@@ -111,7 +111,7 @@ function main(args){
   const manifest=run([mainDir,brewDir,draftPath,selectionPath,out],{observe,print:()=>{}});
   observe('readback');
   const plan=require('./functional-input-plan').buildFunctionalInputPlan(main,brew,inventory,draft,selection);
-  const readback=require('./functional-review-readback').verifyReviewDirectory(out,plan,{expectedFingerprint:manifest.fingerprint}).summary,summary=summarizeLedger(manifest);
+  const verified=require('./functional-review-readback').verifyReviewDirectory(out,plan,{expectedFingerprint:manifest.fingerprint}),readback=verified.summary,summary=summarizeLedger(manifest);
   observe('auxiliaryDisposition');
   const {prepareAuxiliaryDisposition,applyAuxiliaryDisposition}=require('./functional-auxiliary-disposition');
   const {worksheet:auxiliaryWorksheet,decisionsTemplate:auxiliaryTemplate}=prepareAuxiliaryDisposition(manifest);
@@ -124,7 +124,7 @@ function main(args){
   assert(auxiliary.summary.technicalEvidenceRows===sample.rows.length&&auxiliary.runtimeEligible===false,'functionalRehearsalAuxiliaryDecisionMismatch');
   observe('initialCatalogContract');
   const {buildInitialCatalogContract,publicInitialCatalogSummary}=require('./functional-initial-catalog-contract');
-  const candidate=buildInitialCatalogContract(plan,manifest,auxiliary);
+  const candidate=buildInitialCatalogContract(plan,manifest,auxiliary,verified.dependencies);
   assert(candidate.readiness.status==='blocked'&&candidate.runtimeEligible===false&&candidate.inventory.canonicalItems===readback.items&&candidate.inventory.referenceRecords===readback.references,'functionalRehearsalInitialCatalogMismatch');
   console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',summary,readback,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},initialCatalog:publicInitialCatalogSummary(candidate),complete:false,runtimeEligible:false}));
   // Staging failures must be visible to CI, but known coverage gaps are

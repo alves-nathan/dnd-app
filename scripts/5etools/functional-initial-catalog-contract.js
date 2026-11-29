@@ -14,7 +14,7 @@ const {buildFunctionalInputPlan}=require('./functional-input-plan');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const seal=b=>({...b,fingerprint:digest(b)});
-function buildInitialCatalogContract(plan,manifest,disposition){
+function buildInitialCatalogContract(plan,manifest,disposition,dependencies){
  const {fingerprint:pf,...pb}=plan,{fingerprint:mf,...mb}=manifest;
  assert(plan.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&plan.executable===false&&digest(pb)===pf&&manifest.schemaVersion==='dnd-upstream-functional-conversion.v1'&&manifest.scope==='privateReviewPacksOnly'&&manifest.complete===false&&manifest.runtimeEligible===false&&manifest.executable===false&&digest(mb)===mf&&manifest.bindings.inputPlan===pf&&digest(manifest.commits)===digest(plan.commits),'functionalInitialCatalogBindingMismatch');
  assert(digest(buildCoverage(plan,manifest.ledger,manifest.counts))===digest(manifest.coverage),'functionalInitialCatalogCoverageMismatch');
@@ -36,6 +36,11 @@ function buildInitialCatalogContract(plan,manifest,disposition){
  block('auxiliaryRequiredWorkPending',applied.summary.requiredWorkRows);
  block('mechanicalSemanticsReviewPending',c.partialReview);
  block('mechanicalReferenceImplementationPending',c.mechanicalReferencePending);
+ if(dependencies){
+  const {fingerprint,...body}=dependencies;
+  assert(dependencies.schemaVersion==='dnd-upstream-typed-dependency-report.v1'&&dependencies.manifestFingerprint===mf&&digest(dependencies.commits)===digest(plan.commits)&&digest(body)===fingerprint&&dependencies.scope==='explicitCanonicalLinksOnly'&&dependencies.semanticClosure==='notEstablished'&&dependencies.runtimeEligible===false&&dependencies.summary.items===c.exportedItems,'functionalInitialCatalogDependencyBindingMismatch');
+  block('typedDependencyEndpointPending',dependencies.summary.unresolved);
+ }
  // Source/technical retention is not proof that all mandatory dependencies
  // were satisfied. These gates require independent evidence in later stages.
  const gates={scopeAgreement:'notEstablished',legacyIdentityPreservation:'notEstablished',mandatoryDependencyClosure:'notEstablished',reproducibleBuild:'notEstablished',runtimeProjection:'notEstablished',offlineBootstrap:'notEstablished'};
@@ -47,13 +52,13 @@ function buildInitialCatalogContract(plan,manifest,disposition){
   ...manifest.referenceFiles.map(f=>({file:f.file,packId:f.packId,sha256:f.sha256,records:f.records,role:'referenceReview'}))
  ].sort((a,b)=>cmp(a.file,b.file));
  assert(new Set(packFiles.map(f=>f.file)).size===packFiles.length&&new Set(packFiles.map(f=>f.packId)).size===packFiles.length&&packFiles.filter(f=>f.role==='canonicalReview').reduce((n,f)=>n+f.records,0)===c.exportedItems&&packFiles.filter(f=>f.role==='referenceReview').reduce((n,f)=>n+f.records,0)===c.referenceRecords,'functionalInitialCatalogFileMismatch');
- return seal({schemaVersion:'dnd-upstream-initial-catalog-contract.v1',contractRevision:'canonical-v3.1',commits:plan.commits,bindings:{inputPlan:pf,conversionManifest:mf,auxiliaryDisposition:applied.fingerprint,scope:plan.bindings.scope,corpus:plan.bindings.corpus},
-  inventory:{observed:manifest.ledger.length,selected:c.selected,canonicalItems:c.exportedItems,referenceRecords:c.referenceRecords,auxiliary:applied.summary,files:packFiles},
+ return seal({schemaVersion:'dnd-upstream-initial-catalog-contract.v1',contractRevision:'canonical-v3.1',commits:plan.commits,bindings:{inputPlan:pf,conversionManifest:mf,auxiliaryDisposition:applied.fingerprint,...(dependencies?{typedDependencies:dependencies.fingerprint}:{}),scope:plan.bindings.scope,corpus:plan.bindings.corpus},
+  inventory:{observed:manifest.ledger.length,selected:c.selected,canonicalItems:c.exportedItems,referenceRecords:c.referenceRecords,auxiliary:applied.summary,...(dependencies?{typedDependencies:dependencies.summary}:{}),files:packFiles},
   requirements:{localPrivateBuild:true,networkOnFirstLaunch:false,manualImportOnFirstLaunch:false,idempotentBootstrap:true,preserveLocalChanges:true,failClosed:true},
   readiness:{status:'blocked',blockers:blocks,gates},complete:false,runtimeEligible:false,executable:false,activation:'review-required'});
 }
 function publicInitialCatalogSummary(c){
- return {schemaVersion:c.schemaVersion,commits:c.commits,fingerprint:c.fingerprint,inventory:{observed:c.inventory.observed,selected:c.inventory.selected,canonicalItems:c.inventory.canonicalItems,referenceRecords:c.inventory.referenceRecords,fileCount:c.inventory.files.length},readiness:c.readiness,complete:false,runtimeEligible:false,executable:false};
+ return {schemaVersion:c.schemaVersion,commits:c.commits,fingerprint:c.fingerprint,inventory:{observed:c.inventory.observed,selected:c.inventory.selected,canonicalItems:c.inventory.canonicalItems,referenceRecords:c.inventory.referenceRecords,fileCount:c.inventory.files.length,...(c.inventory.typedDependencies?{typedDependencies:c.inventory.typedDependencies}:{})},readiness:c.readiness,complete:false,runtimeEligible:false,executable:false};
 }
 function run(args){
  assert(args.length===6||args.length===7,'functionalInitialCatalogUsageInvalid');
@@ -63,8 +68,8 @@ function run(args){
  assert(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===draft.commits.application,'functionalInitialCatalogApplicationCommitMismatch');
  execFileSync('git',['-C',root,'diff','--quiet','HEAD','--'],{stdio:'ignore'});
  const plan=buildFunctionalInputPlan(main,brew,buildInventory(main,brew,lock.asOf),draft,doc.selection??doc);
- const {manifest}=verifyReviewDirectory(dir,plan);
- const contract=buildInitialCatalogContract(plan,manifest,dispositionPath?read(dispositionPath):undefined);
+ const {manifest,dependencies}=verifyReviewDirectory(dir,plan);
+ const contract=buildInitialCatalogContract(plan,manifest,dispositionPath?read(dispositionPath):undefined,dependencies);
  privateOutput(out,root,contract);console.log(JSON.stringify(publicInitialCatalogSummary(contract)));
 }
 module.exports={buildInitialCatalogContract,publicInitialCatalogSummary};

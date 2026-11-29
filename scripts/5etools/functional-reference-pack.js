@@ -20,6 +20,7 @@ const extraConsultation=new Map([
  ['data/homecrafts.json',new Set(['crochetPattern'])],
  ['data/names.json',new Set(['name'])],
  ['data/life.json',new Set(['lifeClass','lifeBackground','lifeTrinket'])],
+ ['data/languages.json',new Set(['languageScript'])],
  ['data/fluff-recipes.json',new Set(['recipeFluff'])],
  ['data/fluff-homecrafts.json',new Set(['crochetPatternFluff'])],
  ['data/fluff-bastions.json',new Set(['facilityFluff'])],
@@ -30,6 +31,8 @@ const extraMechanics=new Map([
  ['data/encounters.json',new Set(['encounter'])],
  ['data/makebrew-creature.json',new Set(['makebrewCreatureTrait','makebrewCreatureAction'])],
  ['data/monsterfeatures.json',new Set(['monsterfeatures'])],
+ ['data/vehicles.json',new Set(['vehicleUpgrade'])],
+ ['data/items-base.json',new Set(['itemTypeAdditionalEntries','itemEntry'])],
  ['data/loot.json',new Set(['individual','hoard','dragon','gems','artObjects','magicItems','dragonMundaneItems'])]
 ]);
 const auxiliaryCategories=new Set(['externalVttSupport','unscannedEntity','sourceMetadata','sourceSupportValue','publicationStructure','unclassifiedCollection','cardRenderingSupport','rendererExample','encounterBuilderSupport','converterSampleSupport','challengeRatingSupport']);

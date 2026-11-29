@@ -269,3 +269,12 @@ test('isolates exact nested Foundry adapters and builds a fail-closed private in
  expect(JSON.stringify(publicInitialCatalogSummary(candidate))).not.toContain('data/class/foundry.json');
  expect(()=>buildInitialCatalogContract(bound,m,{...disposition,summary:{...disposition.summary,undecidedRows:0}})).toThrow('functionalInitialCatalogDispositionInvalid');
 });
+
+test('classifies exact auxiliary item entry, vehicle upgrade and language script collections',()=>{
+ const {plan,inputs}=fixture();
+ const specs=[['data/items-base.json','itemEntry','mechanicalReferencePending'],['data/items-base.json','itemTypeAdditionalEntries','mechanicalReferencePending'],['data/vehicles.json','vehicleUpgrade','mechanicalReferencePending'],['data/languages.json','languageScript','consultation'],['data/unknown.json','vehicleUpgrade','auxiliaryPending']];
+ const added=specs.map(([path,kind])=>{const value={name:'Fixture',source:'FIX'};return {value,descriptor:{...plan.rows[0],path,kind,lane:'otherCollection',valueFingerprint:digest(value)}};});
+ const {fingerprint,...body}=plan,extended={...body,rows:[...plan.rows,...added.map(r=>r.descriptor)]},bound={...extended,fingerprint:digest(extended)};
+ const records=buildReferencePacks(bound,[...inputs,...added]).flatMap((p:any)=>p.records);
+ for(const [path,kind,usage] of specs)expect(records.find((r:any)=>r.provenance.path===path&&r.kind===kind)).toMatchObject({usage,mechanicallyExecutable:false});
+});
