@@ -446,3 +446,8 @@ Ver [5ETOOLS_FUNCTIONAL_REVIEW_REPRODUCTION.md](5ETOOLS_FUNCTIONAL_REVIEW_REPROD
 ## Handoff 19A.4f
 
 Ver [5ETOOLS_FUNCTIONAL_RAW_DEPENDENCIES.md](5ETOOLS_FUNCTIONAL_RAW_DEPENDENCIES.md). Tags/UIDs e seletores de magias sobre os packs efetivamente exportados, índice limitado a raízes selecionadas. Próxima 19A.4g: ampliar endpoints, residual e comparação incremental. Gate 19A aberto.
+
+
+## Handoff 19A.4f.1
+
+Corrigida fixture de adulteração com cópia independente de entrada/payload e teste distinto de integridade canônica. Ensaio real anterior aprovado; repetir Quality. Ver [5ETOOLS_FUNCTIONAL_RAW_DEPENDENCIES.md](5ETOOLS_FUNCTIONAL_RAW_DEPENDENCIES.md). Próxima 19A.4g após checks verdes.
