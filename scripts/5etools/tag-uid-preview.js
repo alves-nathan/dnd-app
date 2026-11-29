@@ -95,7 +95,7 @@ function resolveUid(item,index,tag,parts,options){
   const crossEra=result.targetEra&&item.source.rulesEra!=='unknown'&&result.targetEra!=='unknown'&&item.source.rulesEra!==result.targetEra;
   // Upstream generic unpackUid permits version-dependent redirects when source is omitted.
   // Keep the documented static default as a candidate, not a resolved effective reference.
-  const status=parsed.defaulted&&result.status==='resolvedIdentity'?'defaultIdentityCandidate':result.status;
+  const status=parsed.defaulted&&result.status==='resolvedIdentity'?'defaultIdentityCandidate':parsed.defaulted&&result.status==='resolvedReferenceIdentity'?'defaultReferenceIdentityCandidate':result.status;
   return {...result,status,target:parsed.target,basis:parsed.defaulted?'upstreamStaticDefaultNoRedirect':'explicitUid',
     ...(parsed.defaulted?{defaulted:true}:{}),...(parsed.qualifier?{qualifier:parsed.qualifier}:{}),
     ...(parsed.display?{display:parsed.display}:{}),...(crossEra?{crossEra:true}:{})};

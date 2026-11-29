@@ -19,7 +19,7 @@ function uid(raw){
   if(!parts[1])return {status:'sourceRequired',name:parts[0]};
   return {name:parts[0],source:parts[1]};
 }
-function createReferenceIndex(records,items){
+function createReferenceIndex(records,items,{referenceEndpoints=[]}={}){
   const raw=new Map(),outputs=new Map(),byId=new Map();
   const push=(map,k,v)=>{const a=map.get(k)||[];a.push(v);map.set(k,a);};
   for(const r of records)push(raw,JSON.stringify([r.origin,r.key]),r);
@@ -33,16 +33,24 @@ function createReferenceIndex(records,items){
     if(i.metadata?.variantTemplateKey)continue;
     push(outputs,JSON.stringify([origin,p.entityKey]),i);
   }
+  const referenceByKey=new Map();
+  for(const r of referenceEndpoints)push(referenceByKey,JSON.stringify([r.origin,r.key]),r);
   function lookup(origin,kinds,target){
     if(!norm(target?.source)||!norm(target?.name))return {status:'sourceRequired'};
-    const matches=[],emitted=[];
+    const matches=[],emitted=[],referenceMatches=[];
     for(const k of kinds){
       let id;try{id=key(origin,k,target);}catch{return {status:'unsupportedExpression'};}
       matches.push(...(raw.get(id)||[]));
       emitted.push(...(outputs.get(id)||[]));
+      referenceMatches.push(...(referenceByKey.get(id)||[]));
     }
-    if(matches.length>1||emitted.length>1)return {status:'ambiguousIdentity'};
+    if(matches.length>1||emitted.length+referenceMatches.length>1)return {status:'ambiguousIdentity'};
     if(matches.length===0)return {status:'missingUpstreamIdentity'};
+    if(referenceMatches.length===1){
+      const r=matches[0],endpoint=referenceMatches[0];
+      if(coordinate(r.origin,r.path,r.kind,r.index)!==coordinate(endpoint.origin,endpoint.path,endpoint.kind,endpoint.index)||r.blob!==endpoint.blob)return {status:'provenanceMismatch'};
+      return {status:'resolvedReferenceIdentity',targetId:endpoint.id,targetKind:endpoint.kind,targetUsage:endpoint.usage,targetEra:'unknown'};
+    }
     if(!emitted.length)return {status:'targetNotEmitted'};
     const r=matches[0],i=emitted[0],p=i.provenance;
     if(coordinate(r.origin,r.path,r.kind,r.index)!==coordinate(origin,p.path,r.kind,p.index)||r.blob!==p.blob)return {status:'provenanceMismatch'};

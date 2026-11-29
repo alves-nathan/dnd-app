@@ -29,3 +29,26 @@ test('rejects altered canonical items before evaluating raw snapshot identity',(
  packs[0].items[1].payload.mechanics.upstreamSpell.name='Changed canonical payload';
  expect(()=>buildRawDependencyReport(plan,manifest,packs,snapshots)).toThrow('functionalTypedDependencyItemMismatch');
 });
+
+test('resolves only input-bound reference endpoints, with explicit defaults still candidates',()=>{
+ const {plan,manifest,packs,snapshots}=fixture();
+ const value={name:'Fixture Action',source:'PHB'},file='data/actions.json',blob='e'.repeat(40),sourceId=JSON.stringify(['main','PHB']);
+ const descriptor={...plan.rows[0],path:file,blob,kind:'action',index:0,sourceId,valueFingerprint:digest(value)};
+ const {fingerprint:pf,...pb}=plan,body={...pb,rows:[...pb.rows,descriptor]},extended={...body,fingerprint:digest(body)};
+ const originalRead=snapshots.main.readJson;
+ snapshots.main.files.set(file,blob);
+ const snapshot={...snapshots.main,readJson:(p:string)=>p===file?{action:[value]}:originalRead()};
+ const reference={id:'reference-action',sourceId,kind:'action',usage:'mechanicalReferencePending',activation:'review-required',mechanicallyExecutable:false,content:value,provenance:{origin:'main',path:file,kind:'action',index:0,blob,commit:plan.commits.main,inputFingerprint:digest(value)}};
+ const rp={id:'reference-pack',records:[reference]};
+ const item=packs[0].items[0];item.payload.mechanics.upstreamSpell.entries=['{@action Fixture Action|PHB} {@action Fixture Action}'];
+ const {fingerprint:mf,...mb}=manifest;
+ const ledger=[...mb.ledger.map((l:any)=>({...l,outputs:l.outputs.map((o:any)=>o.id===item.id?{...o,fingerprint:digest(item)}:o)})),{coordinate:JSON.stringify(['main',file,'action',0]),status:'mechanicalReferencePending',outputs:[],referenceOutput:{id:reference.id,packId:rp.id,usage:reference.usage,fingerprint:digest(reference)}}];
+ const m={...mb,bindings:{inputPlan:extended.fingerprint},ledger},sealed={...m,fingerprint:digest(m)};
+ const r=buildRawDependencyReport(extended,sealed,packs,{main:snapshot},[rp]);
+ expect(r.summary).toMatchObject({referenceEndpoints:1,resolvedReferenceIdentity:1,defaultReferenceIdentityCandidate:1,resolvedIdentity:0});
+ expect(r.edges[0]).toMatchObject({status:'resolvedReferenceIdentity',targetId:reference.id,targetUsage:'mechanicalReferencePending',targetEra:'unknown'});
+ expect(r.edges[1]).toMatchObject({status:'defaultReferenceIdentityCandidate'});
+ expect(buildRawDependencyReport(extended,sealed,packs,{main:snapshot}).summary.byStatus).toEqual({targetNotEmitted:2});
+ const tampered={...reference,content:{...value,name:'changed'}};
+ expect(()=>buildRawDependencyReport(extended,sealed,packs,{main:snapshot},[{...rp,records:[tampered]}])).toThrow('functionalRawReferenceEndpointMismatch');
+});

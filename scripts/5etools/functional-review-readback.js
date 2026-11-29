@@ -111,7 +111,7 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots}={}){
  assert(fs.readdirSync(dir).length===seenFiles.size&&fs.readdirSync(dir).every(f=>seenFiles.has(f)),'functionalReadbackUnexpectedFile');
  const report=buildPendingReport(m);
  const dependencies=require('./functional-typed-dependencies').buildTypedDependencyReport(m,canonicalPacks);
- const rawDependencies=snapshots?require('./functional-raw-dependencies').buildRawDependencyReport(plan,m,canonicalPacks,snapshots):undefined;
+ const rawDependencies=snapshots?require('./functional-raw-dependencies').buildRawDependencyReport(plan,m,canonicalPacks,snapshots,references):undefined;
  return {manifest:m,report,dependencies,...(rawDependencies?{rawDependencies}:{}),summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,pending:report.summary,typedDependencies:dependencies.summary,...(rawDependencies?{rawDependencies:rawDependencies.summary}:{}),referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
 }
 function run(args){

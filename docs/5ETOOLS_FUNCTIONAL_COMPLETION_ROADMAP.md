@@ -451,3 +451,8 @@ Ver [5ETOOLS_FUNCTIONAL_RAW_DEPENDENCIES.md](5ETOOLS_FUNCTIONAL_RAW_DEPENDENCIES
 ## Handoff 19A.4f.1
 
 Corrigida fixture de adulteração com cópia independente de entrada/payload e teste distinto de integridade canônica. Ensaio real anterior aprovado; repetir Quality. Ver [5ETOOLS_FUNCTIONAL_RAW_DEPENDENCIES.md](5ETOOLS_FUNCTIONAL_RAW_DEPENDENCIES.md). Próxima 19A.4g após checks verdes.
+
+
+## Handoff 19A.4g
+
+Ver [5ETOOLS_FUNCTIONAL_REFERENCE_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_REFERENCE_ENDPOINTS.md). Endpoints de referência separados e vinculados a raízes selecionadas; próxima 19A.4h: versões, residual e comparação incremental. Gate 19A aberto.
