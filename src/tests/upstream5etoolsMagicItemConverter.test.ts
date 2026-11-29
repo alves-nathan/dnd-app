@@ -258,3 +258,48 @@ describe('functional typed base item with upstream unknown rarity',()=>{
   expect(r.magic.packs[0].items[0].kind).toBe('magicItem');
  });
 });
+
+describe('functional weapon treatment with missing base price',()=>{
+ const {buildFunctionalItems}=require('../../scripts/5etools/functional-item-converter');
+ const {value,...rest}=base;
+ const missing={...rest,source:'PHB',edition:'classic',type:'M'};
+ const treatment=(name:string,source:string,surcharge:number)=>({name,edition:'classic',requires:[{weapon:true}],excludes:{net:true},inherits:{source,namePrefix:name+' ',rarity:'unknown',valueExpression:'[[baseItem.value]] + '+surcharge}});
+ const silver=treatment('Silvered Weapon','PHB',10000),adamantine=treatment('Adamantine Weapon','XGE',50000);
+ const pick=(index:number,code:string)=>({path:'data/magicvariants.json',kind:'magicvariant',index,sourceId:JSON.stringify(['main',code])});
+ test('retains unevaluated surcharge without inventing a base price, and preserves exact known values',()=>{
+  const priced={...missing,name:'Fixture Priced',value:2000};
+  const zero={...missing,name:'Fixture Free',value:0};
+  const bases=[missing,priced,zero],before=JSON.stringify(bases);
+  const r=buildFunctionalItems(fixture([silver,adamantine],[],bases),[pick(0,'PHB'),pick(1,'XGE')]);
+  for(const [source,surcharge] of [['PHB',10000],['XGE',50000]] as const){
+   expect(r.magic.counts[source]).toMatchObject({inputs:1,convertedRows:1,outputs:3,variantBlocked:0});
+   const pack=r.magic.packs.find((p:any)=>p.source.id==='upstream:main:'+source);
+   const noPrice=pack.items.find((i:any)=>i.metadata.variantBase.name===missing.name);
+   expect(noPrice.payload).not.toHaveProperty('cost');
+   expect(noPrice.payload.mechanics.upstreamItem).not.toHaveProperty('value');
+   expect(noPrice.payload.mechanics.baseItem).not.toHaveProperty('value');
+   expect(noPrice.metadata.variantTransformEvidence.pendingExpressions).toEqual([{field:'value',expression:'[[baseItem.value]] + '+surcharge,missingOperand:'baseItem.value',status:'review-required'}]);
+   expect(noPrice.metadata.reviewCodes).toEqual(expect.arrayContaining(['costMissing','variantBaseValueMissingPending','variantTransformSemanticsPending']));
+   for(const [b,amount] of [[priced,(surcharge+2000)/100],[zero,surcharge/100]] as const){
+    const i=pack.items.find((i:any)=>i.metadata.variantBase.name===b.name);
+    expect(i.payload.cost).toEqual({amount,unit:'GP'});
+    expect(i.metadata.variantTransformEvidence).not.toHaveProperty('pendingExpressions');
+   }
+   expect(stageImportV3(pack).ok).toBe(true);
+  }
+  expect(JSON.stringify(bases)).toBe(before);
+ });
+ test('rejects malformed, unrelated and unsupported missing operands; historical mode remains strict',()=>{
+  const opts=()=>({functional:true,pendingExpressions:[]});
+  for(const t of [{...silver,name:'Other'},{...silver,edition:'one'},{...silver,inherits:{...silver.inherits,valueExpression:'[[baseItem.value]] + 2'}},{...silver,inherits:{...silver.inherits,source:'DMG'}},{...silver,inherits:{...silver.inherits,rarity:'rare'}}]){
+   expect(()=>expand(missing,t,opts())).toThrow('unsupportedVariantTransform');
+  }
+  for(const b of [{...missing,value:null},{...missing,value:-1},{...missing,value:'unknown'},{...missing,net:true},{...missing,weapon:false}]){
+   expect(()=>expand(b,silver,opts())).toThrow('unsupportedVariantTransform');
+  }
+  expect(()=>expand(missing,silver,{functional:true})).toThrow('unsupportedVariantTransform');
+  expect(()=>expand(missing,silver)).toThrow('unsupportedVariantTransform');
+  const {weight,...noWeight}=missing;
+  expect(()=>expand(noWeight,{...silver,inherits:{...silver.inherits,weightExpression:'[[baseItem.weight]] * 2'}},opts())).toThrow('unsupportedVariantTransform');
+ });
+});

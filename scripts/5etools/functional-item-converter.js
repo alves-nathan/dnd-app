@@ -124,7 +124,8 @@ function buildFunctionalItems(snapshot,selection){
       if(!knownEra(templateEra)||!knownEra(baseEra))fail('variantEditionPending');
       const unknownBase=unknownMundaneBase(br,b);
       if(!mundane(b)&&!unknownBase)fail('variantBaseClassificationPending');
-      const expanded=magic.expand(b,t,{functional:true,functionalUnknownBase:unknownBase});
+      const pendingExpressions=[];
+      const expanded=magic.expand(b,t,{functional:true,functionalUnknownBase:unknownBase,pendingExpressions});
       if(expanded.source!==e.source)fail('variantSourceMismatch');
       const item=barding?eq.convertItem(r,{entity:expanded,lineage:resolved.lineage},projected.source,defs,snapshot.commit,{functionalBarding:true}):
         magic.convert(r,expanded,projected.source,defs,snapshot.commit,{template:e,base:b,baseIndex:br.index,baseBlob:br.blob,lineage:resolved.lineage});
@@ -144,8 +145,9 @@ function buildFunctionalItems(snapshot,selection){
        entry.blocked=true;diagnostic(mode,r,'variantBaseVersionsPending',br);
       }
       const transforms=['valueExpression','weightExpression','resist','immune','vulnerable','conditionImmune'].filter(k=>Object.hasOwn(e.inherits,k));
-      if(transforms.length)item.metadata.variantTransformEvidence={fields:transforms,policy:barding?'explicitMountArmorArithmetic':'literalArithmeticAndFlatDamageTypeMerge',activation:'review-required'};
-      entry.items.push(mergeReview(item,projected,['variantBaseDependencyPending',...(unknownBase?['unknownBaseRarityPending']:[]),...(transforms.length?['variantTransformSemanticsPending']:[])]));
+      if(transforms.length)item.metadata.variantTransformEvidence={fields:transforms,policy:barding?'explicitMountArmorArithmetic':'literalArithmeticAndFlatDamageTypeMerge',activation:'review-required',
+        ...(pendingExpressions.length?{pendingExpressions}:{})};
+      entry.items.push(mergeReview(item,projected,['variantBaseDependencyPending',...(unknownBase?['unknownBaseRarityPending']:[]),...(transforms.length?['variantTransformSemanticsPending']:[]),...(pendingExpressions.length?['variantBaseValueMissingPending']:[])]));
      }catch(err){entry.blocked=true;c.variantBlocked++;diagnostic(mode,r,err.code||'variantConversionError',br,err);}
     }
     if(resolved.versions?.length){entry.blocked=true;diagnostic(mode,r,'nestedVersionExpansionPending');}

@@ -83,6 +83,19 @@ function isBardingTemplate(t){
    h.valueMult===4&&h.weightMult===2&&h.valueExpression==='[[baseItem.value]] * 4'&&
    h.weightExpression==='[[baseItem.weight]] * 2';
 }
+// The two classic weapon treatments specify a surcharge over the base
+// price, which is absent for some upstream weapons. Keep the expression
+// unevaluated, never equate missing price with zero. Only the functional
+// caller that retains explicit review evidence can admit this exception.
+function missingVariantValueEvidence(base,t,field,expression,options){
+  const known=t.name==='Adamantine Weapon'&&t.inherits.source==='XGE'&&expression==='[[baseItem.value]] + 50000'||
+    t.name==='Silvered Weapon'&&t.inherits.source==='PHB'&&expression==='[[baseItem.value]] + 10000';
+  if(options.functional!==true||!Array.isArray(options.pendingExpressions)||field!=='value'||
+     !known||t.edition!=='classic'||t.inherits.rarity!=='unknown'||own(base,'value')||
+     base.weapon!==true||base.net===true||typeof base.type!=='string'||!['M','R'].includes(base.type.split('|')[0]))return false;
+  options.pendingExpressions.push({field,expression,missingOperand:'baseItem.value',status:'review-required'});
+  return true;
+}
 function expand(base,t,options={}){
   const h=t.inherits;
   if(!rec(h)||typeof h.source!=='string')fail('missingVariantInheritance');
@@ -111,7 +124,10 @@ function expand(base,t,options={}){
     out.property=props;
   }
   if(options.functional){
-    for(const field of ['value','weight'])if(own(h,field+'Expression'))out[field]=literalVariantExpression(base,field,h[field+'Expression']);
+    for(const field of ['value','weight'])if(own(h,field+'Expression')){
+      const expression=h[field+'Expression'];
+      if(!missingVariantValueEvidence(base,t,field,expression,options))out[field]=literalVariantExpression(base,field,expression);
+    }
     if(barding)out.bardingType=base.type;
     mergeFlatDamageTypes(base,h,out);
     if(own(h,'conditionImmune')){
