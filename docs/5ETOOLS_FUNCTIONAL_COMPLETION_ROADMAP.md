@@ -481,3 +481,8 @@ Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_DEPENDENCY_IMPACT.md](5ETOOLS_FUNCTIONAL_INC
 ## Handoff 19A.4k
 
 Ver [5ETOOLS_FUNCTIONAL_RAW_IMPACT_AND_RESIDUAL.md](5ETOOLS_FUNCTIONAL_RAW_IMPACT_AND_RESIDUAL.md). Impacto raw direto separado de dependências tipadas e inventário privado de coleções residuais. Próxima 19A.4l: aferição, classificação por evidência e revisão de escopo. Gate 19A aberto.
+
+
+## Handoff 19A.4l
+
+Ver [5ETOOLS_FUNCTIONAL_RESIDUAL_CLASSIFICATION.md](5ETOOLS_FUNCTIONAL_RESIDUAL_CLASSIFICATION.md). Classificados por evidência os pares de índice de navegação Main e adaptador Brew específico, ainda auxiliares e sujeitos a disposição. Próxima 19A.4m: aferição, revisão de escopo e pendências. Gate 19A aberto.

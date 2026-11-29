@@ -333,3 +333,24 @@ test('compares independently validated private builds without inferring a migrat
   expect(()=>compareVerifiedReviewBuilds(plan,a,next,b)).toThrow('functionalReadbackHashMismatch');
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+test('classifies only verified generated navigation and reviewed Brew adapter collections',()=>{
+ const {plan,inputs}=fixture(),navPath='data/generated/gendata-nav-adventure-book-index.json',brewPath='spell/Sample - Giddy; The Uninspired Guide to Wizardry.json',blob='e'.repeat(40);
+ const make=(kind:string,file:string,index:number,origin='main',source='FIX')=>{
+  const value={name:'Synthetic metadata',source};
+  const descriptor={...plan.rows[0],origin,path:file,kind,index,blob,rootArray:true,lane:'otherCollection',sourceId:JSON.stringify([origin,source]),attribution:'explicitRecord',valueFingerprint:digest(value),...(origin==='homebrew'?{homebrewReview:{path:file,blob,classification:'homebrew',activation:'review-required',distribution:'blocked'}}:{})};
+  return {descriptor,value};
+ };
+ const added=[make('book',navPath,0),make('adventure',navPath,0),make('book','data/generated/unrelated.json',0),make('foundrySpell',brewPath,0,'homebrew','GiddySpellCopy'),make('foundrySpell',brewPath,1,'homebrew','OTHER'),make('foundrySpell','spell/unrelated.json',0,'homebrew','GiddySpellCopy')];
+ const {fingerprint,...body}=plan,nextBody={...body,rows:[...body.rows,...added.map(a=>a.descriptor)]},next={...nextBody,fingerprint:digest(nextBody)};
+ const packs=buildReferencePacks(next,[...inputs,...added]),records=packs.flatMap((p:any)=>p.records);
+ const record=(a:typeof added[number])=>records.find((r:any)=>r.sourceId===a.descriptor.sourceId&&r.provenance.path===a.descriptor.path&&r.kind===a.descriptor.kind&&r.provenance.index===a.descriptor.index);
+ for(const a of added.slice(0,2))expect(record(a)).toMatchObject({usage:'auxiliaryPending',mechanicallyExecutable:false,provenance:{auxiliaryCategory:'publicationNavigationIndex',auxiliaryRole:'sourceAndDependencyEvidence'}});
+ expect(record(added[3])).toMatchObject({usage:'auxiliaryPending',provenance:{auxiliaryCategory:'externalVttSupport',auxiliaryRole:'externalToolEvidence'}});
+ for(const a of [added[2],added[4],added[5]])expect(record(a)).toMatchObject({usage:'auxiliaryPending',provenance:{auxiliaryCategory:'unclassifiedCollection'}});
+ expect(()=>validateReferencePacks(next,packs)).not.toThrow();
+ const manifest=assembleReviewConversion(next,[],stageImportV3,packs).manifest;
+ const residual=require('../../scripts/5etools/functional-residual-inventory').buildResidualInventory(manifest);
+ expect(residual.summary).toMatchObject({rows:4,preserved:4});
+ expect(residual.collections.every((g:any)=>g.path!==navPath)).toBe(true);
+});
