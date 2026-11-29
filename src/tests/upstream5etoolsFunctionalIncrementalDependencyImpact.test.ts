@@ -36,3 +36,26 @@ test('reports removed edges without claiming identity migration or mixing snapsh
  expect(impact.afterAffected).toEqual([{id:'direct',distance:0},{id:'seed',distance:1},{id:'transitive',distance:1}]);
  expect(()=>buildIncrementalDependencyImpact(a.plan,a.manifest,b.report,b.plan,b.manifest,b.report)).toThrow('functionalImpactReportBindingMismatch');
 });
+
+test('raw impact distinguishes explicit references and defaults without propagating them mechanically',()=>{
+ const {buildRawIncrementalImpact,publicSummary}=require('../../scripts/5etools/functional-incremental-raw-impact');
+ const a=fixture(),b=fixture(true);
+ function report(f:ReturnType<typeof fixture>,status:string,duplicate=false){
+  const edge={fromId:'unrelated',family:'inline',path:'/payload/fixture',start:0,status,targetId:'seed',activation:'review-required'};
+  const edges=duplicate?[edge,edge]:[edge],body={schemaVersion:'dnd-upstream-functional-raw-dependencies.v1',commits:f.plan.commits,inputPlan:f.plan.fingerprint,manifest:f.manifest.fingerprint,typedDependencies:f.report.fingerprint,scope:'selectedRootVersionCanonicalAndReferenceEndpointReview',summary:{items:4,edges:edges.length,byStatus:{[status]:edges.length},byFamily:{inline:edges.length}},edges,semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false};
+  return {...body,fingerprint:digest(body)};
+ }
+ // The fixture has no reference packs; explicitly bind zero reference records.
+ function bind(f:ReturnType<typeof fixture>){
+  const {fingerprint,...mb}=f.manifest,body={...mb,counts:{...mb.counts,referenceRecords:0}},manifest={...body,fingerprint:digest(body)};
+  const {fingerprint:tf,...tb}=f.report,typed={...tb,manifestFingerprint:manifest.fingerprint};
+  return {...f,manifest,report:{...typed,fingerprint:digest(typed)}};
+ }
+ const left=bind(a),right=bind(b),lr=report(left,'resolvedIdentity',true),rr=report(right,'defaultIdentityCandidate');
+ const result=buildRawIncrementalImpact(left.plan,left.manifest,left.report,lr,right.plan,right.manifest,right.report,rr);
+ expect(result.summary).toMatchObject({changedOutputs:1,changedObservationSources:1,observationLocations:{changed:1},before:{explicitConsumers:1,explicitEdges:2,candidateEdges:0},after:{explicitConsumers:0,candidateConsumers:1,candidateEdges:1}});
+ expect(result.changes[0].before).toHaveLength(2);
+ expect(result).toMatchObject({complete:false,runtimeEligible:false,scope:'directRawObservationImpactOnly'});
+ expect(JSON.stringify(publicSummary(result))).not.toContain('/payload/fixture');
+ expect(()=>buildRawIncrementalImpact(left.plan,left.manifest,left.report,rr,right.plan,right.manifest,right.report,rr)).toThrow('functionalRawImpactBindingMismatch');
+});

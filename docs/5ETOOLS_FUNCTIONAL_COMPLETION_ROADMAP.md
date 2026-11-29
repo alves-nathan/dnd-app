@@ -476,3 +476,8 @@ Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_REVIEW_DELTA.md](5ETOOLS_FUNCTIONAL_INCREMEN
 ## Handoff 19A.4j
 
 Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_DEPENDENCY_IMPACT.md](5ETOOLS_FUNCTIONAL_INCREMENTAL_DEPENDENCY_IMPACT.md). Impacto reverso tipado por snapshot; alinhamento de identidade Main subrace sem nome. Próxima 19A.4k: aferição, residual e impacto raw. Gate 19A aberto.
+
+
+## Handoff 19A.4k
+
+Ver [5ETOOLS_FUNCTIONAL_RAW_IMPACT_AND_RESIDUAL.md](5ETOOLS_FUNCTIONAL_RAW_IMPACT_AND_RESIDUAL.md). Impacto raw direto separado de dependências tipadas e inventário privado de coleções residuais. Próxima 19A.4l: aferição, classificação por evidência e revisão de escopo. Gate 19A aberto.
