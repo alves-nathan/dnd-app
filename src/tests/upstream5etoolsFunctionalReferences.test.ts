@@ -367,3 +367,16 @@ test('scope review queue reconciles the full denominator without approving sourc
  const {fingerprint,...body}=result.manifest,altered={...body,counts:{...body.counts,sourcePending:99}};
  expect(()=>buildScopeReviewQueue(plan,{...altered,fingerprint:digest(altered)})).toThrow('functionalScopeQueueStatusMismatch');
 });
+
+test('attribution worksheet preserves unknown support independently of named neighboring sources',()=>{
+ const {buildAttributionWorksheet}=require('../../scripts/5etools/functional-attribution-worksheet');
+ const {plan,inputs}=fixture(),result=assembleReviewConversion(plan,[],stageImportV3,buildReferencePacks(plan,inputs));
+ const q=buildAttributionWorksheet(plan,result.manifest);
+ expect(q.summary).toMatchObject({rows:1,sharedSupport:1,unattributedPending:0,byOrigin:{main:1,homebrew:0},byContext:{oneNamedNeighbor:1}});
+ expect(q.candidates[0]).toMatchObject({action:'supportAttribution',context:'oneNamedNeighbor',decision:'unresolved',neighboringSources:[{sourceId:JSON.stringify(['main','FIX'])}]});
+ expect(q).toMatchObject({ownership:'notEstablished',complete:false,runtimeEligible:false,executable:false});
+ expect(JSON.stringify(q.summary)).not.toContain('data/reference-fixture.json');
+ expect(buildAttributionWorksheet(plan,result.manifest)).toEqual(q);
+ const {fingerprint,...body}=result.manifest,altered={...body,counts:{...body.counts,sharedSupportPending:0}};
+ expect(()=>buildAttributionWorksheet(plan,{...altered,fingerprint:digest(altered)})).toThrow('functionalAttributionDenominatorMismatch');
+});

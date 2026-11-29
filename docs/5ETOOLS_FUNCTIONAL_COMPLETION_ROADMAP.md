@@ -491,3 +491,8 @@ Ver [5ETOOLS_FUNCTIONAL_RESIDUAL_CLASSIFICATION.md](5ETOOLS_FUNCTIONAL_RESIDUAL_
 ## Handoff 19A.4m
 
 Ver [5ETOOLS_FUNCTIONAL_SCOPE_REVIEW_QUEUE.md](5ETOOLS_FUNCTIONAL_SCOPE_REVIEW_QUEUE.md). Fila privada de decisões e trabalho por fonte/família, sem aprovação automática. Próxima 19A.4n: aferição e decisões explícitas de escopo. Gate 19A aberto.
+
+
+## Handoff 19A.4n
+
+Ver [5ETOOLS_FUNCTIONAL_ATTRIBUTION_WORKSHEET.md](5ETOOLS_FUNCTIONAL_ATTRIBUTION_WORKSHEET.md). Evidência privada de atribuição e decisões de escopo; próxima 19A.4o: coleções sem fonte e suporte compartilhado. Gate 19A aberto.

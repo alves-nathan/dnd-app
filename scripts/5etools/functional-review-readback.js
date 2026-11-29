@@ -125,8 +125,9 @@ function run(args){
  const r=verifyReviewDirectory(dir,plan,{snapshots:{main,homebrew:brew}});
  const residual=require('./functional-residual-inventory').buildResidualInventory(r.manifest);
  const scopeQueue=require('./functional-scope-review-queue').buildScopeReviewQueue(plan,r.manifest);
- require('./functional-homebrew-review-workflow').privateOutput(out,root,{pending:r.report,typedDependencies:r.dependencies,rawDependencies:r.rawDependencies,residual,scopeQueue});
- console.log(JSON.stringify({...r.summary,residual:residual.summary,scopeQueue:scopeQueue.summary}));
+ const attribution=require('./functional-attribution-worksheet').buildAttributionWorksheet(plan,r.manifest);
+ require('./functional-homebrew-review-workflow').privateOutput(out,root,{pending:r.report,typedDependencies:r.dependencies,rawDependencies:r.rawDependencies,residual,scopeQueue,attribution});
+ console.log(JSON.stringify({...r.summary,residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary}));
 }
 module.exports={verifyReviewDirectory,buildPendingReport};
 if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalReadbackFailed');process.exitCode=1;}}
