@@ -29,18 +29,24 @@ function fixture(){
 describe('private functional reference conversion',()=>{
  test('creates source scoped consultation and definition packs, keeps mechanical reference gaps explicit',()=>{
   const {plan,inputs}=fixture(),packs=buildReferencePacks(plan,inputs);
-  expect(packs).toHaveLength(3);
-  expect(validateReferencePacks(plan,packs).size).toBe(4);
+  expect(packs).toHaveLength(4);
+  expect(validateReferencePacks(plan,packs).size).toBe(5);
   const index=createReferenceIndex(plan,packs),found=index.search({query:'fixture chapter',sourceId:JSON.stringify(['main','FIX'])});
   expect(found.total).toBe(1);
   expect(index.get(found.results[0].id).content.entries[0].entries).toEqual(['Private fixture narrative']);
   expect(index.search({usage:'mechanicalReferencePending'}).results.map((r:any)=>r.kind)).toEqual(['disease']);
   expect(index.search({query:'Excluded'}).total).toBe(0);
   expect(index.search({query:'Brew'}).total).toBe(0);
+  expect(index.search({query:'Unknown collection'}).total).toBe(0);
+  const aux=index.search({usage:'auxiliaryPending'});
+  expect(aux.total).toBe(1);
+  expect(index.get(aux.results[0].id)).toMatchObject({usage:'auxiliaryPending',mechanicallyExecutable:false,content:{name:'Unknown collection'}});
   expect(index.search({limit:1,offset:1}).results).toHaveLength(1);
   const result=assembleReviewConversion(plan,[],stageImportV3,packs);
-  expect(result.manifest.counts).toMatchObject({selected:7,consultationReview:2,definitionSupportReview:1,mechanicalReferencePending:1,conversionPending:1,auxiliaryPending:1,homebrewPending:1,excluded:1,sharedSupportPending:1,referenceRecords:4,exportedItems:0});
-  expect(result.manifest.referenceFiles).toHaveLength(3);
+  expect(result.manifest.counts).toMatchObject({selected:7,consultationReview:2,definitionSupportReview:1,mechanicalReferencePending:1,conversionPending:1,auxiliaryPending:1,homebrewPending:1,excluded:1,sharedSupportPending:1,referenceRecords:5,exportedItems:0});
+  expect(result.manifest.referenceFiles).toHaveLength(4);
+  expect(result.manifest.pendingReview).toMatchObject({auxiliaryEvidenceRecords:1,byOwner:{'19A':2,'19A.3':1,'19C/19D':1},complete:false});
+  expect(result.manifest.ledger.find((r:any)=>r.status==='auxiliaryPending')).toMatchObject({referenceOutput:{usage:'auxiliaryPending'},pendingWork:[{code:'auxiliaryEvidencePreserved',owner:'19A'}]});
   expect(result.manifest.referenceValidation).toBe('inputBound');
   expect(result.manifest.runtimeEligible).toBe(false);
   expect(JSON.stringify(publicConversionSummary(result.manifest))).not.toContain('Private fixture narrative');
@@ -67,4 +73,24 @@ describe('private functional reference conversion',()=>{
    expect(fs.existsSync(bad)).toBe(false);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
  });
+});
+
+test('retains selected non-array support evidence, not source-less shared metadata',()=>{
+ const {plan,inputs}=fixture();
+ const value={fixture:['support']},descriptor={...plan.rows[8],sourceId:JSON.stringify(['main','FIX']),disposition:'included',valueFingerprint:digest(value)};
+ const body={...plan,rows:[...plan.rows.slice(0,8),descriptor]}, {fingerprint,...unsealed}=body;
+ const selected={...unsealed,fingerprint:digest(unsealed)},packs=buildReferencePacks(selected,[...inputs,{descriptor,value}]);
+ const index=createReferenceIndex(selected,packs),aux=index.search({usage:'auxiliaryPending'});
+ expect(aux.total).toBe(2);
+ const support=aux.results.find((r:any)=>r.kind==='_meta');
+ expect(index.get(support.id)).toMatchObject({provenance:{index:null,rootArray:false,lane:'supportMetadata'},content:value,mechanicallyExecutable:false});
+ expect(index.search({kind:'_meta'}).total).toBe(0);
+ expect(validateReferencePacks(selected,packs).size).toBe(6);
+ const result=assembleReviewConversion(selected,[],stageImportV3,packs);
+ expect(result.manifest.counts).toMatchObject({auxiliaryPending:2,referenceRecords:6});
+ expect(result.manifest.pendingReview.auxiliaryEvidenceRecords).toBe(2);
+ const changed=JSON.parse(JSON.stringify(packs)),p=changed.find((p:any)=>p.usage==='auxiliaryPending');
+ p.records.find((r:any)=>r.kind==='_meta').provenance.rootArray=true;
+ const {fingerprint:old,...packBody}=p;p.fingerprint=digest(packBody);
+ expect(()=>validateReferencePacks(selected,changed)).toThrow('functionalReferenceRecordInvalid');
 });

@@ -20,6 +20,22 @@ const seal=b=>({...b,fingerprint:digest(b)});
 const bump=(o,k)=>o[k]=(o[k]||0)+1;
 const sorted=a=>[...a].sort(cmp);
 const originFor=p=>p.origin==='5etools'?'main':p.origin==='homebrew'?'homebrew':null;
+// Routing is a backlog, not proof of completion. Unknown diagnostics stay
+// with conversion; a new diagnostic cannot silently be assigned downstream.
+const deferredReviewOwners=Object.freeze({
+ inheritedCrossOwnerGrantPending:'19D',explicitCrossOwnerGrantPending:'19D',
+ alternativeSpellAccessPending:'19C/19D',itemKindMigrationPending:'19B/19D',
+ itemKindCollisionReviewPending:'19B/19D',itemKindEvidenceConflictPending:'19A',
+ itemKindProjectionPending:'19A'
+});
+function pendingWorkFor(status,diagnostics,reference){
+ if(status==='partialReview')return diagnostics.map(code=>({code,owner:deferredReviewOwners[code]??'19A'}));
+ if(status==='mechanicalReferencePending')return [{code:'mechanicalReferencePending',owner:'19C/19D'}];
+ if(status==='auxiliaryPending')return [{code:reference?'auxiliaryEvidencePreserved':'auxiliaryInputNotPreserved',owner:'19A'}];
+ if(status==='conversionPending'||status==='validationBlocked')return [{code:status,owner:'19A'}];
+ if(status==='homebrewPending')return [{code:status,owner:'19A.3'}];
+ return [];
+}
 function collectMainRuns(main,plan){
  const {buildFunctionalIndexed}=require('./functional-indexed-converter');
  const authorizeVersion=plan?versionAuthorization(plan):undefined;
@@ -97,7 +113,8 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null){
  }
  const referenceOutputs=referencePacks===null?new Map():validateReferencePacks(plan,referencePacks);
  const references=referencePacks??[];
- const ledger=[],counts={selected:0,excluded:0,sourcePending:0,sharedSupportPending:0,convertedReview:0,partialReview:0,conversionPending:0,homebrewPending:0,auxiliaryPending:0,validationBlocked:0,consultationReview:0,definitionSupportReview:0,mechanicalReferencePending:0,emittedItems:all.length,exportedItems:valid?all.length:0,referenceRecords:referenceOutputs.size};
+ const ledger=[],pendingByOwner=Object.create(null);let auxiliaryEvidenceRecords=0;
+ const counts={selected:0,excluded:0,sourcePending:0,sharedSupportPending:0,convertedReview:0,partialReview:0,conversionPending:0,homebrewPending:0,auxiliaryPending:0,validationBlocked:0,consultationReview:0,definitionSupportReview:0,mechanicalReferencePending:0,emittedItems:all.length,exportedItems:valid?all.length:0,referenceRecords:referenceOutputs.size};
  for(const [key,r] of rows){
   const found=outputs.get(key)||[],diagnostics=sorted(diags.get(key)||[]),reference=referenceOutputs.get(key);
   assert(!reference||!found.length,'functionalReferenceMechanicalOverlap');
@@ -109,13 +126,16 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null){
    else status=r.origin==='homebrew'?'homebrewPending':r.lane==='resolverEntity'?'conversionPending':'auxiliaryPending';
   }
   bump(counts,status);
-  ledger.push({coordinate:key,sourceId:r.sourceId,inputFingerprint:r.valueFingerprint,lane:r.lane,status,outputs:found.sort((a,b)=>cmp(a.id,b.id)),...(reference?{referenceOutput:reference}:{}),...(r.versions?{versions:r.versions.map(v=>({...v,outputs:found.filter(o=>o.versionOrigin?.containerIndex===v.containerIndex&&o.versionOrigin?.implementation===v.implementation).map(o=>o.id)}))}:{}),diagnostics});
+  if(reference?.usage==='auxiliaryPending')auxiliaryEvidenceRecords++;
+  const pendingWork=pendingWorkFor(status,diagnostics,reference);
+  for(const owner of new Set(pendingWork.map(w=>w.owner)))bump(pendingByOwner,owner);
+  ledger.push({coordinate:key,sourceId:r.sourceId,inputFingerprint:r.valueFingerprint,lane:r.lane,status,...(pendingWork.length?{pendingWork}:{}),outputs:found.sort((a,b)=>cmp(a.id,b.id)),...(reference?{referenceOutput:reference}:{}),...(r.versions?{versions:r.versions.map(v=>({...v,outputs:found.filter(o=>o.versionOrigin?.containerIndex===v.containerIndex&&o.versionOrigin?.implementation===v.implementation).map(o=>o.id)}))}:{}),diagnostics});
  }
  assert(counts.selected===counts.convertedReview+counts.partialReview+counts.conversionPending+counts.homebrewPending+counts.auxiliaryPending+counts.validationBlocked+counts.consultationReview+counts.definitionSupportReview+counts.mechanicalReferencePending,'functionalConversionAccountingMismatch');
  const exported=valid?packs:[];
  const files=exported.map(pack=>({file:'pack-'+sha(pack.id)+'.v3.json',packId:pack.id,items:pack.items.length,sha256:sha(bytes(pack))}));
  const referenceFiles=references.map(pack=>({file:'reference-'+sha(pack.id)+'.json',packId:pack.id,records:pack.records.length,sha256:sha(bytes(pack))}));
- const manifest=seal({schemaVersion:'dnd-upstream-functional-conversion.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,corpus:plan.bindings.corpus,scope:plan.bindings.scope},converterStages:sorted(stages),counts,validation:{status:all.length?(valid?'stagingValid':'stagingBlocked'):'noOutputs',codes:validationCodes},files,referenceFiles,referenceValidation:referencePacks===null?'notRun':'inputBound',ledger,scope:'privateReviewPacksOnly',bootstrapRequired:true,activation:'review-required',runtimeEligible:false,complete:false,executable:false});
+ const manifest=seal({schemaVersion:'dnd-upstream-functional-conversion.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,corpus:plan.bindings.corpus,scope:plan.bindings.scope},converterStages:sorted(stages),counts,pendingReview:{auxiliaryEvidenceRecords,byOwner:pendingByOwner,complete:false},validation:{status:all.length?(valid?'stagingValid':'stagingBlocked'):'noOutputs',codes:validationCodes},files,referenceFiles,referenceValidation:referencePacks===null?'notRun':'inputBound',ledger,scope:'privateReviewPacksOnly',bootstrapRequired:true,activation:'review-required',runtimeEligible:false,complete:false,executable:false});
  return {manifest,packs:exported,referencePacks:references};
 }
 function convertSelectedCorpus(main,homebrew,inventory,draft,selection,validate,observe=()=>{}){
@@ -133,7 +153,7 @@ function convertSelectedCorpus(main,homebrew,inventory,draft,selection,validate,
  return assembleReviewConversion(plan,runs,validate,references);
 }
 function publicConversionSummary(m){
- return {schemaVersion:m.schemaVersion,commits:m.commits,counts:m.counts,validation:m.validation.status,packCount:m.files.length,referencePackCount:m.referenceFiles?.length??0,fingerprint:m.fingerprint,complete:false,runtimeEligible:false};
+ return {schemaVersion:m.schemaVersion,commits:m.commits,counts:m.counts,pendingReview:m.pendingReview,validation:m.validation.status,packCount:m.files.length,referencePackCount:m.referenceFiles?.length??0,fingerprint:m.fingerprint,complete:false,runtimeEligible:false};
 }
 function writePrivateReviewConversion(result,out,root){
  const parent=fs.realpathSync(path.dirname(path.resolve(out))),repo=fs.realpathSync(root),relative=path.relative(repo,parent);

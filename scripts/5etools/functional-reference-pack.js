@@ -22,8 +22,10 @@ function referenceUsage(r){
   if(consultation.has(r.kind))return 'consultation';
  }
  if(r.lane==='otherCollection'&&fluff.has(r.kind)&&/(?:^|\/)fluff-[^/]+\.json$/.test(r.path))return 'consultation';
- // Shared source-less metadata, unfamiliar root keys and mechanical kinds
- // handled by canonical converters remain outside this projection.
+ // Retain selected auxiliary input as private evidence, not consultation or
+ // canonical mechanics. Unselected/shared-source records remain excluded.
+ // Resolver-root kinds remain the responsibility of the canonical converters.
+ if(['otherCollection','unscannedEntity','supportMetadata','supportValue','publicationSection','publicationIndex'].includes(r.lane))return 'auxiliaryPending';
  return null;
 }
 function titleOf(r,value){
@@ -41,8 +43,8 @@ function recordFor(r,value,commit){
  assert(usage&&digest(value)===r.valueFingerprint,'functionalReferenceInputMismatch');
  const source=JSON.parse(r.sourceId);
  assert(Array.isArray(source)&&source.length===2&&source[0]===r.origin&&nonempty(source[1])&&sourceKey(r)===r.sourceId,'functionalReferenceSourceInvalid');
- assert(nonempty(r.path)&&!r.path.startsWith('/')&&!r.path.includes('\\')&&r.path.split('/').every(x=>x&&x!=='.'&&x!=='..')&&nonempty(r.kind)&&Number.isSafeInteger(r.index)&&r.index>=0&&r.rootArray===true,'functionalReferenceCoordinateInvalid');
- const provenance={origin:r.origin,commit,blob:r.blob,path:r.path,kind:r.kind,index:r.index,attribution:r.attribution??'unrecorded',inputFingerprint:r.valueFingerprint};
+ assert(nonempty(r.path)&&!r.path.startsWith('/')&&!r.path.includes('\\')&&r.path.split('/').every(x=>x&&x!=='.'&&x!=='..')&&nonempty(r.kind)&&(r.rootArray===true&&Number.isSafeInteger(r.index)&&r.index>=0||usage==='auxiliaryPending'&&r.rootArray===false&&r.index===null),'functionalReferenceCoordinateInvalid');
+ const provenance={origin:r.origin,commit,blob:r.blob,path:r.path,kind:r.kind,index:r.index,attribution:r.attribution??'unrecorded',inputFingerprint:r.valueFingerprint,...(usage==='auxiliaryPending'?{lane:r.lane,rootArray:r.rootArray}:{})};
  return {id:'upstream:reference:'+digest([r.sourceId,coordinate(r)]),sourceId:r.sourceId,kind:r.kind,usage,title:titleOf(r,value),provenance,content:clone(value),activation:'review-required',mechanicallyExecutable:false};
 }
 function packId(sourceId,usage){return 'upstream:reference-pack:'+digest([sourceId,usage]);}
@@ -96,7 +98,7 @@ function createReferenceIndex(plan,packs){
   search({query='',sourceId,kind,usage,limit=50,offset=0}={}){
    assert(typeof query==='string'&&Number.isSafeInteger(limit)&&limit>=1&&limit<=200&&Number.isSafeInteger(offset)&&offset>=0,'functionalReferenceQueryInvalid');
    const q=query.trim().toLowerCase();
-   const matches=searchable.filter(({r,key})=>(!sourceId||r.sourceId===sourceId)&&(!kind||r.kind===kind)&&(!usage||r.usage===usage)&&(!q||key.includes(q)))
+   const matches=searchable.filter(({r,key})=>(!sourceId||r.sourceId===sourceId)&&(!kind||r.kind===kind)&&(usage?r.usage===usage:r.usage!=='auxiliaryPending')&&(!q||key.includes(q)))
     .map(({r})=>r).sort((a,b)=>cmp(a.title.toLowerCase(),b.title.toLowerCase())||cmp(a.id,b.id));
    return {total:matches.length,results:matches.slice(offset,offset+limit).map(({id,title,sourceId,kind,usage,provenance})=>({id,title,sourceId,kind,usage,provenance:clone(provenance)}))};
   }
