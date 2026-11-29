@@ -306,3 +306,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_34.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_34.md)
 ## Handoff 19A.2h.4d.26a
 
 Ver atualização em [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_34.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_34.md). Corrige tipagem Iterable de referências externas; ensaio anterior recuperou Net, Quality falhou no typecheck. Próxima 19A.2h.4d.27 após CI verde.
+
+
+## Handoff 19A.2h.4d.27
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_35.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_35.md). Raridade unknown em bases tipadas reconhecida como mundana por evidência upstream; variantes elegíveis e barding preservam proveniência. Próxima 19A.2h.4d.28: medir delta, transforms e classificação/identidade restantes. A3/A4/A5 pendentes.

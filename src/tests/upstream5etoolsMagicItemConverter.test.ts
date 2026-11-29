@@ -216,3 +216,45 @@ describe('functional item selected caption and prose replacement',()=>{
   expect(stageImportV3(pack).ok).toBe(true);
  });
 });
+
+describe('functional typed base item with upstream unknown rarity',()=>{
+ const {buildFunctionalItems}=require('../../scripts/5etools/functional-item-converter');
+ const blade={...base,source:'PHB',edition:'classic',type:'M',rarity:'unknown'};
+ const armor={name:'Fixture Unknown Armor',source:'PHB',edition:'classic',type:'MA',armor:true,ac:14,rarity:'unknown',value:1000,weight:10};
+ const enchant={...template,inherits:{...template.inherits,source:'DMG'}};
+ const mount={name:'Fixture Mount Unknown',requires:[{armor:true}],inherits:{source:'PHB',type:'TAH',rarity:'none',nameSuffix:' Mount',barding:true,valueMult:4,weightMult:2,valueExpression:'[[baseItem.value]] * 4',weightExpression:'[[baseItem.weight]] * 2'}};
+ const pick=(kind:string,index:number,code:string)=>({path:kind==='baseitem'?'data/items-base.json':kind==='item'?'data/items.json':'data/magicvariants.json',kind,index,sourceId:JSON.stringify(['main',code])});
+ test('emits mundane typed bases and eligible variants without overwriting rarity or provenance',()=>{
+  const bases=[blade,armor],before=JSON.stringify(bases);
+  const r=buildFunctionalItems(fixture([enchant,mount],[],bases),[pick('baseitem',0,'PHB'),pick('baseitem',1,'PHB'),pick('magicvariant',0,'DMG'),pick('magicvariant',1,'PHB')]);
+  expect(r.equipment.counts.PHB).toMatchObject({inputs:3,convertedRows:3,blockedRows:0,outputs:3,variantCandidates:1,variantBlocked:0});
+  expect(r.magic.counts.DMG).toMatchObject({inputs:1,convertedRows:1,outputs:1,variantCandidates:1,variantBlocked:0});
+  const pack=r.equipment.packs[0],direct=pack.items.filter((i:any)=>i.kind!=='equipment');
+  expect(direct.map((i:any)=>i.kind).sort()).toEqual(['armor','weapon']);
+  for(const i of direct){
+   expect(i.payload.mechanics.upstreamItem.rarity).toBe('unknown');
+   expect(i.metadata.itemClassificationEvidence).toMatchObject({field:'rarity',value:'unknown',activation:'review-required'});
+   expect(i.metadata.reviewCodes).toContain('unknownBaseRarityPending');
+  }
+  const barding=pack.items.find((i:any)=>i.kind==='equipment'),variant=r.magic.packs[0].items[0];
+  expect(barding.payload).toMatchObject({cost:{amount:40,unit:'GP'},weight:20,mechanics:{baseItem:{rarity:'unknown'}}});
+  for(const i of [barding,variant]){
+   expect(i.metadata.variantBase.classificationEvidence).toMatchObject({value:'unknown',activation:'review-required'});
+   expect(i.metadata.reviewCodes).toContain('unknownBaseRarityPending');
+  }
+  expect(variant.payload.rarity).toBe('uncommon');
+  expect(stageImportV3(pack).ok).toBe(true);
+  expect(stageImportV3(r.magic.packs[0]).ok).toBe(true);
+  expect(JSON.stringify(bases)).toBe(before);
+ });
+ test('does not confuse magical rarity or conflicting and untyped records with eligible bases',()=>{
+  for(const extra of [{rarity:'unknown (magic)'},{rarity:'rare'},{wondrous:true},{magic:true},{reqAttune:true},{weapon:false},{armor:true},{type:'G'}]){
+   const r=buildFunctionalItems(fixture([enchant],[],[{...blade,...extra}]),[pick('baseitem',0,'PHB'),pick('magicvariant',0,'DMG')]);
+   expect(r.equipment.packs).toEqual([]);
+   expect(r.magic.counts.DMG).toMatchObject({outputs:0,blockedRows:1});
+  }
+  const r=buildFunctionalItems(fixture([],[blade],[]),[pick('item',0,'PHB')]);
+  expect(r.magic.counts.PHB).toMatchObject({outputs:1});
+  expect(r.magic.packs[0].items[0].kind).toBe('magicItem');
+ });
+});

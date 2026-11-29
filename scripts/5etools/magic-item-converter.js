@@ -89,7 +89,7 @@ function expand(base,t,options={}){
   // Expressions, multiplier and special merges are not simulated.
   const optIn=['valueExpression','weightExpression','resist','immune','vulnerable','conditionImmune'];
   const barding=options.functional===true&&isBardingTemplate(t);
-  if(barding&&(base.armor!==true||base.rarity!=='none'||typeof base.type!=='string'||!['LA','MA','HA'].includes(base.type.split('|')[0])||
+  if(barding&&(base.armor!==true||(base.rarity!=='none'&&!(options.functionalUnknownBase===true&&base.rarity==='unknown'))||typeof base.type!=='string'||!['LA','MA','HA'].includes(base.type.split('|')[0])||
      base.weapon===true||Object.keys(h).some(k=>!['nameSuffix','nameRemove','source','page','srd','basicRules','type','rarity','weightMult','weightExpression','valueMult','valueExpression','barding','entries'].includes(k))))fail('unsupportedVariantTransform');
   if(Object.keys(h).some(k=>!safeKey(k)||!barding&&['valueMult','weightMult','barding'].includes(k)||!options.functional&&optIn.includes(k)))fail('unsupportedVariantTransform');
   if(options.functional&&['value','weight'].some(k=>own(h,k)&&own(h,k+'Expression')))fail('unsupportedVariantTransform');

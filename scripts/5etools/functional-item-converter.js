@@ -13,6 +13,13 @@ const bump=(o,k)=>o[k]=(o[k]||0)+1;
 const fail=code=>{throw Object.assign(Error(code),{code});};
 const rarities=new Set(['common','uncommon','rare','very rare','legendary','artifact','varies','unknown','unknown (magic)']);
 const mundane=e=>e.rarity==='none'||e.mundane===true&&e.rarity===undefined;
+// Pinned Renderer.item.isMundane treats exact "unknown" as mundane,
+// distinct from "unknown (magic)". Start with typed base records only:
+// already emitted concrete items and variant identities need separate review.
+const unknownMundaneBase=(r,e)=>r.kind==='baseitem'&&e.rarity==='unknown'&&
+ e.wondrous!==true&&e.magic!==true&&e.mundane!==false&&e.reqAttune===undefined&&
+ (e.weapon===true&&e.armor!==true&&['M','R'].includes(e.type?.split?.('|')[0])||
+  e.armor===true&&e.weapon!==true&&['LA','MA','HA','S'].includes(e.type?.split?.('|')[0]));
 const magical=e=>rarities.has(norm(e.rarity))||e.wondrous===true&&e.rarity!=='none';
 const knownEra=e=>e==='2014'||e==='2024';
 const edition=e=>e==='2014'?'classic':e==='2024'?'one':undefined;
@@ -65,7 +72,7 @@ function buildFunctionalItems(snapshot,selection){
   const c=summary(mode,r.entity.source);bump(c.blockCodes,reason);
   results[mode].diagnostics.push({source:r.entity.source,kind:r.kind,path:r.path,index:r.index,code:reason,...(modifierDiagnostic?{modifierDiagnostic}:{}),...(baseRecord?{base:{path:baseRecord.path,index:baseRecord.index,blob:baseRecord.blob}}:{})});
  };
- const modeOf=r=>r.kind==='magicvariant'?'magic':magical(r.entity)?'magic':'equipment';
+ const modeOf=r=>r.kind==='magicvariant'?'magic':magical(r.entity)&&!unknownMundaneBase(r,r.entity)?'magic':'equipment';
  for(const r of bases){
   try{resolvedBases.push({r,resolved:resolver.resolve(r)});}
   catch(err){resolvedBases.push({r,error:err.code||'baseResolutionPending',modifierDiagnostic:safeModifierDiagnostic(err.modifierDiagnostic)});}
@@ -77,15 +84,17 @@ function buildFunctionalItems(snapshot,selection){
    const resolved=resolver.resolve(r),e=resolved.entity;
    if(e.source!==r.entity.source)fail('itemSourceMismatch');
    if(r.kind!=='magicvariant'){
+    const unknownBase=unknownMundaneBase(r,e);
     if(mundane(e)&&magical(e))fail('itemClassificationConflict');
-    if(mundane(e))mode='equipment';
+    if(mundane(e)||unknownBase)mode='equipment';
     else if(magical(e)&&r.kind==='item')mode='magic';
     else fail('itemClassificationPending');
     entry.mode=mode;
     projected=sourceFor(e,mode);
     const item=mode==='equipment'?eq.convertItem(r,resolved,projected.source,defs,snapshot.commit,{functional:true}):magic.convert(r,e,projected.source,defs,snapshot.commit,{lineage:resolved.lineage});
     retainStructuralEvidence(item,resolved);
-    entry.items.push(mergeReview(item,projected));
+    if(unknownBase)item.metadata.itemClassificationEvidence={field:'rarity',value:'unknown',basis:'upstreamMundanePredicateAndTypedBaseItem',activation:'review-required'};
+    entry.items.push(mergeReview(item,projected,unknownBase?['unknownBaseRarityPending']:[]));
     if(resolved.versions?.length){entry.blocked=true;diagnostic(mode,r,'nestedVersionExpansionPending');}
    }else{
     const barding=magic.isBardingTemplate(e);
@@ -113,8 +122,9 @@ function buildFunctionalItems(snapshot,selection){
      try{
       if(baseEntry.error)throw Object.assign(Error(baseEntry.error),{code:baseEntry.error,modifierDiagnostic:baseEntry.modifierDiagnostic});
       if(!knownEra(templateEra)||!knownEra(baseEra))fail('variantEditionPending');
-      if(!mundane(b))fail('variantBaseClassificationPending');
-      const expanded=magic.expand(b,t,{functional:true});
+      const unknownBase=unknownMundaneBase(br,b);
+      if(!mundane(b)&&!unknownBase)fail('variantBaseClassificationPending');
+      const expanded=magic.expand(b,t,{functional:true,functionalUnknownBase:unknownBase});
       if(expanded.source!==e.source)fail('variantSourceMismatch');
       const item=barding?eq.convertItem(r,{entity:expanded,lineage:resolved.lineage},projected.source,defs,snapshot.commit,{functionalBarding:true}):
         magic.convert(r,expanded,projected.source,defs,snapshot.commit,{template:e,base:b,baseIndex:br.index,baseBlob:br.blob,lineage:resolved.lineage});
@@ -127,6 +137,7 @@ function buildFunctionalItems(snapshot,selection){
       // Preserve exact base provenance and both copy lineages. The existing
       // stable ID remains template identity + base identity.
       item.metadata.variantBase={...item.metadata.variantBase,path:br.path,blob:br.blob,index:br.index,lineage:baseEntry.resolved.lineage};
+      if(unknownBase)item.metadata.variantBase.classificationEvidence={field:'rarity',value:'unknown',basis:'upstreamMundanePredicateAndTypedBaseItem',activation:'review-required'};
       retainStructuralEvidence(item,resolved);
       if(baseEntry.resolved.versions?.length){
        item.metadata.variantBase.versionContainer=baseEntry.resolved.versions;
@@ -134,7 +145,7 @@ function buildFunctionalItems(snapshot,selection){
       }
       const transforms=['valueExpression','weightExpression','resist','immune','vulnerable','conditionImmune'].filter(k=>Object.hasOwn(e.inherits,k));
       if(transforms.length)item.metadata.variantTransformEvidence={fields:transforms,policy:barding?'explicitMountArmorArithmetic':'literalArithmeticAndFlatDamageTypeMerge',activation:'review-required'};
-      entry.items.push(mergeReview(item,projected,['variantBaseDependencyPending',...(transforms.length?['variantTransformSemanticsPending']:[])]));
+      entry.items.push(mergeReview(item,projected,['variantBaseDependencyPending',...(unknownBase?['unknownBaseRarityPending']:[]),...(transforms.length?['variantTransformSemanticsPending']:[])]));
      }catch(err){entry.blocked=true;c.variantBlocked++;diagnostic(mode,r,err.code||'variantConversionError',br,err);}
     }
     if(resolved.versions?.length){entry.blocked=true;diagnostic(mode,r,'nestedVersionExpansionPending');}
