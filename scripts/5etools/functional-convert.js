@@ -33,7 +33,7 @@ function pendingWorkFor(status,diagnostics,reference){
  if(status==='mechanicalReferencePending')return [{code:'mechanicalReferencePending',owner:'19C/19D'}];
  if(status==='auxiliaryPending')return [{code:reference?'auxiliaryEvidencePreserved':'auxiliaryInputNotPreserved',owner:'19A'}];
  if(status==='conversionPending'||status==='validationBlocked')return [{code:status,owner:'19A'}];
- if(status==='homebrewPending')return [{code:status,owner:'19A.3'}];
+ if(status==='homebrewPending')return (diagnostics.length?diagnostics:[status]).map(code=>({code,owner:'19A.3'}));
  return [];
 }
 function collectMainRuns(main,plan){
@@ -62,13 +62,13 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null){
   list.push(key);byFileIndex.set(k,list);
  }
  for(const run of runs){
-  const {stage,kinds,result}=run;
-  assert(!stages.has(stage)&&Array.isArray(kinds)&&result.commit===plan.commits.main&&result.activation==='review-required','functionalConversionRunMismatch');stages.add(stage);
+  const {stage,kinds,result}=run,runOrigin=run.origin??'main';
+  assert(['main','homebrew'].includes(runOrigin)&&!stages.has(stage)&&Array.isArray(kinds)&&result.commit===plan.commits[runOrigin]&&result.activation==='review-required','functionalConversionRunMismatch');stages.add(stage);
   for(const d of result.diagnostics??[]){
    if(typeof d.code!=='string'||typeof d.path!=='string'||!Number.isSafeInteger(d.index))continue;
-   for(const k of byFileIndex.get(JSON.stringify(['main',d.path,d.index]))||[]){
+   for(const k of byFileIndex.get(JSON.stringify([runOrigin,d.path,d.index]))||[]){
     const r=rows.get(k);
-    if(r.disposition!=='included'||d.kind&&d.kind!==r.kind||d.source&&JSON.stringify(['main',d.source])!==r.sourceId)continue;
+    if(r.disposition!=='included'||d.kind&&d.kind!==r.kind||d.source&&JSON.stringify([runOrigin,d.source])!==r.sourceId)continue;
     const s=diags.get(k)||new Set();s.add(d.code);diags.set(k,s);
    }
   }
@@ -80,7 +80,14 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null){
     const p=item.provenance,origin=originFor(p??{});
     let kind;try{kind=JSON.parse(p.entityKey)[0];}catch{throw Error('functionalConversionProvenanceInvalid');}
     const k=coord(origin,p.path,kind,p.index),r=rows.get(k);
-    assert(origin==='main'&&p.commit===plan.commits.main&&r&&r.blob===p.blob&&(item.metadata?.versionOrigin?verifyVersionOutput(r,item):r.sourceId===JSON.stringify([origin,p.sourceCode]))&&item.source.id==='upstream:main:'+p.sourceCode&&kinds.includes(item.kind)&&item.source?.status==='needsReview'&&item.source.id===pack.source.id,'functionalConversionProvenanceMismatch');
+    assert(origin===runOrigin&&p.commit===plan.commits[runOrigin]&&r&&r.blob===p.blob&&(item.metadata?.versionOrigin?origin==='main'&&verifyVersionOutput(r,item):r.sourceId===JSON.stringify([origin,p.sourceCode]))&&kinds.includes(item.kind)&&item.source?.status==='needsReview'&&item.source.id===pack.source.id,'functionalConversionProvenanceMismatch');
+    if(origin==='main')assert(item.source.id==='upstream:main:'+p.sourceCode,'functionalConversionProvenanceMismatch');
+    else {
+     const b=r.homebrewReview;
+     assert(r.disposition==='included'&&b&&b.path===p.path&&b.blob===p.blob&&item.source.id===b.sourceId&&item.source.contentType===b.classification&&item.source.rulesEra===b.rulesEra&&
+      item.identity.precedenceScope==='homebrew-source:'+b.sourceId&&item.source.precedenceScope===item.identity.precedenceScope&&item.id===require('./homebrew-policy').physicalCandidateId({kind,key:p.entityKey})&&
+      digest(item.metadata?.homebrewReview)===digest(b)&&item.metadata?.homebrewPolicy?.classificationProvisional===false&&pack.metadata.distribution==='blocked'&&pack.metadata.localOnly===true,'functionalHomebrewOutputBindingMismatch');
+    }
     assert(typeof item.id==='string'&&!ids.has(item.id),'functionalConversionDuplicateItem');
     ids.add(item.id);
     if(r.disposition!=='included')continue;
@@ -156,6 +163,7 @@ function convertSelectedCorpus(main,homebrew,inventory,draft,selection,validate,
  const references=buildReferencePacks(plan,readSelectedFunctionalInputs(main,homebrew,inventory,draft,selection,plan));
  observe('mechanicalConversion');
  const runs=collectMainRuns(main,plan);
+ if(plan.rows.some(r=>r.origin==='homebrew'&&r.disposition==='included'&&r.lane==='resolverEntity'))runs.push(require('./functional-homebrew-converter').collectFunctionalHomebrew(main,homebrew,plan,runs,validate));
  observe('mechanicalRuns',runs);
  observe('jointStaging');
  return assembleReviewConversion(plan,runs,validate,references);

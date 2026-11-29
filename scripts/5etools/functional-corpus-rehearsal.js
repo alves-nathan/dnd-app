@@ -88,8 +88,16 @@ function main(args){
   const baseline=buildBaseline(main,brew,{asOf:lock.asOf,runtime:readRuntimeProfile(path.join(root,'assets/catalog-v4.8.0/runtime-bundle-v4.8.0.json')),validate:loadStagingValidator(root)});
   observe('corpusDraft');
   const draft=buildPinnedFunctionalCorpus(main,brew,baseline,application);
-  // Synthetic review scope, not an owner approval. No Brew activation.
-  const selection=prepareFunctionalSelection(draft,{mainPolicy:'allObservedMain',reason:'disposable full Main conversion rehearsal'}).selection;
+  // Disposable review of one complete pinned source; never a real approval
+  // or distribution/runtime authorization. All rows in that source count.
+  const code='9F',pathInBrew=brew.readJson('_generated/index-sources.json')[code];
+  const f=brew.readJson(pathInBrew),source=f._meta.sources.find(s=>s.json===code);
+  assert(source&&f._meta.edition==='classic','functionalRehearsalBrewFixtureMismatch');
+  const selection=prepareFunctionalSelection(draft,{mainPolicy:'allObservedMain',homebrewSourceIds:[JSON.stringify(['homebrew',code])],reason:'disposable Main and one complete Homebrew source review rehearsal'}).selection;
+  const {sourceId}=require('./homebrew-policy');
+  const hints=o=>['license','licence','copyright','permissions','rights'].filter(k=>Object.hasOwn(o,k)).map(field=>({field,value:o[field]}));
+  selection.homebrewReviewDecisions=[{sourceId:sourceId(code),fingerprint:digest({commits:{main:main.commit,homebrew:brew.commit},path:pathInBrew,blob:brew.files.get(pathInBrew),source,metaEdition:f._meta.edition,licenseHints:[...hints(f._meta),...hints(source)]}),
+   mainCommit:main.commit,homebrewCommit:brew.commit,approved:true,reviewer:'disposable-ci-fixture',evidence:'synthetic review gate test only',classification:'homebrew',rulesEra:'2014',usagePolicy:'localReviewOnly'}];
   const draftPath=path.join(temp,'draft.json'),selectionPath=path.join(temp,'selection.json'),out=path.join(temp,'review');
   fs.writeFileSync(draftPath,JSON.stringify(draft),{flag:'wx',mode:0o600});
   fs.writeFileSync(selectionPath,JSON.stringify(selection),{flag:'wx',mode:0o600});
@@ -97,10 +105,11 @@ function main(args){
   const manifest=run([mainDir,brewDir,draftPath,selectionPath,out],{observe,print:()=>{}});
   observe('readback');
   const readback=verifyPrivateReadback(out,manifest),summary=summarizeLedger(manifest);
-  console.log(JSON.stringify({phase:'completed',scope:'disposableMainReviewOnly',summary,readback,complete:false,runtimeEligible:false}));
+  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndOneBrewSourceReviewOnly',summary,readback,complete:false,runtimeEligible:false}));
   // Staging failures must be visible to CI, but known coverage gaps are
   // reported rather than asserting a false completion gate.
   assert(manifest.validation.status==='stagingValid'&&readback.items>0&&readback.references>0,'functionalRehearsalStagingBlocked');
+  assert((summary.byOrigin.homebrew.convertedReview||0)>0&&(summary.byOrigin.homebrew.homebrewPending||0)>0,'functionalRehearsalBrewCoverageMissing');
  }catch(e){
   console.error(JSON.stringify({phase,error:typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalRehearsalUnexpectedError',complete:false,runtimeEligible:false}));
   process.exitCode=1;

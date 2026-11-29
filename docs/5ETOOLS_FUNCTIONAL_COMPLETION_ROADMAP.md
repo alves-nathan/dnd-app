@@ -346,3 +346,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_40.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_40.md)
 ## Handoff 19A.3a
 
 Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_REVIEW.md](5ETOOLS_FUNCTIONAL_HOMEBREW_REVIEW.md). Aprovação Homebrew vinculada a seleção e snapshot; referências privadas aprovadas, entidades canônicas pendentes. Próxima 19A.3b: conversores canônicos e dependências qualificadas. Backlog Main preservado, gate 19A aberto.
+
+
+## Handoff 19A.3b
+
+Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_CONVERSION.md](5ETOOLS_FUNCTIONAL_HOMEBREW_CONVERSION.md). Conversão canônica não amostrada de subset autônomo spell/feat/equipment; staging conjunto, aprovação por fonte, ensaio descartável de fonte completa. Próxima 19A.3c: ampliar dependências e famílias. Gate 19A aberto.
