@@ -7,7 +7,8 @@ const {readBrewManifest,physicalCandidateId}=require('./homebrew-policy');
 const {convertCandidate,makeExplicitIndex,packFor,sourceProjection}=require('./homebrew-pilot');
 const feature=require('./feature-converter');
 const {compilePrerequisite}=require('./semantic-eligibility');
-const {definitionIndex}=require('./equipment-converter');
+const equipment=require('./equipment-converter'),magic=require('./magic-item-converter');
+const {definitionIndex}=equipment;
 const {extractReferences}=require('./reference-index');
 const {inlineEdges,spellLists}=require('./tag-uid-preview');
 const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
@@ -15,7 +16,50 @@ const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const fail=code=>{throw Object.assign(Error(code),{code});};
 const featureKinds=new Set(['feat','optionalfeature']);
 const supported=new Set(['spell','feat','optionalfeature','item','baseitem']);
-const canonicalKinds=['spell','feat','feature','equipment'];
+const itemKinds=new Set(['item','baseitem']);
+const canonicalKinds=['spell','feat','feature','equipment','weapon','armor','magicItem'];
+const magicalRarities=new Set(['common','uncommon','rare','very rare','legendary','artifact','varies','unknown (magic)']);
+function itemProjection(raw,s,meta,defs,commit){
+ const e=raw.entity;
+ if(['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k)))fail('copyOrVariantPending');
+ if(e.reprintedAs?.length||e.additionalSources?.length||e.otherSources?.length)fail('publicationRelationshipPending');
+ // Currency conversions are file-defined; never interpret their values as CP.
+ if(Object.hasOwn(e,'currencyConversion'))fail('homebrewCurrencyConversionPending');
+ const source=sourceProjection(s,meta),type=typeof e.type==='string'?e.type.split('|'):[],kind=equipment.classify(e);
+ const typeKey=type.length===1?JSON.stringify([type[0].toLowerCase(),'phb']):type.length===2?JSON.stringify(type.map(v=>v.trim().toLowerCase())):null;
+ const knownType=typeKey!==null&&!!defs.types.get(typeKey);
+ const magicEvidence=e.wondrous===true||e.magic===true||e.reqAttune===true||typeof e.reqAttune==='string'&&e.reqAttune.trim().length>0;
+ const mundane=e.rarity==='none'||e.mundane===true&&e.rarity===undefined;
+ const unknown=e.rarity==='unknown'&&knownType&&!magicEvidence&&e.mundane!==false;
+ const magical=magicalRarities.has(e.rarity)||e.rarity===undefined&&magicEvidence;
+ if((mundane||unknown)&&magicEvidence||magical&&e.mundane===true||e.weapon===true&&e.armor===true)fail('homebrewItemClassificationConflict');
+ let item;
+ if(mundane||unknown){
+  // A legacy unqualified type uses the canonical PHB default only for
+  // reviewed classic records; other editions require an explicit UID.
+  if(!knownType||type.length===1&&source.rulesEra!=='2014')fail('homebrewItemTypePending');
+  if(kind==='weapon'&&!['M','R'].includes(type[0])||kind==='armor'&&!['LA','MA','HA','S'].includes(type[0]))fail('homebrewItemClassificationConflict');
+  item=equipment.convertItem(raw,{entity:e,lineage:[]},source,defs,commit,{functional:true});
+ }else if(magical&&raw.kind==='item')item=magic.convert(raw,e,source,defs,commit);
+ else fail('homebrewItemClassificationPending');
+ item.id=physicalCandidateId(raw);
+ item.precedence={relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[],basis:'homebrewEditorialReviewPending'};
+ item.provenance={...item.provenance,origin:'homebrew',repository:'TheGiddyLimit/homebrew',commit,resolverVersion:'19A.3c.2'};
+ item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked',...(unknown?['unknownItemRarityPending']:[])])].sort(cmp),
+  homebrewPolicy:{sourceId:s.id,sourceFingerprint:s.fingerprint,classification:s.classification,classificationProvisional:false,distribution:'blocked',activation:'review-required'},
+  homebrewItemClassification:{basis:unknown?'typedUnknownMundaneReview':mundane?'explicitMundane':'explicitMagicalEvidence',kind:item.kind,activation:'review-required'}};
+ return item;
+}
+function itemReview(item,edges){
+ const raw=item.payload.mechanics.upstreamItem,notes=item.metadata.reviewCodes,codes=new Set();
+ const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,
+  ...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.targetId&&e.status==='resolvedIdentity'?{targetId:e.targetId}:{}),activation:'review-required'}));
+ if(item.kind==='magicItem'||notes.some(n=>['unknownItemRarityPending','weaponUsageReviewRequired','propertyReferencePending','masteryReferencePending','conditionalMasteryPending','ammunitionReferencePending','baseEquipmentPending','heavyArmorNegativeDexRuntimeReview'].includes(n))||
+  ['bonusAc','bonusWeapon','bonusWeaponAttack','bonusWeaponDamage','packContents','additionalEntries','charges','recharge','attachedSpells','reload'].some(k=>Object.hasOwn(raw,k)))codes.add('homebrewItemMechanicsReviewPending');
+ if(links.some(e=>e.status!=='resolvedIdentity'))codes.add('homebrewItemReferencePending');
+ if(codes.size)item.metadata.homebrewItemReview={activation:'review-required',runtimeEligible:false,links,reviewCodes:notes};
+ return [...codes].sort(cmp);
+}
 function featureProjection(raw,s,meta,commit){
  const e=raw.entity;
  if(['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k)))fail('copyOrVariantPending');
@@ -65,8 +109,17 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
  });
  const index=makeExplicitIndex(records,mainItems),base=main.readJson('data/items-base.json');
  // Only exact selected item-type definitions may be consumed.
- const types=(base.itemType??[]).filter((e,i)=>rows.get(coord({origin:'main',path:'data/items-base.json',kind:'itemType',index:i}))?.disposition==='included');
- const defs={types:definitionIndex(types,'abbreviation'),properties:new Map(),masteries:new Map()};
+ const selectedDefinitions=(kind,key)=>definitionIndex((base[kind]??[]).filter((e,i)=>rows.get(coord({origin:'main',path:'data/items-base.json',kind,index:i}))?.disposition==='included'),key);
+ const defs={types:selectedDefinitions('itemType','abbreviation'),properties:selectedDefinitions('itemProperty','abbreviation'),masteries:selectedDefinitions('itemMastery','name')};
+ // Never let an identically qualified Brew definition silently acquire a
+ // Main projection. Custom definitions remain reference evidence for now.
+ for(const r of records.filter(r=>r.origin==='homebrew')){
+  const spec={itemType:['types','abbreviation'],itemProperty:['properties','abbreviation'],itemMastery:['masteries','name']}[r.kind];
+  if(spec&&typeof r.entity[spec[1]]==='string'&&typeof r.entity.source==='string'){
+   const k=JSON.stringify([r.entity[spec[1]].trim().toLowerCase(),r.entity.source.trim().toLowerCase()]);
+   if(defs[spec[0]].has(k))defs[spec[0]].set(k,null);
+  }
+ }
  const used=new Set(mainItems.map(i=>i.id)),groups=new Map();
  for(const row of eligible.sort((a,b)=>cmp(coord(a),coord(b)))){
   counts.attempted++;
@@ -81,20 +134,21 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    if(file.dependencies.length)fail('homebrewFileDependencyPending');
    const s={id:binding.sourceId,code:source,fingerprint:binding.sourceFingerprint,classification:binding.classification,rulesEra:binding.rulesEra,
     precedenceScope:'homebrew-source:'+binding.sourceId,publication:{precision:'unknown',date:null,year:null,evidence:'publication-not-established'},review:{usagePolicy:'localReviewOnly'}};
-   const isFeature=featureKinds.has(raw.kind);
-   const item=isFeature?featureProjection(raw,s,declaration.metadata,brew.commit):convertCandidate(raw,{entity:raw.entity,lineage:[]},s,declaration.metadata,{index,defs,commit:brew.commit});
+   const isFeature=featureKinds.has(raw.kind),isItem=itemKinds.has(raw.kind);
+   const item=isFeature?featureProjection(raw,s,declaration.metadata,brew.commit):isItem?itemProjection(raw,s,declaration.metadata,defs,brew.commit):convertCandidate(raw,{entity:raw.entity,lineage:[]},s,declaration.metadata,{index,defs,commit:brew.commit});
    const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
    // Feature projections retain explicit pending requirements/grants and
    // references as evidence, not active links. Other families remain strict.
    let reviewCodes=[];
    if(isFeature)reviewCodes=featureReview(item,edges,index);
+   else if(isItem)reviewCodes=itemReview(item,edges);
    else {
     if(edges.some(e=>e.category==='reference'&&e.status!=='resolvedIdentity'||e.status==='resolvedIdentity'&&!index.byId.has(e.targetId)))fail('homebrewExplicitReferencePending');
     if(edges.some(e=>!e.category&&!['resolvedIdentity','editionRequired','selectorPending','conditionalExpressionPending'].includes(e.status)))fail('homebrewStructuredReferencePending');
    }
    item.metadata.reviewCodes=[...new Set([...item.metadata.reviewCodes,...reviewCodes])].sort(cmp);
    if(used.has(item.id)||item.id!==physicalCandidateId(raw))fail('homebrewDuplicatePhysicalId');
-   item.provenance.resolverVersion=isFeature?'19A.3c':'19A.3b';
+   item.provenance.resolverVersion=isFeature?'19A.3c':isItem?'19A.3c.2':'19A.3b';
    item.metadata.homebrewReview=binding;
    const externalItems=[...new Set([...edges.filter(e=>e.status==='resolvedIdentity').map(e=>e.targetId),...(item.payload.classIds??[])])].map(id=>index.byId.get(id)).filter(Boolean).map(i=>({id:i.id,kind:i.kind,...(i.kind==='condition'?{conditionId:i.payload.conditionId}:{})}));
    if(validate(packFor(item),{externalItems}).ok!==true)fail('homebrewCandidateStagingPending');

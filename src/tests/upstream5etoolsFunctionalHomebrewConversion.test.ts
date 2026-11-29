@@ -67,3 +67,39 @@ test('retains feature alternatives, grants, unresolved endpoints and optional fe
  expect(ledger.diagnostics).toEqual(['homebrewFeatureGrantReviewPending','homebrewFeaturePrerequisiteReviewPending','homebrewFeatureReferencePending','homebrewOptionalFeatureOwnerPending']);
  expect(result.manifest.validation.status).toBe('stagingValid');
 });
+
+test('projects concrete equipment, weapon, armor and magic items without inventing a price, applying a grant or changing physical identity',()=>{
+ const f=fixture(),baseRow=f.body.rows[0],defs=[{abbreviation:'G',source:'PHB',name:'Gear'},{abbreviation:'M',source:'PHB',name:'Melee Weapon'},{abbreviation:'MA',source:'PHB',name:'Medium Armor'}];
+ const prop={abbreviation:'F',source:'PHB',name:'Finesse'};
+ f.main.readJson('data/items-base.json').itemType=defs;
+ f.main.readJson('data/items-base.json').itemProperty=[prop];
+ const raw=[
+  {name:'Gear',source:'FIX',rarity:'none',type:'G|PHB',value:150},
+  {name:'Blade',source:'FIX',rarity:'none',type:'M',weaponCategory:'martial',dmg1:'1d8',dmgType:'S',property:['F']},
+  {name:'Mail',source:'FIX',rarity:'none',type:'MA|PHB',ac:14},
+  {name:'Charm',source:'FIX',rarity:'rare',wondrous:true,reqAttune:true,charges:3,recharge:'dawn',attachedSpells:['Missing|PHB']},
+  {name:'Unknown Gear',source:'FIX',rarity:'unknown',type:'G|PHB'},
+  {name:'Custom Currency',source:'FIX',rarity:'none',type:'G|PHB',currencyConversion:'FIX',value:123},
+  {name:'Conflicting',source:'FIX',rarity:'none',wondrous:true,type:'G|PHB'},
+  {name:'Undefined Type',source:'FIX',rarity:'none',type:'CUSTOM|FIX'}
+ ];
+ f.brewData[path].item=raw;
+ const mainRows=[...defs.map((e,index)=>({kind:'itemType',index,e})),{kind:'itemProperty',index:0,e:prop}].map(({kind,index,e})=>({origin:'main',path:'data/items-base.json',blob,kind,index,rootArray:true,lane:'resolverEntity',sourceId:JSON.stringify(['main','PHB']),attribution:'explicitRecord',disposition:'included',valueFingerprint:digest(e)}));
+ const rows=raw.map((e,index)=>({...baseRow,kind:'item',index,valueFingerprint:digest(e)}));
+ const body={...f.body,rows:[...f.body.rows,...mainRows,...rows]},plan={...body,fingerprint:digest(body)};
+ const before=JSON.stringify(f.brewData),r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3),result=assembleReviewConversion(plan,[r],stageImportV3);
+ const items=result.packs.flatMap((p:any)=>p.items),find=(name:string)=>items.find((i:any)=>i.name===name);
+ expect(find('Gear')).toMatchObject({kind:'equipment',payload:{cost:{amount:15,unit:'SP'}}});
+ expect(find('Blade')).toMatchObject({kind:'weapon',payload:{damageDie:'1d8',properties:['finesse']}});
+ expect(find('Blade').payload).not.toHaveProperty('cost');
+ expect(find('Mail')).toMatchObject({kind:'armor',payload:{baseAC:14,dexCap:2}});
+ expect(find('Charm')).toMatchObject({kind:'magicItem',payload:{rarity:'rare',attunement:true,mechanics:{upstreamItem:raw[3]}},metadata:{homebrewItemReview:{runtimeEligible:false}}});
+ expect(find('Charm').payload).not.toHaveProperty('spellIds');
+ expect(find('Unknown Gear').metadata.homebrewItemClassification).toMatchObject({basis:'typedUnknownMundaneReview',kind:'equipment'});
+ expect(find('Custom Currency')).toBeUndefined();
+ expect(find('Conflicting')).toBeUndefined();
+ expect(find('Undefined Type')).toBeUndefined();
+ expect(r.result.diagnostics.map((d:any)=>d.code)).toEqual(expect.arrayContaining(['homebrewCurrencyConversionPending','homebrewItemClassificationConflict','homebrewItemTypePending','homebrewItemMechanicsReviewPending','homebrewItemReferencePending']));
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ expect(JSON.stringify(f.brewData)).toBe(before);
+});

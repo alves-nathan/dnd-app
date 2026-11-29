@@ -356,3 +356,8 @@ Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_CONVERSION.md](5ETOOLS_FUNCTIONAL_HOMEBREW_CONV
 ## Handoff 19A.3c.1
 
 Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_FEATURES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_FEATURES.md). Talentos/optional features com pré-requisitos e grants em revisão, IDs estáveis; próxima 19A.3c.2 equipamentos/armas/armaduras/magic. Gate 19A aberto.
+
+
+## Handoff 19A.3c.2
+
+Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_ITEMS.md](5ETOOLS_FUNCTIONAL_HOMEBREW_ITEMS.md). Itens concretos Brew em quatro kinds, identidade preservada, dependências/efeitos pendentes e ensaio ampliado. Próxima 19A.3c.3 acesso a magias e dependências qualificadas. Gate 19A aberto.
