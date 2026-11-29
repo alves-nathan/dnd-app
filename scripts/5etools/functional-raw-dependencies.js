@@ -20,7 +20,7 @@ function selectedRootRecords(plan,snapshots){
   const value=json?.[r.kind]?.[r.index];
   assert(value!==undefined&&digest(value)===r.valueFingerprint,'functionalRawDependencyInputMismatch');
   let key;
-  try{key=identity(r.kind,value);}
+  try{key=identity(r.kind,value,{allowUnnamedSubrace:r.origin==='main'});}
   catch(e){if(e?.code!=='invalidIdentity'&&e?.code!=='invalidEntity')throw e;invalidIdentity++;continue;}
   records.push({origin:r.origin,path:r.path,kind:r.kind,index:r.index,blob:r.blob,key});
  }

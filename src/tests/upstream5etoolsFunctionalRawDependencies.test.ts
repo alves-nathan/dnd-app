@@ -76,3 +76,13 @@ test('indexes an authorized emitted version separately from its parent identity'
  const stale={...m,ledger:ledger.map(l=>({...l,...(l.versions?{versions:l.versions.map(v=>({...v,outputs:[]}))}:{})}))};
  expect(()=>buildRawDependencyReport(extended,{...stale,fingerprint:digest(stale)},[pack],snapshots)).toThrow('functionalRawVersionEndpointMismatch');
 });
+
+test('indexes an explicitly unnamed Main subrace using the existing functional identity policy',()=>{
+ const {selectedRootRecords}=require('../../scripts/5etools/functional-raw-dependencies');
+ const file='data/races.json',blob='e'.repeat(40),commit='a'.repeat(40);
+ const values=[{source:'PHB',raceName:'Fixture Race',raceSource:'PHB'},{name:'',source:'PHB',raceName:'Fixture Race',raceSource:'PHB'}];
+ const rows=values.map((v,index)=>({origin:'main',path:file,blob,kind:'subrace',index,rootArray:true,lane:'resolverEntity',disposition:'included',valueFingerprint:digest(v)}));
+ const plan={commits:{main:commit},rows},snapshots={main:{commit,files:new Map([[file,blob]]),readJson:()=>({subrace:values})}};
+ const result=selectedRootRecords(plan,snapshots);
+ expect(result).toMatchObject({selectedRoots:2,invalidIdentity:1,records:[{key:identity('subrace',values[0],{allowUnnamedSubrace:true})}]});
+});

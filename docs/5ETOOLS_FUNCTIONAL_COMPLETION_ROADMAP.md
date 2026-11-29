@@ -471,3 +471,8 @@ Corrigido TS2352 na fixture de versões; ensaio real anterior aprovado (408 endp
 ## Handoff 19A.4i
 
 Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_REVIEW_DELTA.md](5ETOOLS_FUNCTIONAL_INCREMENTAL_REVIEW_DELTA.md). Comparação privada de builds validados, sem aplicar atualizações ou inferir identidade estável. Próxima 19A.4j: impacto e residual. Gate 19A aberto.
+
+
+## Handoff 19A.4j
+
+Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_DEPENDENCY_IMPACT.md](5ETOOLS_FUNCTIONAL_INCREMENTAL_DEPENDENCY_IMPACT.md). Impacto reverso tipado por snapshot; alinhamento de identidade Main subrace sem nome. Próxima 19A.4k: aferição, residual e impacto raw. Gate 19A aberto.
