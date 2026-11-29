@@ -73,12 +73,13 @@ test('routes partial diagnostics without treating assignment as conversion compl
  const {plan,runs}=fixture();
  runs[0].result.diagnostics=[
   {source:'A',kind:'spell',path:'data/spells/spells-a.json',index:0,code:'alternativeSpellAccessPending'},
-  {source:'A',kind:'spell',path:'data/spells/spells-a.json',index:0,code:'futureUnclassifiedDiagnostic'}
+  {source:'A',kind:'spell',path:'data/spells/spells-a.json',index:0,code:'futureUnclassifiedDiagnostic'},
+  {source:'A',kind:'spell',path:'data/spells/spells-a.json',index:0,code:'constructor'}
  ] as any;
  const r=assembleReviewConversion(plan,runs,stageImportV3);
  expect(r.manifest.counts).toMatchObject({partialReview:1,conversionPending:1,auxiliaryPending:1,homebrewPending:1});
  const partial=r.manifest.ledger.find((r:any)=>r.status==='partialReview');
- expect(partial.pendingWork).toEqual([{code:'alternativeSpellAccessPending',owner:'19C/19D'},{code:'futureUnclassifiedDiagnostic',owner:'19A'}]);
+ expect(partial.pendingWork).toEqual([{code:'alternativeSpellAccessPending',owner:'19C/19D'},{code:'constructor',owner:'19A'},{code:'futureUnclassifiedDiagnostic',owner:'19A'}]);
  expect(r.manifest.pendingReview).toEqual({auxiliaryEvidenceRecords:0,byOwner:{'19A':3,'19A.3':1,'19C/19D':1},complete:false});
  expect(r.manifest.complete).toBe(false);
  expect(r.manifest.runtimeEligible).toBe(false);

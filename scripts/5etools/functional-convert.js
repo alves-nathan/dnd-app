@@ -29,7 +29,7 @@ const deferredReviewOwners=Object.freeze({
  itemKindProjectionPending:'19A'
 });
 function pendingWorkFor(status,diagnostics,reference){
- if(status==='partialReview')return diagnostics.map(code=>({code,owner:deferredReviewOwners[code]??'19A'}));
+ if(status==='partialReview')return diagnostics.map(code=>({code,owner:Object.hasOwn(deferredReviewOwners,code)?deferredReviewOwners[code]:'19A'}));
  if(status==='mechanicalReferencePending')return [{code:'mechanicalReferencePending',owner:'19C/19D'}];
  if(status==='auxiliaryPending')return [{code:reference?'auxiliaryEvidencePreserved':'auxiliaryInputNotPreserved',owner:'19A'}];
  if(status==='conversionPending'||status==='validationBlocked')return [{code:status,owner:'19A'}];
@@ -122,7 +122,15 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null){
   if(status==='included'){
    counts.selected++;
    if(found.length)status=!valid?'validationBlocked':diagnostics.length?'partialReview':'convertedReview';
-   else if(reference)status=reference.usage==='consultation'?'consultationReview':reference.usage==='definitionSupport'?'definitionSupportReview':'mechanicalReferencePending';
+   else if(reference){
+    switch(reference.usage){
+     case 'consultation':status='consultationReview';break;
+     case 'definitionSupport':status='definitionSupportReview';break;
+     case 'mechanicalReferencePending':status='mechanicalReferencePending';break;
+     case 'auxiliaryPending':status='auxiliaryPending';break;
+     default:throw Error('functionalConversionReferenceUsageInvalid');
+    }
+   }
    else status=r.origin==='homebrew'?'homebrewPending':r.lane==='resolverEntity'?'conversionPending':'auxiliaryPending';
   }
   bump(counts,status);

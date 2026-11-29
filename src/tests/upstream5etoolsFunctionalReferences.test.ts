@@ -47,6 +47,8 @@ describe('private functional reference conversion',()=>{
   expect(result.manifest.referenceFiles).toHaveLength(4);
   expect(result.manifest.pendingReview).toMatchObject({auxiliaryEvidenceRecords:1,byOwner:{'19A':2,'19A.3':1,'19C/19D':1},complete:false});
   expect(result.manifest.ledger.find((r:any)=>r.status==='auxiliaryPending')).toMatchObject({referenceOutput:{usage:'auxiliaryPending'},pendingWork:[{code:'auxiliaryEvidencePreserved',owner:'19A'}]});
+  expect(result.manifest.ledger.filter((r:any)=>r.referenceOutput?.usage==='auxiliaryPending').every((r:any)=>r.status==='auxiliaryPending')).toBe(true);
+  expect(result.manifest.ledger.filter((r:any)=>r.status==='mechanicalReferencePending').every((r:any)=>r.referenceOutput?.usage==='mechanicalReferencePending')).toBe(true);
   expect(result.manifest.referenceValidation).toBe('inputBound');
   expect(result.manifest.runtimeEligible).toBe(false);
   expect(JSON.stringify(publicConversionSummary(result.manifest))).not.toContain('Private fixture narrative');

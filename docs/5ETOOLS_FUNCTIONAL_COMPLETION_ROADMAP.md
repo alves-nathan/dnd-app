@@ -331,3 +331,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_38.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_38.md)
 ## Handoff 19A.2h.4d.31
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_39.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_39.md). Evidência auxiliar selecionada preservada privadamente e pendências encaminhadas por responsável, sem ativação nem fechamento artificial. Próxima 19A.2h.4d.32: decompor auxiliares e preparar A3. A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.31a
+
+Ver correção em [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_39.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_39.md). Mapeamento exaustivo de usage no ledger mantém auxiliar distinto de referência mecânica; sem mudança de escopo. Próxima 19A.2h.4d.32 após CI verde.
