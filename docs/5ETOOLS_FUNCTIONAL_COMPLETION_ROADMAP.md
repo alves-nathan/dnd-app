@@ -391,3 +391,8 @@ Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_VARIANTS.md](5ETOOLS_FUNCTIONAL_HOMEBREW_VARIAN
 ## Handoff 19A.3c.7
 
 Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_CLASSES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_CLASSES.md). Grafo fechado de classes e features, progressão qualificada e acesso a magias por endpoint emitido. Próxima 19A.3c.8 origens e demais famílias; gate 19A aberto.
+
+
+## Handoff 19A.3c.8
+
+Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_ORIGINS.md](5ETOOLS_FUNCTIONAL_HOMEBREW_ORIGINS.md). Origens com parent binding e condições customizadas isoladas. Próxima 19A.3c.9 monstros e consolidação. Gate 19A aberto.

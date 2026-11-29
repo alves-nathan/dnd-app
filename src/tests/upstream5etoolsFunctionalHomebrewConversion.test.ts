@@ -240,3 +240,29 @@ test('builds a closed qualified class graph before spell projection and blocks i
  expect(remaining.some((i:any)=>['class','subclass','spell'].includes(i.kind))).toBe(false);
  expect(incomplete.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'class',code:'homebrewClassEndpointPending'})]));
 });
+
+test('projects origins with exact parent evidence and isolates custom conditions from official aliases',()=>{
+ const f=fixture(),base=f.body.rows[0],race={name:'Fixture Species',source:'FIX',size:['M'],speed:30,ability:[{dex:2}],languageProficiencies:[{common:true}],entries:[{type:'entries',name:'Parent Trait',entries:['Fixture.']}]};
+ const subrace={name:'Branch',source:'FIX',raceName:race.name,raceSource:'FIX',ability:[{wis:1}],entries:[{type:'entries',name:'Child Trait',entries:['Fixture.']}]};
+ const bg={name:'Fixture Background',source:'FIX',skillProficiencies:[{arcana:true}],entries:['Fixture.']},condition={name:'Poisoned',source:'FIX',entries:['Fixture.']};
+ const specs=[{kind:'race',e:race},{kind:'subrace',e:subrace},{kind:'background',e:bg},{kind:'condition',e:condition}];
+ for(const {kind,e} of specs)f.brewData[path][kind]=[e];
+ const rows=[...f.body.rows,...specs.map(({kind,e})=>({...base,kind,index:0,valueFingerprint:digest(e)}))];
+ const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)},r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);return {plan,r};};
+ const {plan,r}=run(rows),result=assembleReviewConversion(plan,[r],stageImportV3),items=result.packs.flatMap((p:any)=>p.items),find=(name:string)=>items.find((i:any)=>i.name===name);
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ const p=find(race.name),child=find('Fixture Species (Branch)'),c=find('Poisoned');
+ expect(p.payload).toMatchObject({size:'Medium',speed:30});
+ expect(child.payload.mechanics.upstreamOrigin.ability).toEqual([{dex:2,wis:1}]);
+ expect(child.payload.mechanics.upstreamOrigin.entries).toEqual([...race.entries,...subrace.entries]);
+ expect(child.metadata.homebrewOriginParent).toMatchObject({endpointId:p.id,inputFingerprint:digest(race),runtimeEligible:false});
+ expect(find(bg.name).payload.skillProficiencies).toEqual(['Arcana']);
+ expect(c.payload.conditionId).toBe(c.id);
+ expect(c.payload).not.toHaveProperty('officialCondition');
+ expect(c.payload.mechanics).not.toHaveProperty('runtimeConditionCandidate');
+ expect(run([...rows].reverse()).r).toEqual(r);
+ const restricted=run(rows.map(v=>v.kind==='race'?{...v,disposition:'excluded'}:v)).r;
+ expect(restricted.result.packs.flatMap((p:any)=>p.items).some((i:any)=>i.name===child.name)).toBe(false);
+ const tampered=JSON.parse(JSON.stringify(r));tampered.result.packs[0].items.find((i:any)=>i.id===child.id).metadata.homebrewOriginParent.inputFingerprint='forged';
+ expect(()=>assembleReviewConversion(plan,[tampered],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
+});

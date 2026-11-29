@@ -9,6 +9,7 @@ const {buildDependencyScope,createQualifiedReviewIndex}=require('./functional-ho
 const {createApprovedCopyResolver}=require('./functional-homebrew-copy');
 const {buildVariantCandidates}=require('./functional-homebrew-variants');
 const {classKinds,buildHomebrewClassGraph,classGraphReview}=require('./functional-homebrew-classes');
+const {originKinds,originProjection,originReview}=require('./functional-homebrew-origins');
 const {convertSpell}=require('./spell-converter');
 const feature=require('./feature-converter');
 const {compilePrerequisite}=require('./semantic-eligibility');
@@ -20,9 +21,9 @@ const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const fail=code=>{throw Object.assign(Error(code),{code});};
 const featureKinds=new Set(['feat','optionalfeature']);
-const supported=new Set(['spell','feat','optionalfeature','item','baseitem','magicvariant',...classKinds]);
+const supported=new Set(['spell','feat','optionalfeature','item','baseitem','magicvariant',...classKinds,...originKinds]);
 const itemKinds=new Set(['item','baseitem']);
-const canonicalKinds=['spell','feat','feature','equipment','weapon','armor','magicItem','class','subclass'];
+const canonicalKinds=['spell','feat','feature','equipment','weapon','armor','magicItem','class','subclass','species','background','condition'];
 const magicalRarities=new Set(['common','uncommon','rare','very rare','legendary','artifact','varies','unknown (magic)']);
 const rec=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const nonempty=v=>typeof v==='string'&&v.trim().length>0;
@@ -188,7 +189,9 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
   emitted.push({row,item,isClass:true,dependency:dependencyScope.nodes.get(row.path)});
  }
  const classEndpoints=[...mainItems,...graph.nodes.map(n=>n.item)],classIndex=graph.nodes.length?createReferenceIndex(records,classEndpoints):mainIndex;
- for(const row of eligible.filter(r=>!classKinds.has(r.kind)).sort((a,b)=>Number(a.kind==='magicvariant')-Number(b.kind==='magicvariant')||cmp(coord(a),coord(b)))){
+ const parentKeys=new Set(eligible.filter(r=>r.kind==='subrace').map(r=>byCoordinate.get(coord(r))?.entity).filter(e=>e&&nonempty(e.raceName)&&nonempty(e.raceSource)).map(e=>JSON.stringify(['race',e.raceName.trim().toLowerCase(),e.raceSource.trim().toLowerCase()])));
+ const order=r=>r.kind==='magicvariant'?2:r.kind==='subrace'?1:0;
+ for(const row of eligible.filter(r=>!classKinds.has(r.kind)).sort((a,b)=>order(a)-order(b)||cmp(coord(a),coord(b)))){
   counts.attempted++;
   try{
    const raw=byCoordinate.get(coord(row)),binding=row.homebrewReview,source=JSON.parse(row.sourceId)[1],file=manifest.files.get(row.path);
@@ -223,28 +226,28 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
     counts.emitted++;for(const code of notes)diagnostic(row,code,false);
     continue;
    }
-   const isFeature=featureKinds.has(raw.kind),isItem=itemKinds.has(raw.kind);
-   const resolved=copyResolver.resolve(raw),projection={...raw,entity:resolved.entity};
-   const item=isFeature?featureProjection(projection,s,declaration.metadata,brew.commit):isItem?itemProjection(projection,s,declaration.metadata,defs,brew.commit):spellProjection(projection,s,declaration.metadata,index,brew.commit,resolved.copyEvidence);
+   const isFeature=featureKinds.has(raw.kind),isItem=itemKinds.has(raw.kind),isOrigin=originKinds.has(raw.kind);
+   const resolved=isOrigin?{entity:raw.entity,lineage:[]}:copyResolver.resolve(raw),projection={...raw,entity:resolved.entity};
+   const item=isOrigin?originProjection(raw,s,declaration.metadata,brew.commit,{row,records,items:[...mainItems,...emitted.map(e=>e.item)],scope:dependencyScope,rows,commits:plan.commits,byCoordinate,parentKeys}):isFeature?featureProjection(projection,s,declaration.metadata,brew.commit):isItem?itemProjection(projection,s,declaration.metadata,defs,brew.commit):spellProjection(projection,s,declaration.metadata,index,brew.commit,resolved.copyEvidence);
    if(resolved.copyEvidence){item.provenance.lineage=resolved.lineage;item.metadata.homebrewCopyReview=resolved.copyEvidence;}
    const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
    // Review links after all approved canonical candidates have staged.
    // No forward-reference grant is applied during this projection pass.
    if(used.has(item.id)||item.id!==physicalCandidateId(raw))fail('homebrewDuplicatePhysicalId');
-   item.provenance.resolverVersion=isFeature?'19A.3c':isItem?'19A.3c.2':'19A.3c.3';
+   item.provenance.resolverVersion=isOrigin?'19A.3c.8':isFeature?'19A.3c':isItem?'19A.3c.2':'19A.3c.3';
    item.metadata.homebrewReview=binding;
    const externalItems=[...new Set([...edges.filter(e=>e.status==='resolvedIdentity').map(e=>e.targetId),...(item.payload.classIds??[])])].map(id=>index.byId.get(id)).filter(Boolean).map(i=>({id:i.id,kind:i.kind,...(i.kind==='condition'?{conditionId:i.payload.conditionId}:{})}));
    if(validate(packFor(item),{externalItems}).ok!==true)fail('homebrewCandidateStagingPending');
    const group=groups.get(item.source.id)||{...packFor(item),id:item.source.id+':functional',metadata:{stage:'19A.3b',activation:'review-required',distribution:'blocked',localOnly:true},items:[]};
    group.items.push(item);groups.set(item.source.id,group);used.add(item.id);counts.emitted++;
-   emitted.push({row,item,isFeature,isItem,dependency});
+   emitted.push({row,item,isFeature,isItem,isOrigin,dependency});
   }catch(e){diagnostic(row,e.code||'homebrewConversionPending');}
  }
  const allItems=[...mainItems,...emitted.map(e=>e.item)],fullIndex=createReferenceIndex(records,allItems);
- for(const {row,item,isFeature,isItem,isClass,dependency} of emitted){
+ for(const {row,item,isFeature,isItem,isClass,isOrigin,dependency} of emitted){
   const index=createQualifiedReviewIndex(records,allItems,dependencyScope,row.path,item.source.rulesEra,fullIndex);
   const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
-  const reviewCodes=isClass?classGraphReview(item,edges):isFeature?featureReview(item,edges,index):isItem?itemReview(item,edges):spellReview(item,edges);
+  const reviewCodes=isOrigin?originReview(item,edges):isClass?classGraphReview(item,edges):isFeature?featureReview(item,edges,index):isItem?itemReview(item,edges):spellReview(item,edges);
   if(item.metadata.homebrewCopyReview)reviewCodes.push('homebrewCopySemanticsReviewPending');
   if(item.metadata.homebrewVariantReview)reviewCodes.push('homebrewVariantSemanticsReviewPending');
   if(dependency?.edges.length){
