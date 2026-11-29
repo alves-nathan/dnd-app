@@ -366,3 +366,8 @@ Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_ITEMS.md](5ETOOLS_FUNCTIONAL_HOMEBREW_ITEMS.md)
 ## Handoff 19A.3c.3
 
 Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_SPELLS.md](5ETOOLS_FUNCTIONAL_HOMEBREW_SPELLS.md). Acesso direto qualificado e parcial, referências/grants pendentes, ensaio ampliado. Próxima 19A.3c.4: dependências qualificadas entre fontes selecionadas; gate 19A aberto.
+
+
+## Handoff 19A.3c.4
+
+Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_DEPENDENCIES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_DEPENDENCIES.md). Fechamento de escopo declarado e referências em segunda passagem; materialização de copy/merge ainda pendente. Próxima 19A.3c.5 copies qualificados. Gate 19A aberto.

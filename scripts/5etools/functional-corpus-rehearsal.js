@@ -89,7 +89,7 @@ function main(args){
   observe('corpusDraft');
   const draft=buildPinnedFunctionalCorpus(main,brew,baseline,application);
   // Disposable review of complete pinned sources, never a real approval.
-  const codes=['9F','FFItemsGalore','cmi','ERTW','Alex152Spells','ArcaneArcherSpells'],sourceIndex=brew.readJson('_generated/index-sources.json');
+  const codes=['9F','FFItemsGalore','cmi','ERTW','Alex152Spells','ArcaneArcherSpells','GiddySpellCopy'],sourceIndex=brew.readJson('_generated/index-sources.json');
   const selection=prepareFunctionalSelection(draft,{mainPolicy:'allObservedMain',homebrewSourceIds:codes.map(code=>JSON.stringify(['homebrew',code])),reason:'disposable Main and complete Homebrew feature and item sources review rehearsal'}).selection;
   const {sourceId}=require('./homebrew-policy');
   const hints=o=>['license','licence','copyright','permissions','rights'].filter(k=>Object.hasOwn(o,k)).map(field=>({field,value:o[field]}));

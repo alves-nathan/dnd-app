@@ -129,3 +129,33 @@ test('keeps spell membership qualified by selected class identity and era, retai
  expect(r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'spell',index:0,code:'homebrewSpellAccessReviewPending'}),expect.objectContaining({kind:'spell',index:1,code:'homebrewSpellNoResolvedClassPending'})]));
  expect(r.result.packs.flatMap((p:any)=>p.items).filter((v:any)=>v.kind==='spell')).toHaveLength(1);
 });
+
+test('resolves only declared cross-file Brew references after both approved outputs stage, independent of file order',()=>{
+ const f=fixture(),targetPath='feat/z-target.json',base=f.body.rows[0],target={name:'Target',source:'TARGET',entries:['Fixture.']},consumer={name:'Consumer',source:'FIX',entries:['Fixture {@feat Target|TARGET}.']};
+ f.brewData[path].feat[0]=consumer;
+ f.brewData[path]._meta.dependencies={feat:['TARGET']};
+ f.brewData['_generated/index-sources.json'].TARGET=targetPath;
+ f.brewData[targetPath]={_meta:{sources:[{json:'TARGET',full:'Fixture target'}],edition:'classic'},feat:[target]};
+ f.brew.files.set(targetPath,blob);
+ const targetRow={...base,path:targetPath,sourceId:JSON.stringify(['homebrew','TARGET']),valueFingerprint:digest(target),homebrewReview:{...base.homebrewReview,sourceId:sourceId('TARGET'),path:targetPath}};
+ const rows=[{...base,valueFingerprint:digest(consumer)},...f.body.rows.slice(1),targetRow];
+ const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)};return collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);};
+ const find=(r:any,name:string)=>r.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===name);
+ const r=run(rows),item=find(r,'Consumer'),endpoint=find(r,'Target');
+ expect(item.metadata.homebrewDependencyReview).toMatchObject({scopeStatus:'scopeReady',materialization:'pending',edges:[{status:'homebrewSelectedScope',targetPath,selectedOccurrences:1}]});
+ expect(item.metadata.homebrewFeatureReview.links).toEqual(expect.arrayContaining([expect.objectContaining({status:'resolvedIdentity',targetId:endpoint.id})]));
+ expect(r.result.diagnostics).not.toEqual(expect.arrayContaining([expect.objectContaining({index:0,path,code:'homebrewFeatureReferencePending'})]));
+ expect(endpoint).toBeDefined();
+ expect(r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({index:0,path,code:'homebrewDependencyMaterializationPending'})]));
+ expect(run([...rows].reverse())).toEqual(r);
+ const unapproved=run(rows.map(v=>v.path===targetPath?{...v,homebrewReview:undefined}:v));
+ expect(find(unapproved,'Consumer')).toBeUndefined();
+ delete f.brewData[path]._meta.dependencies;
+ const undeclared=run(rows);
+ expect(find(undeclared,'Consumer').metadata.homebrewFeatureReview.links).toEqual(expect.arrayContaining([expect.objectContaining({status:'undeclaredDependencyPending'})]));
+ f.brewData[path]._meta.dependencies={feat:['TARGET']};
+ f.brewData[targetPath]._meta.dependencies={feat:['FIX']};
+ const cycle=run(rows);
+ expect(find(cycle,'Consumer')).toBeUndefined();
+ expect(find(cycle,'Target')).toBeUndefined();
+});

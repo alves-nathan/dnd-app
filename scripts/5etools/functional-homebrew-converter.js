@@ -4,13 +4,14 @@
 const {collect}=require('./resolver');
 const {digest}=require('./integrated-review');
 const {readBrewManifest,physicalCandidateId}=require('./homebrew-policy');
-const {makeExplicitIndex,packFor,sourceProjection}=require('./homebrew-pilot');
+const {packFor,sourceProjection}=require('./homebrew-pilot');
+const {buildDependencyScope,createQualifiedReviewIndex}=require('./functional-homebrew-dependencies');
 const {convertSpell}=require('./spell-converter');
 const feature=require('./feature-converter');
 const {compilePrerequisite}=require('./semantic-eligibility');
 const equipment=require('./equipment-converter'),magic=require('./magic-item-converter');
 const {definitionIndex}=equipment;
-const {extractReferences}=require('./reference-index');
+const {extractReferences,createReferenceIndex}=require('./reference-index');
 const {inlineEdges,spellLists}=require('./tag-uid-preview');
 const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
@@ -134,7 +135,7 @@ function featureReview(item,edges,index){
  if(grantFields.length)codes.add('homebrewFeatureGrantReviewPending');
  if(item.kind==='feature')codes.add('homebrewOptionalFeatureOwnerPending');
  if(links.some(e=>e.status!=='resolvedIdentity'))codes.add('homebrewFeatureReferencePending');
- if(codes.size)item.metadata.homebrewFeatureReview={activation:'review-required',runtimeEligible:false,grantFields,links,
+ if(codes.size||links.length)item.metadata.homebrewFeatureReview={activation:'review-required',runtimeEligible:false,grantFields,links,
   ...(tree?{prerequisite:compilePrerequisite(tree,item,index)}:{})};
  return [...codes].sort(cmp);
 }
@@ -159,7 +160,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
   const p=i.provenance;let kind;try{kind=JSON.parse(p.entityKey)[0];}catch{return false;}
   return rows.get(coord({origin:'main',path:p.path,kind,index:p.index}))?.disposition==='included';
  });
- const index=makeExplicitIndex(records,mainItems),base=main.readJson('data/items-base.json');
+ const dependencyScope=buildDependencyScope(manifest,records,rows),mainIndex=createReferenceIndex(records,mainItems),base=main.readJson('data/items-base.json');
  // Only exact selected item-type definitions may be consumed.
  const selectedDefinitions=(kind,key)=>definitionIndex((base[kind]??[]).filter((e,i)=>rows.get(coord({origin:'main',path:'data/items-base.json',kind,index:i}))?.disposition==='included'),key);
  const defs={types:selectedDefinitions('itemType','abbreviation'),properties:selectedDefinitions('itemProperty','abbreviation'),masteries:selectedDefinitions('itemMastery','name')};
@@ -172,7 +173,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    if(defs[spec[0]].has(k))defs[spec[0]].set(k,null);
   }
  }
- const used=new Set(mainItems.map(i=>i.id)),groups=new Map();
+ const used=new Set(mainItems.map(i=>i.id)),groups=new Map(),emitted=[];
  for(const row of eligible.sort((a,b)=>cmp(coord(a),coord(b)))){
   counts.attempted++;
   try{
@@ -181,21 +182,16 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    if(raw.blob!==row.blob||raw.entity.source!==source||digest(brew.readJson(row.path)[row.kind][row.index])!==row.valueFingerprint)fail('homebrewInputMismatch');
    const declaration=file?.declarations.find(d=>d.index===binding.declarationIndex&&d.code===source);
    if(!declaration||file.blob!==row.blob||binding.path!==row.path||binding.blob!==row.blob||file.metaIssues.length)fail('homebrewSourceBindingPending');
-   // Metadata dependency merging is not implemented yet. Do not bypass
-   // includes, otherSources, external or internal copies by using raw fields.
-   if(file.dependencies.length)fail('homebrewFileDependencyPending');
+   const dependency=dependencyScope.nodes.get(row.path);
+   if(file.dependencies.length&&dependency?.status!=='scopeReady')fail('homebrewFileDependencyPending');
    const s={id:binding.sourceId,code:source,fingerprint:binding.sourceFingerprint,classification:binding.classification,rulesEra:binding.rulesEra,
     precedenceScope:'homebrew-source:'+binding.sourceId,publication:{precision:'unknown',date:null,year:null,evidence:'publication-not-established'},review:{usagePolicy:'localReviewOnly'}};
+   const index=createQualifiedReviewIndex(records,mainItems,dependencyScope,row.path,binding.rulesEra,mainIndex);
    const isFeature=featureKinds.has(raw.kind),isItem=itemKinds.has(raw.kind);
    const item=isFeature?featureProjection(raw,s,declaration.metadata,brew.commit):isItem?itemProjection(raw,s,declaration.metadata,defs,brew.commit):spellProjection(raw,s,declaration.metadata,index,brew.commit);
    const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
-   // Preserve unresolved requirements and references as review evidence,
-   // never as active links or invented class membership.
-   let reviewCodes=[];
-   if(isFeature)reviewCodes=featureReview(item,edges,index);
-   else if(isItem)reviewCodes=itemReview(item,edges);
-   else reviewCodes=spellReview(item,edges);
-   item.metadata.reviewCodes=[...new Set([...item.metadata.reviewCodes,...reviewCodes])].sort(cmp);
+   // Review links after all approved canonical candidates have staged.
+   // No forward-reference grant is applied during this projection pass.
    if(used.has(item.id)||item.id!==physicalCandidateId(raw))fail('homebrewDuplicatePhysicalId');
    item.provenance.resolverVersion=isFeature?'19A.3c':isItem?'19A.3c.2':'19A.3c.3';
    item.metadata.homebrewReview=binding;
@@ -203,8 +199,20 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    if(validate(packFor(item),{externalItems}).ok!==true)fail('homebrewCandidateStagingPending');
    const group=groups.get(item.source.id)||{...packFor(item),id:item.source.id+':functional',metadata:{stage:'19A.3b',activation:'review-required',distribution:'blocked',localOnly:true},items:[]};
    group.items.push(item);groups.set(item.source.id,group);used.add(item.id);counts.emitted++;
-   for(const code of reviewCodes)diagnostic(row,code,false);
+   emitted.push({row,item,isFeature,isItem,dependency});
   }catch(e){diagnostic(row,e.code||'homebrewConversionPending');}
+ }
+ const allItems=[...mainItems,...emitted.map(e=>e.item)],fullIndex=createReferenceIndex(records,allItems);
+ for(const {row,item,isFeature,isItem,dependency} of emitted){
+  const index=createQualifiedReviewIndex(records,allItems,dependencyScope,row.path,item.source.rulesEra,fullIndex);
+  const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
+  const reviewCodes=isFeature?featureReview(item,edges,index):isItem?itemReview(item,edges):spellReview(item,edges);
+  if(dependency?.edges.length){
+   item.metadata.homebrewDependencyReview={scopeStatus:dependency.status,edges:dependency.edges,materialization:'pending',activation:'review-required',runtimeEligible:false};
+   reviewCodes.push('homebrewDependencyMaterializationPending');
+  }
+  item.metadata.reviewCodes=[...new Set([...item.metadata.reviewCodes,...reviewCodes])].sort(cmp);
+  for(const code of reviewCodes)diagnostic(row,code,false);
  }
  result.packs=[...groups.values()].sort((a,b)=>cmp(a.id,b.id)).map(p=>({...p,items:p.items.sort((a,b)=>cmp(a.id,b.id))}));
  if(counts.emitted+counts.blocked!==selected.length)fail('functionalHomebrewAccountingMismatch');
