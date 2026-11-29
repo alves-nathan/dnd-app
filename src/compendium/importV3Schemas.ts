@@ -71,7 +71,20 @@ const subclassV3 = subclassImportItemV2Schema.extend(v3Fields);
 const speciesV3 = speciesImportItemV2Schema.extend(v3Fields);
 const backgroundV3 = backgroundImportItemV2Schema.extend(v3Fields);
 const featV3 = featImportItemV2Schema.extend(v3Fields);
-const weaponV3 = weaponImportItemV2Schema.extend(v3Fields);
+// V3 can represent a review-only weapon whose use does not deal damage.
+// The V2 schema and its required damage formula remain untouched.
+const weaponV3Payload = weaponImportItemV2Schema.shape.payload.extend({
+  damageFormula:weaponImportItemV2Schema.shape.payload.shape.damageFormula.optional(),
+  damageMode:z.literal('nonDamaging').optional()
+}).superRefine((payload,ctx)=>{
+  if(payload.damageMode === 'nonDamaging'){
+    for(const key of ['damageFormula','damageDie','damageType','damageAbility','versatileDamageFormula'] as const)
+      if(payload[key] !== undefined)ctx.addIssue({code:'custom',path:[key],message:'Non-damaging weapon cannot declare damage'});
+  }else if(payload.damageFormula === undefined){
+    ctx.addIssue({code:'custom',path:['damageFormula'],message:'Damage formula required for ordinary weapons'});
+  }
+});
+const weaponV3 = weaponImportItemV2Schema.extend({...v3Fields,payload:weaponV3Payload});
 const armorV3 = armorImportItemV2Schema.extend(v3Fields);
 const equipmentV3 = equipmentImportItemV2Schema.extend(v3Fields);
 const magicItemV3 = magicItemImportItemV2Schema.extend(v3Fields);

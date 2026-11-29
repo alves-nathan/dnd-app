@@ -296,3 +296,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_32.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_32.md)
 ## Handoff 19A.2h.4d.25
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_33.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_33.md). AC, requisito de força e stealth com evidência de base qualificada para armadura mundana; próxima 19A.2h.4d.26: medir delta e tratar arma não danosa sem fabricar fórmula. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.26
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_34.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_34.md). Arma não danosa V3 review-only, sem projeção V2 fictícia. Próxima 19A.2h.4d.27: medir delta e classificar itens/variantes restantes. A3/A4/A5 pendentes.

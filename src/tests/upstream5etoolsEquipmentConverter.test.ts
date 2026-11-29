@@ -269,3 +269,47 @@ describe('functional Powered Armor base evidence',()=>{
   expect(()=>convertItem({}, {entity:powered,lineage:[]},{rulesEra:'2014'}, {},'a'.repeat(40))).toThrow('armorACUnresolved');
  });
 });
+
+describe('functional non-damaging classic Net',()=>{
+ const {buildFunctionalItems}=require('../../scripts/5etools/functional-item-converter');
+ const {compendiumImportV3Schema}=require('../compendium/importV3Schemas');
+ const {projectV3ToV2ForValidation}=require('../compendium/importV3Staging');
+ const {weaponImportItemV2Schema}=require('../compendium/importV2Schemas');
+ const net={name:'Net',source:'PHB',edition:'classic',type:'R',rarity:'none',net:true,weapon:true,
+   weaponCategory:'martial',property:['S','T'],range:'5/15',value:100,weight:3,entries:[{type:'entries',name:'Fixture special',entries:['Fixture restraint']}]};
+ const project=(row:Record<string,unknown>=net)=>{
+   const s=fixture([row]),read=s.readJson;
+   s.files.set('data/magicvariants.json','b'.repeat(40));
+   s.readJson=(p:string)=>p==='data/magicvariants.json'?{magicvariant:[]}:read(p);
+   return buildFunctionalItems(s,[{path:'data/items-base.json',kind:'baseitem',index:0,sourceId:JSON.stringify(['main',row.source])}]);
+ };
+ test('retains a V3 weapon with no damage formula or runtime projection',()=>{
+   const r=project(),pack=r.equipment.packs[0],i=pack.items[0];
+   expect(r.equipment.counts.PHB).toMatchObject({convertedRows:1,blockedRows:0,outputs:1});
+   expect(i.id).toBe(physicalId('PHB','weapon','Net'));
+   expect(i.payload).toMatchObject({damageMode:'nonDamaging',weaponType:'thrown',range:{normal:5,long:15,unit:'ft'}});
+   for(const k of ['damageFormula','damageType','damageDie','damageAbility','versatileDamageFormula'])expect(i.payload).not.toHaveProperty(k);
+   expect(i.payload.mechanics.upstreamItem).toEqual(net);
+   expect(i.metadata.reviewCodes).toContain('nonDamagingWeaponSemanticsPending');
+   const result=stageImportV3(pack);
+   expect(result.ok).toBe(true);
+   expect(result).toMatchObject({activation:'review-required',projectionExcludedIds:[i.id],projection:{items:[]},pack:{items:[i]}});
+   expect(result.issues).toEqual(expect.arrayContaining([expect.objectContaining({code:'V3_NON_DAMAGING_WEAPON_REVIEW_REQUIRED',severity:'warning'})]));
+   expect(()=>projectV3ToV2ForValidation(compendiumImportV3Schema.parse(pack))).toThrow();
+   expect(weaponImportItemV2Schema.safeParse(i).success).toBe(false);
+ });
+ test('rejects unsupported absence, conflicting damage, and review bypasses',()=>{
+   for(const extra of [{net:false},{name:'Other'},{edition:'one'},{dmg1:null},{dmgType:'P'},{dmg2:'1d4'},{entries:[]},{property:['T']}]){
+     expect(project({...net,...extra}).equipment.counts.PHB).toMatchObject({blockedRows:1,outputs:0});
+   }
+   const pack=project().equipment.packs[0],i=pack.items[0];
+   for(const extra of [{source:{...i.source,status:'active'}},{metadata:{reviewCodes:[]}},{provenance:{origin:'manual',reference:'fixture'}},
+     {payload:{...i.payload,damageFormula:'0'}},{payload:{...i.payload,damageMode:undefined}},
+     {payload:{...i.payload,mechanics:{upstreamItem:{...net,net:false}}}}]){
+     expect(stageImportV3({...pack,items:[{...i,...extra}]}).ok).toBe(false);
+   }
+   expect(stageImportV3({...pack,metadata:{}}).ok).toBe(false);
+   const {convertItem}=require('../../scripts/5etools/equipment-converter');
+   expect(()=>convertItem({}, {entity:net,lineage:[]},{rulesEra:'2014'}, {},'a'.repeat(40))).toThrow('weaponDamageUnresolved');
+ });
+});

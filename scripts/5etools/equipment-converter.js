@@ -134,8 +134,14 @@ function ammunitionCandidate(e,defs,props,refs,notes){
 function weapon(e,defs,notes,options={}){
   const type=uid(e.type,'PHB');
   if(!['M','R'].includes(type.key))fail('unsupportedWeaponType');
-  if(typeof e.dmg1!=='string'||!dice.test(e.dmg1.trim()))fail('weaponDamageUnresolved');
-  if(!own(damageTypes,e.dmgType))fail('weaponDamageTypeUnresolved');
+  const nonDamaging=options.functional===true&&options.sourceEra==='2014'&&
+    e.name==='Net'&&e.source==='PHB'&&e.edition==='classic'&&e.type==='R'&&e.rarity==='none'&&
+    e.weapon===true&&e.net===true&&e.weaponCategory==='martial'&&e.range==='5/15'&&
+    Array.isArray(e.property)&&e.property.length===2&&e.property.includes('S')&&e.property.includes('T')&&
+    Array.isArray(e.entries)&&e.entries.length>0&&!['dmg1','dmg2','dmgType'].some(k=>own(e,k));
+  if(!nonDamaging&&(typeof e.dmg1!=='string'||!dice.test(e.dmg1.trim())))fail('weaponDamageUnresolved');
+  if(!nonDamaging&&!own(damageTypes,e.dmgType))fail('weaponDamageTypeUnresolved');
+  if(nonDamaging)notes.add('nonDamagingWeaponSemanticsPending');
   const {props,refs}=propertyRefs(e,defs,notes);
   const m=masteries(e,defs,notes,options);
   const category=['simple','martial'].includes(e.weaponCategory)?e.weaponCategory:'unknown';
@@ -143,9 +149,10 @@ function weapon(e,defs,notes,options={}){
   const finesse=props.includes('finesse'),thrown=props.includes('thrown');
   const ability=finesse?{kind:'choice',options:['STR','DEX']}:type.key==='R'?'DEX':'STR';
   const formulaAbility=finesse?'STR_OR_DEX':ability;
-  const out={weaponCategory:category,weaponType:finesse?'finesse':thrown?'thrown':type.key==='R'?'ranged':'melee',
-    actionCost:'action',attackAbility:ability,damageAbility:ability,damageFormula:e.dmg1.trim()+' + '+formulaAbility,
-    damageDie:e.dmg1.trim(),damageType:damageTypes[e.dmgType],properties:props,
+  const out={weaponCategory:category,weaponType:nonDamaging?'thrown':finesse?'finesse':thrown?'thrown':type.key==='R'?'ranged':'melee',
+    actionCost:'action',attackAbility:ability,...(nonDamaging?{damageMode:'nonDamaging'}:{
+      damageAbility:ability,damageFormula:e.dmg1.trim()+' + '+formulaAbility,
+      damageDie:e.dmg1.trim(),damageType:damageTypes[e.dmgType]}),properties:props,
     ...(m.mastery?{mastery:m.mastery}:{}),...costWeight(e,notes)};
   if(e.dmg2!==undefined){
     if(typeof e.dmg2==='string'&&dice.test(e.dmg2.trim()))out.versatileDamageFormula=e.dmg2.trim()+' + '+formulaAbility;
@@ -239,7 +246,7 @@ function convertItem(r,resolved,source,defs,commit,options={}){
   if(source.rulesEra==='unknown')notes.add('rulesEraPending');
   const expected=e.edition==='classic'?'2014':e.edition==='one'?'2024':undefined;
   if(expected&&source.rulesEra!=='unknown'&&expected!==source.rulesEra)notes.add('editionConflictPending');
-  const payload=kind==='weapon'?weapon(e,defs,notes,options):kind==='armor'?armor(e,notes,{...options,sourceEra:source.rulesEra,baseRecords:defs.armorBaseRecords}):equipment(e,defs,notes,options);
+  const payload=kind==='weapon'?weapon(e,defs,notes,{...options,sourceEra:source.rulesEra}):kind==='armor'?armor(e,notes,{...options,sourceEra:source.rulesEra,baseRecords:defs.armorBaseRecords}):equipment(e,defs,notes,options);
   return {id:physicalId(e.source,kind,e.name),kind,name:e.name,
     source:{...source,...(e.page===undefined?{}:{page:String(e.page)})},
     identity:{canonicalKey:kind+':'+norm(e.name),precedenceScope:source.precedenceScope},

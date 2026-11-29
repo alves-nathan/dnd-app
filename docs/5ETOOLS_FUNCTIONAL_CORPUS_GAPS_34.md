@@ -1,0 +1,7 @@
+# 19A.2h.4d.26 — arma não danosa
+
+Base ddf513527ddc7ab1c7c67ee8bf83e387973a7ff6; Quality 46214150035 e ensaio 46214146149 aprovados, duplicado 46214150036 skipped. Ensaio: 16003 itens (+1), 12281 referências, 633 arquivos verificados, selected 28178, convertedReview 12119, partialReview 358, conversionPending 5, auxiliaryPending 3415, zero validationBlocked, 418 versões. Fingerprint c5a9b73e56d5a9b74098e29178d44ffd456773151b1d1297008e5bc8a167ad2e. armorACUnresolved resolvido.
+
+Net PHB em items-base.json blob 5b9bbb70f3478a83c21a0766c569345151a69a0c: arma clássica ranged/thrown, net=true, sem campos de dano. V3 extensão aditiva damageMode nonDamaging, sem fórmula/dado/tipo/habilidade de dano; caminho funcional restrito à evidência exata, piloto histórico e V2 inalterados. Staging rejeita ausência de evidência/ativação, preserva V3 e exclui explicitamente da projeção V2 (projectionExcludedIds e warning), com referência externa tipada para validação conjunta; projeção direta falha sem fabricar dano. Testes de sucesso e rejeição; suíte local não executada. O consumidor de restrição e ataque limitado ainda precisa ser implementado em 19C/D; não é ativação. Ensaio direcionado solicitado.
+
+Próxima 19A.2h.4d.27: medir delta e tratar itemClassificationPending (3), variantBaseClassificationPending (57 linhas), unsupportedVariantTransform (2 linhas) e invalidIdentity (1), sempre via evidência. A3 Brew e A4/A5 updates pendentes; full no fechamento 19A; bootstrap integral offline obrigatório; sem merge main, payload upstream no Git, emulador ou DRM.

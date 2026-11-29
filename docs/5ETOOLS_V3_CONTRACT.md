@@ -28,3 +28,8 @@ GitHub Actions run 45704916690, snapshots main 2512db75eb48ef06f6190b086a8243088
 `npx jest src/tests/compendiumImportV3Staging.test.ts --runInBand`
 
 Próxima fase: conversores por kind, primeiro spell e creatureStatBlock; políticas de IDs e fontes, tags, resolução de variantes, classes e progressões, inventário de lacunas e benchmark. Não alterar assets ou persistência até os gates de cutover.
+
+
+### Arma não danosa (extensão aditiva V3.1)
+
+`weapon.payload.damageMode: nonDamaging` permite ausência de fórmula, dado, tipo e habilidade de dano apenas em registro V3 de revisão com evidência validada da Net PHB. V2 permanece estrito. O staging conserva o registro canônico e expõe `projectionExcludedIds` e warning específico; a projeção V2 de compatibilidade não contém esses registros, e a função de projeção direta rejeita pack que os inclua. A validação conjunta conserva a identidade como endpoint externo tipado. Não equivale a execução mecânica: ataque, restrição e limite de ataques exigem consumidor V3 explícito em 19C/D; não ativar por fallback V2.

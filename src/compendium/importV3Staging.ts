@@ -127,6 +127,28 @@ function reviewOnlyAlternativeSpellIds(pack:CompendiumImportV3Input):Set<string>
   return ids;
 }
 
+// The sole observed Main exception is the classic PHB Net. Do not generalize
+// the absence of damage to missing/invalid data or to the revised equipment.
+function isReviewOnlyNonDamagingWeapon(pack:CompendiumImportV3Input,item:CompendiumImportItemV3Input):boolean {
+  if(item.kind !== 'weapon' || pack.source.status !== 'needsReview' || pack.metadata?.activation !== 'review-required' ||
+      item.source.status !== 'needsReview' || item.source.rulesEra !== '2014' || item.source.id !== 'upstream:main:PHB' ||
+      item.name !== 'Net' || item.identity.canonicalKey !== 'weapon:net' ||
+      item.provenance.origin !== '5etools' || item.provenance.repository !== '5etools-mirror-3/5etools-src' ||
+      item.provenance.path !== 'data/items-base.json' || item.provenance.sourceCode !== 'PHB' ||
+      item.payload.weaponCategory !== 'martial' || item.payload.damageMode !== 'nonDamaging' ||
+      item.payload.weaponType !== 'thrown')return false;
+  const notes=item.metadata?.reviewCodes, mechanics=record(item.payload.mechanics), raw=record(mechanics?.upstreamItem);
+  return Array.isArray(notes) && notes.includes('nonDamagingWeaponSemanticsPending') &&
+    !!raw && raw.name === 'Net' && raw.source === 'PHB' && raw.edition === 'classic' &&
+    raw.type === 'R' && raw.rarity === 'none' && raw.weapon === true && raw.net === true &&
+    raw.weaponCategory === 'martial' && raw.range === '5/15' &&
+    Array.isArray(raw.property) && raw.property.length === 2 && raw.property.includes('S') && raw.property.includes('T') &&
+    Array.isArray(raw.entries) && raw.entries.length > 0 &&
+    !['dmg1','dmg2','dmgType'].some(key=>Object.prototype.hasOwnProperty.call(raw,key)) &&
+    item.payload.range?.normal === 5 && item.payload.range.long === 15 &&
+    !['magicBonus','attacksCount','grantsActions','effectTemplates'].some(key=>Object.prototype.hasOwnProperty.call(item.payload,key));
+}
+
 export function stageImportV3(input:unknown,options:ImportSemanticValidationOptions = {}) {
   let value = input;
   if (typeof input === 'string') {
@@ -140,8 +162,24 @@ export function stageImportV3(input:unknown,options:ImportSemanticValidationOpti
   };
   const precedenceIssues = validateV3Precedence(parsed.data);
   if (precedenceIssues.some(i => i.severity === 'error')) return {ok:false as const,activation:'review-required' as const,issues:precedenceIssues};
-  const projection = projectV3ToV2ForValidation(parsed.data);
-  const semantic = analyzeCompendiumImportV2Semantics(projection,options,reviewOnlyAlternativeSpellIds(parsed.data));
+  // Non-damaging records cannot enter the V2 compatibility projection.
+  // Preserve their V3 identity for reference checks, not mechanical execution.
+  const omitted = parsed.data.items.filter(i=>i.kind === 'weapon' && i.payload.damageMode === 'nonDamaging');
+  const omissionIssues:V3StagingIssue[] = [];
+  for(const item of omitted){
+    if(!isReviewOnlyNonDamagingWeapon(parsed.data,item)){
+      omissionIssues.push({severity:'error',code:'V3_NON_DAMAGING_WEAPON_EVIDENCE_REQUIRED',message:'Non-damaging weapon requires verified review scope and upstream evidence',itemId:item.id});
+    }else{
+      omissionIssues.push({severity:'warning',code:'V3_NON_DAMAGING_WEAPON_REVIEW_REQUIRED',message:'Weapon retained in V3 only; V2 compatibility projection excludes it',itemId:item.id});
+    }
+  }
+  if(omissionIssues.some(i=>i.severity === 'error'))return {ok:false as const,activation:'review-required' as const,issues:[...precedenceIssues,...omissionIssues]};
+  const projectionExcludedIds=omitted.map(i=>i.id);
+  const excluded=new Set(projectionExcludedIds);
+  const projection=projectV3ToV2ForValidation({...parsed.data,items:parsed.data.items.filter(i=>!excluded.has(i.id))});
+  const semantic = analyzeCompendiumImportV2Semantics(projection,{
+    ...options,externalItems:[...(options.externalItems ?? []).filter(i=>!excluded.has(i.id)),...omitted.map(i=>({id:i.id,kind:i.kind}))]
+  },reviewOnlyAlternativeSpellIds(parsed.data));
   return {ok:semantic.valid,activation:'review-required' as const,pack:parsed.data,
-    projection,semantic,issues:[...precedenceIssues,...semantic.issues]};
+    projection,projectionExcludedIds,semantic,issues:[...precedenceIssues,...omissionIssues,...semantic.issues]};
 }
