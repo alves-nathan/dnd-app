@@ -466,3 +466,8 @@ Ver [5ETOOLS_FUNCTIONAL_VERSION_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_VERSION_ENDPOIN
 ## Handoff 19A.4h.1
 
 Corrigido TS2352 na fixture de versões; ensaio real anterior aprovado (408 endpoints, 10 pendentes, 121 ambiguidades eliminadas). Ver [5ETOOLS_FUNCTIONAL_VERSION_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_VERSION_ENDPOINTS.md). Próxima 19A.4i após checks verdes.
+
+
+## Handoff 19A.4i
+
+Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_REVIEW_DELTA.md](5ETOOLS_FUNCTIONAL_INCREMENTAL_REVIEW_DELTA.md). Comparação privada de builds validados, sem aplicar atualizações ou inferir identidade estável. Próxima 19A.4j: impacto e residual. Gate 19A aberto.

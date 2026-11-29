@@ -304,3 +304,32 @@ test('reproduction compares independent input-bound exports including exact mani
   expect(()=>compareReviewDirectories(a,b,plan)).toThrow('functionalReproductionByteMismatch');
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+test('compares independently validated private builds without inferring a migration or deleting records',()=>{
+ const {buildIncrementalReviewDelta,compareVerifiedReviewBuilds,publicSummary}=require('../../scripts/5etools/functional-incremental-review-delta');
+ const {plan,inputs}=fixture(),temp=fs.mkdtempSync(path.join(os.tmpdir(),'dnd-delta-fixture-'));
+ try{
+  const root=path.resolve(__dirname,'../..'),a=path.join(temp,'a'),b=path.join(temp,'b');
+  const first=assembleReviewConversion(plan,[],stageImportV3,buildReferencePacks(plan,inputs));
+  writePrivateReviewConversion(first,a,root);
+  const value={name:'Changed private table',rows:[[2,'Changed']]},changed=inputs.find(r=>r.descriptor.kind==='table')!;
+  const descriptor={...changed.descriptor,valueFingerprint:digest(value)};
+  const {fingerprint,...body}=plan,updated={...body,commits:{...body.commits,main:'f'.repeat(40)},rows:body.rows.map(r=>r===changed.descriptor?descriptor:r)};
+  const next={...updated,fingerprint:digest(updated)},nextInputs=inputs.map(r=>r===changed?{descriptor,value}:r);
+  const second=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,nextInputs));
+  writePrivateReviewConversion(second,b,root);
+  const same=compareVerifiedReviewBuilds(plan,a,plan,a);
+  expect(same.summary).toMatchObject({changedCommits:[],requiresReview:false,inputs:{changed:0,unchanged:plan.rows.length},outputs:{changed:0}});
+  const delta=compareVerifiedReviewBuilds(plan,a,next,b);
+  expect(delta.summary).toMatchObject({changedCommits:['main'],requiresReview:true,inputs:{changed:1,added:0,removed:0}});
+  expect(delta.inputs[0].reasons).toContain('valueFingerprint');
+  expect(delta.summary.outputs.changed).toBeGreaterThan(0);
+  expect(delta.summary.files.changed).toBeGreaterThan(0);
+  expect(delta).toMatchObject({identityMigration:'notEstablished',dependencyImpact:'notEstablished',complete:false,runtimeEligible:false,executable:false});
+  expect(buildIncrementalReviewDelta(plan,first.manifest,next,second.manifest)).toEqual(delta);
+  expect(JSON.stringify(publicSummary(delta))).not.toContain('data/reference-fixture.json');
+  expect(()=>buildIncrementalReviewDelta(plan,second.manifest,next,second.manifest)).toThrow('functionalIncrementalBindingMismatch');
+  fs.appendFileSync(path.join(b,second.manifest.referenceFiles[0].file),' ');
+  expect(()=>compareVerifiedReviewBuilds(plan,a,next,b)).toThrow('functionalReadbackHashMismatch');
+ }finally{fs.rmSync(temp,{recursive:true,force:true});}
+});
