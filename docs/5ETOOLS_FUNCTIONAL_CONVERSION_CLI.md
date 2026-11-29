@@ -7,3 +7,8 @@ Uso local Windows: npm ci, HEAD limpo e corpus regenerado no mesmo commit, selec
 node scripts/5etools/functional-convert.js C:\private\5etools-main C:\private\5etools-homebrew C:\private\functional-corpus.json C:\private\scope.json C:\private\review-packs
 ```
 Diretório novo fora do repo, pai existente. Lê commits fixados; valida staging via TS local (typescript instalado). Escreve packs com nomes SHA256 e manifesto por último; saída exclusiva, código 2 significa revisão incompleta mesmo com packs válidos, 1 falha. Não usar como bootstrap final. Permissões POSIX 0700/0600 quando suportadas; Windows depende ACL privada do proprietário. Não importar payloads no Git. Testes sintéticos exercitam validador real, seleção, bloqueio de export, proveniência/duplicata, determinismo e escrita exclusiva. CI pendente; não rodado localmente, auditoria real será no fim do tema. Próximo 19A.2b: expandir conversores Main além das listas piloto, começar por spells/creatures e política de fonte/edição explícita; depois equipamentos, classes, origens e features, e coleções consultáveis/suporte, Homebrew A3, updates A4/A5. Não avançar para 19B sem fechar corpus e lacunas do 19A, ou alterar roadmap explicitamente para intercalar dependências técnicas. Main intocada, bootstrap completo obrigatório, DRM/publicação fora do escopo.
+
+
+## Aprovação local de Homebrew
+
+Após selecionar fontes, siga o fluxo PowerShell em [5ETOOLS_FUNCTIONAL_HOMEBREW_LOCAL_REVIEW.md](5ETOOLS_FUNCTIONAL_HOMEBREW_LOCAL_REVIEW.md). O worksheet não é aprovação; somente decisões explicitamente revisadas entram em approved-selection.json. Todos os arquivos permanecem fora do repositório.

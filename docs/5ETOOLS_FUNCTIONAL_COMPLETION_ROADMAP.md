@@ -406,3 +406,8 @@ Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_CREATURES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_CREAT
 ## Handoff 19A.3d.1
 
 Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_COVERAGE.md](5ETOOLS_FUNCTIONAL_HOMEBREW_COVERAGE.md). Cobertura integral por origem/família/fonte privada e metadata de fonte única preservada. Próxima 19A.3d.2 seleção/aprovação local e pendências. Gate 19A aberto.
+
+
+## Handoff 19A.3d.2
+
+Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_LOCAL_REVIEW.md](5ETOOLS_FUNCTIONAL_HOMEBREW_LOCAL_REVIEW.md). Fluxo de worksheet/decisões locais, binding revalidado e ensaio descartável pela mesma API. Próxima 19A.3d.3 relatório acionável e readback. Gate 19A aberto.

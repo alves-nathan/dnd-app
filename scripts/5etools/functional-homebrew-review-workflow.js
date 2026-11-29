@@ -1,0 +1,63 @@
+'use strict';
+// Private review worksheet and explicit authorization, never automatic approval.
+const fs=require('node:fs'),path=require('node:path');
+const {execFileSync}=require('node:child_process');
+const {digest}=require('./integrated-review');
+const {openSnapshot,buildInventory}=require('./inventory');
+const {verifyPinnedInputs,selectFunctionalCorpus}=require('./functional-corpus');
+const {inspectHomebrewSources,buildHomebrewReviewBindings}=require('./functional-homebrew-review');
+const assert=(ok,code)=>{if(!ok)throw Error(code);};
+const seal=b=>({...b,fingerprint:digest(b)});
+function context(snapshot,inventory,draft,selection){
+ assert(snapshot.commit===draft.commits.homebrew&&digest(inventory.commits)===digest({main:draft.commits.main,homebrew:draft.commits.homebrew})&&digest(inventory)===draft.bindings.inventory,'functionalReviewInventoryMismatch');
+ const scope=selectFunctionalCorpus(draft,selection),decisions=new Map(scope.sources.map(s=>[s.id,s.decision?.disposition??null]));
+ return {scope,decisions};
+}
+function prepareReview(snapshot,inventory,draft,selection){
+ const {scope,decisions}=context(snapshot,inventory,draft,selection);
+ const candidates=[...inspectHomebrewSources(snapshot,inventory,draft.commits,decisions).values()].sort((a,b)=>a.selectionId<b.selectionId?-1:a.selectionId>b.selectionId?1:0);
+ const counts={selected:candidates.length,reviewRequired:candidates.filter(c=>c.status==='reviewRequired').length,identityPending:candidates.filter(c=>c.status==='identityPending').length};
+ const worksheet=seal({schemaVersion:'dnd-upstream-functional-review-worksheet.v1',commits:draft.commits,corpusFingerprint:draft.fingerprint,scopeFingerprint:scope.fingerprint,candidates,counts,activation:'review-required',executable:false});
+ // Entries start unapproved. Edition hint is not an editorial classification.
+ const decisionsTemplate={schemaVersion:'dnd-upstream-functional-review-decisions.v1',worksheetFingerprint:worksheet.fingerprint,decisions:candidates.filter(c=>c.status==='reviewRequired').map(c=>({sourceId:c.sourceId,fingerprint:c.fingerprint,mainCommit:draft.commits.main,homebrewCommit:draft.commits.homebrew,approved:false,reviewer:'',evidence:'',classification:null,rulesEra:null,usagePolicy:'localReviewOnly'}))};
+ return {worksheet,decisionsTemplate};
+}
+function applyReview(snapshot,inventory,draft,selection,worksheet,decisionsDoc){
+ const {scope,decisions}=context(snapshot,inventory,draft,selection);
+ const rebuilt=prepareReview(snapshot,inventory,draft,selection);
+ assert(digest(worksheet)===digest(rebuilt.worksheet),'functionalReviewWorksheetStale');
+ assert(decisionsDoc?.schemaVersion==='dnd-upstream-functional-review-decisions.v1'&&decisionsDoc.worksheetFingerprint===worksheet.fingerprint&&Array.isArray(decisionsDoc.decisions),'functionalReviewDecisionsInvalid');
+ const allowed=new Map(rebuilt.decisionsTemplate.decisions.map(d=>[d.sourceId,d])),seen=new Set(),approved=[];
+ for(const d of decisionsDoc.decisions){
+  const expected=allowed.get(d?.sourceId);
+  assert(expected&&!seen.has(d.sourceId)&&typeof d.approved==='boolean'&&d.fingerprint===expected.fingerprint&&d.mainCommit===expected.mainCommit&&d.homebrewCommit===expected.homebrewCommit&&d.usagePolicy===expected.usagePolicy,'functionalReviewDecisionBindingMismatch');
+  seen.add(d.sourceId);
+  if(d.approved)approved.push(d);
+ }
+ approved.sort((a,b)=>a.sourceId<b.sourceId?-1:a.sourceId>b.sourceId?1:0);
+ const bindings=buildHomebrewReviewBindings(snapshot,inventory,draft.commits,decisions,approved);
+ return {selection:{...selection,homebrewReviewDecisions:approved},reviewSummary:{selected:worksheet.counts.selected,approved:bindings.size,identityPending:worksheet.counts.identityPending,awaitingReview:worksheet.counts.reviewRequired-bindings.size,scopeFingerprint:scope.fingerprint,activation:'review-required',executable:false}};
+}
+function privateOutput(file,root,value){
+ const parent=fs.realpathSync(path.dirname(path.resolve(file))),rel=path.relative(fs.realpathSync(root),parent);
+ assert(rel&&(rel==='..'||rel.startsWith('..'+path.sep)||path.isAbsolute(rel)),'functionalReviewOutputMustBeOutsideRepository');
+ fs.writeFileSync(path.join(parent,path.basename(file)),JSON.stringify(value,null,2)+'\n',{flag:'wx',mode:0o600});
+}
+function run(args){
+ const [mode,mainDir,brewDir,draftPath,selectionPath,...rest]=args;
+ assert(mode==='prepare'&&rest.length===1||mode==='apply'&&rest.length===3,'functionalReviewUsageInvalid');
+ const root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json'),read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
+ const main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);verifyPinnedInputs(main,brew);
+ const draft=read(draftPath),doc=read(selectionPath),selection=doc.selection??doc,inventory=buildInventory(main,brew,lock.asOf);
+ assert(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===draft.commits.application,'functionalReviewApplicationCommitMismatch');
+ execFileSync('git',['-C',root,'diff','--quiet','HEAD','--'],{stdio:'ignore'});
+ if(mode==='prepare'){
+  const result=prepareReview(brew,inventory,draft,selection);
+  privateOutput(rest[0],root,result);console.log(JSON.stringify({...result.worksheet.counts,executable:false}));
+ }else{
+  const worksheetDoc=read(rest[0]),result=applyReview(brew,inventory,draft,selection,worksheetDoc.worksheet??worksheetDoc,read(rest[1]));
+  privateOutput(rest[2],root,result);console.log(JSON.stringify(result.reviewSummary));
+ }
+}
+module.exports={prepareReview,applyReview,privateOutput};
+if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalReviewFailed');process.exitCode=1;}}

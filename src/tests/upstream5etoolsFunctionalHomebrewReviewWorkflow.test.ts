@@ -1,0 +1,43 @@
+const {prepareReview,applyReview,privateOutput}=require('../../scripts/5etools/functional-homebrew-review-workflow');
+const {digest}=require('../../scripts/5etools/integrated-review');
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+function fixture(){
+ const commits={main:'a'.repeat(40),homebrew:'b'.repeat(40),application:'c'.repeat(40)},file='spell/fixture.json',blob='d'.repeat(40);
+ const data:Record<string,any>={'_generated/index-sources.json':{FIX:file},[file]:{_meta:{sources:[{json:'FIX',full:'Private Fixture'}],edition:'one'},spell:[{name:'Fixture',source:'FIX'}]}};
+ const snapshot={commit:commits.homebrew,files:new Map(Object.keys(data).map(k=>[k,blob])),readJson:(p:string)=>data[p]};
+ const inventory={commits:{main:commits.main,homebrew:commits.homebrew},sources:[{origin:'main',code:'PHB'}]};
+ const id=JSON.stringify(['homebrew','FIX']),body={schemaVersion:'dnd-upstream-functional-corpus.v1',commits,bindings:{inventory:digest(inventory)},sources:[{id,origin:'homebrew',source:'FIX'}],scope:'privateScopeDraft',executable:false};
+ const draft={...body,fingerprint:digest(body)},selection={schemaVersion:'dnd-upstream-functional-source-selection.v1',corpusFingerprint:draft.fingerprint,decisions:[{sourceId:id,disposition:'include',reason:'fixture'}]};
+ return {snapshot,inventory,draft,selection,data,file};
+}
+test('worksheet never approves by default, binds explicit approval and rejects stale or duplicate decisions',()=>{
+ const f=fixture(),args=[f.snapshot,f.inventory,f.draft,f.selection],{worksheet,decisionsTemplate}=prepareReview(...args);
+ expect(worksheet.counts).toEqual({selected:1,reviewRequired:1,identityPending:0});
+ expect(decisionsTemplate.decisions[0]).toMatchObject({approved:false,classification:null,rulesEra:null});
+ expect(applyReview(...args,worksheet,decisionsTemplate).selection.homebrewReviewDecisions).toEqual([]);
+ const decision={...decisionsTemplate.decisions[0],approved:true,reviewer:'fixture',evidence:'fixture',classification:'third-party',rulesEra:'2024'};
+ const doc={...decisionsTemplate,decisions:[decision]},result=applyReview(...args,worksheet,doc);
+ expect(result.selection.homebrewReviewDecisions).toEqual([decision]);
+ expect(result.reviewSummary).toMatchObject({approved:1,awaitingReview:0,executable:false});
+ expect(JSON.stringify(result.reviewSummary)).not.toContain('Private Fixture');
+ expect(()=>applyReview(...args,worksheet,{...doc,decisions:[decision,decision]})).toThrow('functionalReviewDecisionBindingMismatch');
+ expect(()=>applyReview(...args,worksheet,{...doc,decisions:[{...decision,fingerprint:'stale'}]})).toThrow('functionalReviewDecisionBindingMismatch');
+ expect(()=>applyReview(...args,worksheet,{...doc,decisions:[{...decision,reviewer:''}]})).toThrow('functionalHomebrewReviewNotAuthorized');
+ f.data[f.file]._meta.sources[0].full='Changed';
+ expect(()=>applyReview(...args,worksheet,doc)).toThrow('functionalReviewWorksheetStale');
+});
+test('identity gaps remain visible and cannot be approved, output is exclusive and external',()=>{
+ const f=fixture();f.data[f.file]._meta.sources.push({json:'fix',full:'Collision'});
+ const {worksheet,decisionsTemplate}=prepareReview(f.snapshot,f.inventory,f.draft,f.selection);
+ expect(worksheet.counts).toEqual({selected:1,reviewRequired:0,identityPending:1});
+ expect(decisionsTemplate.decisions).toEqual([]);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dnd-review-')),out=path.join(dir,'worksheet.json');
+ try{
+  privateOutput(out,process.cwd(),worksheet);
+  expect(JSON.parse(fs.readFileSync(out,'utf8'))).toEqual(worksheet);
+  expect(()=>privateOutput(out,process.cwd(),worksheet)).toThrow();
+  expect(()=>privateOutput(path.join(process.cwd(),'review-forbidden.json'),process.cwd(),worksheet)).toThrow('functionalReviewOutputMustBeOutsideRepository');
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

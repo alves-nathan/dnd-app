@@ -89,16 +89,16 @@ function main(args){
   observe('corpusDraft');
   const draft=buildPinnedFunctionalCorpus(main,brew,baseline,application);
   // Disposable review of complete pinned sources, never a real approval.
-  const codes=['9F','FFItemsGalore','cmi','ERTW','Alex152Spells','ArcaneArcherSpells','GiddySpellCopy','Hunter','WayOfTheDragon','Mothfolk','GiddyBackground','GiddyCondition','AnC','GiddyCreature','ConfluxsZombies'],sourceIndex=brew.readJson('_generated/index-sources.json');
+  const codes=['9F','FFItemsGalore','cmi','ERTW','Alex152Spells','ArcaneArcherSpells','GiddySpellCopy','Hunter','WayOfTheDragon','Mothfolk','GiddyBackground','GiddyCondition','AnC','GiddyCreature','ConfluxsZombies'];
   const selection=prepareFunctionalSelection(draft,{mainPolicy:'allObservedMain',homebrewSourceIds:codes.map(code=>JSON.stringify(['homebrew',code])),reason:'disposable Main and complete Homebrew feature and item sources review rehearsal'}).selection;
-  const {sourceId}=require('./homebrew-policy');
-  const hints=o=>['license','licence','copyright','permissions','rights'].filter(k=>Object.hasOwn(o,k)).map(field=>({field,value:o[field]}));
-  selection.homebrewReviewDecisions=codes.map(code=>{
-   const pathInBrew=sourceIndex[code],f=brew.readJson(pathInBrew),source=f._meta.sources.find(s=>s.json===code);
-   assert(source&&f._meta.edition==='classic','functionalRehearsalBrewFixtureMismatch');
-   return {sourceId:sourceId(code),fingerprint:digest({commits:{main:main.commit,homebrew:brew.commit},path:pathInBrew,blob:brew.files.get(pathInBrew),source,metaEdition:f._meta.edition,licenseHints:[...hints(f._meta),...hints(source)]}),
-    mainCommit:main.commit,homebrewCommit:brew.commit,approved:true,reviewer:'disposable-ci-fixture',evidence:'synthetic review gate test only',classification:'homebrew',rulesEra:'2014',usagePolicy:'localReviewOnly'};
-  });
+  const {prepareReview,applyReview}=require('./functional-homebrew-review-workflow');
+  const inventory=require('./inventory').buildInventory(main,brew,lock.asOf);
+  const {worksheet,decisionsTemplate}=prepareReview(brew,inventory,draft,selection);
+  assert(worksheet.counts.reviewRequired===codes.length&&worksheet.counts.identityPending===0,'functionalRehearsalBrewFixtureMismatch');
+  assert(worksheet.candidates.every(c=>c.editionCandidate==='2014'),'functionalRehearsalBrewFixtureMismatch');
+  const decisions={...decisionsTemplate,decisions:decisionsTemplate.decisions.map(d=>({...d,approved:true,reviewer:'disposable-ci-fixture',evidence:'synthetic review gate test only',classification:'homebrew',rulesEra:'2014'}))};
+  const approved=applyReview(brew,inventory,draft,selection,worksheet,decisions);
+  selection.homebrewReviewDecisions=approved.selection.homebrewReviewDecisions;
   const draftPath=path.join(temp,'draft.json'),selectionPath=path.join(temp,'selection.json'),out=path.join(temp,'review');
   fs.writeFileSync(draftPath,JSON.stringify(draft),{flag:'wx',mode:0o600});
   fs.writeFileSync(selectionPath,JSON.stringify(selection),{flag:'wx',mode:0o600});
