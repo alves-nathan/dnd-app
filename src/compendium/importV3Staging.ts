@@ -156,6 +156,8 @@ function isReviewOnlyClasslessHomebrewCopy(pack:CompendiumImportV3Input,item:Com
      item.source.status!=='needsReview'||!['homebrew','third-party'].includes(item.source.contentType)||
      item.provenance.origin!=='homebrew'||item.provenance.repository!=='TheGiddyLimit/homebrew'||
      item.payload.classes.length!==0||(item.payload.classIds?.length??0)!==0)return false;
+  // Capture the narrowed upstream provenance before entering the callback.
+  const lineage=item.provenance.lineage;
   const review=record(item.metadata?.homebrewReview),copy=record(item.metadata?.homebrewCopyReview),raw=record(copy?.raw);
   const access=record(item.metadata?.homebrewSpellAccess),resolved=record(item.payload.mechanics?.upstreamSpellRecord);
   const upstream=record(item.payload.mechanics?.upstreamSpell);
@@ -164,9 +166,9 @@ function isReviewOnlyClasslessHomebrewCopy(pack:CompendiumImportV3Input,item:Com
     !!copy&&copy.activation==='review-required'&&copy.runtimeEligible===false&&!!raw&&!!record(raw._copy)&&
     raw.source===item.provenance.sourceCode&&raw.name===item.name&&!Object.hasOwn(raw,'classes')&&
     !!resolved&&resolved.name===item.name&&resolved.source===item.provenance.sourceCode&&!Object.hasOwn(resolved,'classes')&&
-    Array.isArray(copy.chain)&&copy.chain.length>0&&copy.chain.length===item.provenance.lineage.length&&
+    Array.isArray(copy.chain)&&copy.chain.length>0&&copy.chain.length===lineage.length&&
     copy.chain.every((entry,i)=>{const c=record(entry);return !!c&&typeof c.key==='string'&&
-      ['main','homebrew'].includes(String(c.origin))&&item.provenance.lineage[i]===JSON.stringify([c.origin,c.key]);})&&
+      ['main','homebrew'].includes(String(c.origin))&&lineage[i]===JSON.stringify([c.origin,c.key]);})&&
     !!access&&access.policy==='copyClassAccessNotObserved'&&access.activation==='review-required'&&access.runtimeEligible===false&&
     Array.isArray(access.direct)&&access.direct.length===0&&!!upstream&&Array.isArray(upstream.selectedClassAccess)&&upstream.selectedClassAccess.length===0;
 }

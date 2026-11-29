@@ -376,3 +376,8 @@ Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_DEPENDENCIES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_DE
 ## Handoff 19A.3c.5
 
 Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_COPIES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_COPIES.md). Materialização de copies qualificados e lineage vinculado ao plano; classless copy V3-only, sem herdar lookup de classes. Próxima 19A.3c.6 variantes e demais famílias. Gate 19A aberto.
+
+
+## Handoff 19A.3c.5a
+
+Correção TS2339 em staging V3: captura do lineage após narrowing, sem alterações de política. Ensaio anterior confirmou copy real. Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_COPIES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_COPIES.md). Próxima 19A.3c.6 após CI verde.
