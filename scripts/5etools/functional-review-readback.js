@@ -43,7 +43,7 @@ function buildPendingReport(manifest){
   undecidedOrExcluded:[...sourceDecisions.values()].sort((a,b)=>cmp(a.sourceId,b.sourceId)),summary:{pendingRows,unpreservedRows,auxiliaryPreserved,byOwner:owners},complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};
 }
-function verifyReviewDirectory(dir,plan,{expectedFingerprint}={}){
+function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots}={}){
  const stat=fs.lstatSync(dir);assert(stat.isDirectory()&&!stat.isSymbolicLink(),'functionalReadbackDirectoryInvalid');
  const {fingerprint:pf,...pb}=plan;
  assert(plan.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&plan.scope==='privateConversionInputs'&&plan.executable===false&&digest(pb)===pf,'functionalReadbackPlanInvalid');
@@ -111,7 +111,8 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint}={}){
  assert(fs.readdirSync(dir).length===seenFiles.size&&fs.readdirSync(dir).every(f=>seenFiles.has(f)),'functionalReadbackUnexpectedFile');
  const report=buildPendingReport(m);
  const dependencies=require('./functional-typed-dependencies').buildTypedDependencyReport(m,canonicalPacks);
- return {manifest:m,report,dependencies,summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,pending:report.summary,typedDependencies:dependencies.summary,referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
+ const rawDependencies=snapshots?require('./functional-raw-dependencies').buildRawDependencyReport(plan,m,canonicalPacks,snapshots):undefined;
+ return {manifest:m,report,dependencies,...(rawDependencies?{rawDependencies}:{}),summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,pending:report.summary,typedDependencies:dependencies.summary,...(rawDependencies?{rawDependencies:rawDependencies.summary}:{}),referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
 }
 function run(args){
  assert(args.length===6,'functionalReadbackUsageInvalid');
@@ -121,8 +122,8 @@ function run(args){
  assert(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===draft.commits.application,'functionalReadbackApplicationCommitMismatch');
  execFileSync('git',['-C',root,'diff','--quiet','HEAD','--'],{stdio:'ignore'});
  const plan=buildFunctionalInputPlan(main,brew,buildInventory(main,brew,lock.asOf),draft,doc.selection??doc);
- const r=verifyReviewDirectory(dir,plan);
- require('./functional-homebrew-review-workflow').privateOutput(out,root,{pending:r.report,typedDependencies:r.dependencies});
+ const r=verifyReviewDirectory(dir,plan,{snapshots:{main,homebrew:brew}});
+ require('./functional-homebrew-review-workflow').privateOutput(out,root,{pending:r.report,typedDependencies:r.dependencies,rawDependencies:r.rawDependencies});
  console.log(JSON.stringify(r.summary));
 }
 module.exports={verifyReviewDirectory,buildPendingReport};

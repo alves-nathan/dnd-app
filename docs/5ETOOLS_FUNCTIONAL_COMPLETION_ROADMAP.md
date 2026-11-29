@@ -441,3 +441,8 @@ Ver [5ETOOLS_FUNCTIONAL_TYPED_DEPENDENCIES.md](5ETOOLS_FUNCTIONAL_TYPED_DEPENDEN
 ## Handoff 19A.4e
 
 Ver [5ETOOLS_FUNCTIONAL_REVIEW_REPRODUCTION.md](5ETOOLS_FUNCTIONAL_REVIEW_REPRODUCTION.md). Templates de criatura em revisão mecânica e comparador byte a byte de artefatos privados. Próxima 19A.4f: residual, ampliação de dependências e preparação de updates. Gate 19A aberto.
+
+
+## Handoff 19A.4f
+
+Ver [5ETOOLS_FUNCTIONAL_RAW_DEPENDENCIES.md](5ETOOLS_FUNCTIONAL_RAW_DEPENDENCIES.md). Tags/UIDs e seletores de magias sobre os packs efetivamente exportados, índice limitado a raízes selecionadas. Próxima 19A.4g: ampliar endpoints, residual e comparação incremental. Gate 19A aberto.

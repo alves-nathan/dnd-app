@@ -111,7 +111,7 @@ function main(args){
   const manifest=run([mainDir,brewDir,draftPath,selectionPath,out],{observe,print:()=>{}});
   observe('readback');
   const plan=require('./functional-input-plan').buildFunctionalInputPlan(main,brew,inventory,draft,selection);
-  const verified=require('./functional-review-readback').verifyReviewDirectory(out,plan,{expectedFingerprint:manifest.fingerprint}),readback=verified.summary,summary=summarizeLedger(manifest);
+  const verified=require('./functional-review-readback').verifyReviewDirectory(out,plan,{expectedFingerprint:manifest.fingerprint,snapshots:{main,homebrew:brew}}),readback=verified.summary,summary=summarizeLedger(manifest);
   // A second conversion is deliberately limited to an explicit reproduction
   // run (or the full-audit milestone), not every incremental rehearsal.
   let reproduction;
