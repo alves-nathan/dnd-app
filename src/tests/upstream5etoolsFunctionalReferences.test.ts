@@ -354,3 +354,16 @@ test('classifies only verified generated navigation and reviewed Brew adapter co
  expect(residual.summary).toMatchObject({rows:4,preserved:4});
  expect(residual.collections.every((g:any)=>g.path!==navPath)).toBe(true);
 });
+
+test('scope review queue reconciles the full denominator without approving sources or dropping unattributed inputs',()=>{
+ const {buildScopeReviewQueue}=require('../../scripts/5etools/functional-scope-review-queue');
+ const {plan,inputs}=fixture(),result=assembleReviewConversion(plan,[],stageImportV3,buildReferencePacks(plan,inputs));
+ const q=buildScopeReviewQueue(plan,result.manifest);
+ expect(q.summary).toMatchObject({observed:9,selected:7,excluded:1,pending:5,byAction:{supportAttribution:1,canonicalConversion:1,homebrewReview:1,auxiliaryDisposition:1,mechanicalReferenceImplementation:1}});
+ expect(q.sources.find((s:any)=>s.attribution==='unattributed')).toMatchObject({observed:1,byAction:{supportAttribution:1}});
+ expect(q).toMatchObject({scopeAgreement:'notEstablished',runtimeEligible:false,executable:false,complete:false});
+ expect(JSON.stringify(q.summary)).not.toContain('EXCLUDED');
+ expect(buildScopeReviewQueue(plan,result.manifest)).toEqual(q);
+ const {fingerprint,...body}=result.manifest,altered={...body,counts:{...body.counts,sourcePending:99}};
+ expect(()=>buildScopeReviewQueue(plan,{...altered,fingerprint:digest(altered)})).toThrow('functionalScopeQueueStatusMismatch');
+});

@@ -486,3 +486,8 @@ Ver [5ETOOLS_FUNCTIONAL_RAW_IMPACT_AND_RESIDUAL.md](5ETOOLS_FUNCTIONAL_RAW_IMPAC
 ## Handoff 19A.4l
 
 Ver [5ETOOLS_FUNCTIONAL_RESIDUAL_CLASSIFICATION.md](5ETOOLS_FUNCTIONAL_RESIDUAL_CLASSIFICATION.md). Classificados por evidência os pares de índice de navegação Main e adaptador Brew específico, ainda auxiliares e sujeitos a disposição. Próxima 19A.4m: aferição, revisão de escopo e pendências. Gate 19A aberto.
+
+
+## Handoff 19A.4m
+
+Ver [5ETOOLS_FUNCTIONAL_SCOPE_REVIEW_QUEUE.md](5ETOOLS_FUNCTIONAL_SCOPE_REVIEW_QUEUE.md). Fila privada de decisões e trabalho por fonte/família, sem aprovação automática. Próxima 19A.4n: aferição e decisões explícitas de escopo. Gate 19A aberto.
