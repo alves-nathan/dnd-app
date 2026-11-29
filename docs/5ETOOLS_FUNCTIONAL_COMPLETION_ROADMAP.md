@@ -436,3 +436,8 @@ Ver [5ETOOLS_FUNCTIONAL_INITIAL_CATALOG_CONTRACT.md](5ETOOLS_FUNCTIONAL_INITIAL_
 ## Handoff 19A.4d
 
 Ver [5ETOOLS_FUNCTIONAL_TYPED_DEPENDENCIES.md](5ETOOLS_FUNCTIONAL_TYPED_DEPENDENCIES.md). Coleções auxiliares específicas e inventário de dependências tipadas do readback. Próxima 19A.4e residual, endpoints e reprodução. Gate 19A aberto.
+
+
+## Handoff 19A.4e
+
+Ver [5ETOOLS_FUNCTIONAL_REVIEW_REPRODUCTION.md](5ETOOLS_FUNCTIONAL_REVIEW_REPRODUCTION.md). Templates de criatura em revisão mecânica e comparador byte a byte de artefatos privados. Próxima 19A.4f: residual, ampliação de dependências e preparação de updates. Gate 19A aberto.

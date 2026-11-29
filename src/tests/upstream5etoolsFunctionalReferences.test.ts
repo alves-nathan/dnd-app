@@ -278,3 +278,29 @@ test('classifies exact auxiliary item entry, vehicle upgrade and language script
  const records=buildReferencePacks(bound,[...inputs,...added]).flatMap((p:any)=>p.records);
  for(const [path,kind,usage] of specs)expect(records.find((r:any)=>r.provenance.path===path&&r.kind===kind)).toMatchObject({usage,mechanicallyExecutable:false});
 });
+
+test('classifies only the pinned creature template collections as mechanical reference work',()=>{
+ const {plan,inputs}=fixture(),value={name:'Fixture template',source:'FIX',apply:{}};
+ const specs=[['data/bestiary/template.json','monsterTemplate','mechanicalReferencePending'],['data/bestiary/template.json','legendaryGroupTemplate','mechanicalReferencePending'],['data/unknown.json','monsterTemplate','auxiliaryPending']];
+ const added=specs.map(([path,kind])=>({descriptor:{...plan.rows[0],path,kind,lane:'otherCollection',valueFingerprint:digest(value)},value}));
+ const {fingerprint,...body}=plan,extended={...body,rows:[...plan.rows,...added.map(r=>r.descriptor)]},bound={...extended,fingerprint:digest(extended)};
+ const records=buildReferencePacks(bound,[...inputs,...added]).flatMap((p:any)=>p.records);
+ for(const [path,kind,usage] of specs)expect(records.find((r:any)=>r.provenance.path===path&&r.kind===kind)).toMatchObject({usage,mechanicallyExecutable:false});
+});
+
+test('reproduction compares independent input-bound exports including exact manifest bytes',()=>{
+ const {compareReviewDirectories}=require('../../scripts/5etools/functional-review-reproduction');
+ const {plan,inputs}=fixture(),temp=fs.mkdtempSync(path.join(os.tmpdir(),'dnd-reproduction-fixture-'));
+ try{
+  const a=path.join(temp,'a'),b=path.join(temp,'b'),root=path.resolve(__dirname,'../..');
+  const convert=()=>assembleReviewConversion(plan,[],stageImportV3,buildReferencePacks(plan,inputs));
+  writePrivateReviewConversion(convert(),a,root);writePrivateReviewConversion(convert(),b,root);
+  const report=compareReviewDirectories(a,b,plan);
+  expect(report).toMatchObject({identicalBytes:true,complete:false,runtimeEligible:false,executable:false});
+  expect(report.files).toBe(fs.readdirSync(a).length);
+  expect(compareReviewDirectories(a,b,plan)).toEqual(report);
+  expect(()=>compareReviewDirectories(a,a,plan)).toThrow('functionalReproductionSameDirectory');
+  fs.appendFileSync(path.join(b,'manifest.json'),' ');
+  expect(()=>compareReviewDirectories(a,b,plan)).toThrow('functionalReproductionByteMismatch');
+ }finally{fs.rmSync(temp,{recursive:true,force:true});}
+});
