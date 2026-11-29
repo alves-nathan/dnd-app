@@ -162,22 +162,52 @@ function weapon(e,defs,notes,options={}){
   if(record(e.property)||notes.has('conditionalWeaponProperty')||notes.has('propertyReferencePending'))notes.add('weaponUsageReviewRequired');
   return {...out,mechanics:{propertyReferences:refs,masteryReferences:m.refs,...(ammunitionReference?{ammunitionReference}:{}),upstreamItem:copy(e)}};
 }
-function armor(e,notes){
+// Narrow editorial evidence rule for the legacy Powered Armor row.
+// Its prose establishes normal plate behavior, not a general name-based fallback.
+function poweredArmorBase(e,options){
+  if(options.functional!==true||options.sourceEra!=='2014'||
+      e.source!=='QftIS'||e.name!=='Powered Armor'||e.type!=='HA'||e.rarity!=='none'||
+      own(e,'ac')||own(e,'baseItem')||own(e,'strength')||own(e,'stealth')||
+      !Array.isArray(e.entries)||!e.entries.some(v=>typeof v==='string'&&
+        v.includes('functions as a suit of normal plate armor')&&v.includes('0 charges remaining'))||
+      !Array.isArray(options.baseRecords))return null;
+  const matches=options.baseRecords.filter(r=>norm(r.entity?.name)==='plate armor'&&norm(r.entity?.source)==='phb');
+  if(matches.length!==1)return null;
+  const r=matches[0],b=r.entity;
+  if(r.kind!=='baseitem'||r.path!=='data/items-base.json'||!Number.isSafeInteger(r.index)||r.index<0||
+      typeof r.blob!=='string'||!/^[a-f0-9]{40}$/.test(r.blob)||
+      b.source!=='PHB'||b.name!=='Plate Armor'||b.edition!=='classic'||b.type!=='HA'||
+      b.armor!==true||b.rarity!=='none'||!Number.isSafeInteger(b.ac)||b.ac<=0||
+      typeof b.strength!=='string'||! /^[0-9]+$/.test(b.strength)||typeof b.stealth!=='boolean'||
+      !Array.isArray(b.referenceSources)||!b.referenceSources.includes(e.source)||
+      ['_copy','_versions','_mod','_preserve'].some(k=>own(b,k)))return null;
+  return {base:b,reference:{uid:'Plate Armor|PHB',path:r.path,index:r.index,blob:r.blob,
+    basis:'explicitNormalPlateBehaviorAndPublicationReference',status:'review-required'}};
+}
+function armor(e,notes,options={}){
   const type=uid(e.type,'PHB');
   const category=armorTypes[type.key];
-  if(!category||!nonnegative(e.ac)||e.ac===0)fail('armorACUnresolved');
+  const inherited=poweredArmorBase(e,options);
+  const ac=inherited?inherited.base.ac:e.ac;
+  if(!category||!nonnegative(ac)||ac===0)fail('armorACUnresolved');
+  if(inherited){
+    notes.add('armorBaseDependencyPending');
+    notes.add('armorBaseInheritancePending');
+    notes.add('poweredArmorChargesPending');
+  }
   const shield=category==='shield';
-  const out={armorCategory:category,baseAC:shield?0:e.ac,
-    ...(shield?{acBonus:e.ac,stacksWithArmor:true}:{dexCap:category==='heavy'?0:category==='medium'?2:null,stacksWithArmor:false}),
-    stealthDisadvantage:e.stealth===true,...costWeight(e,notes)};
-  if(e.strength!==undefined){
-    if(/^\d+$/.test(String(e.strength)))out.strengthRequirement=Number(e.strength);
+  const out={armorCategory:category,baseAC:shield?0:ac,
+    ...(shield?{acBonus:ac,stacksWithArmor:true}:{dexCap:category==='heavy'?0:category==='medium'?2:null,stacksWithArmor:false}),
+    stealthDisadvantage:(inherited?inherited.base.stealth:e.stealth)===true,...costWeight(e,notes)};
+  const strength=inherited?inherited.base.strength:e.strength;
+  if(strength!==undefined){
+    if(/^\d+$/.test(String(strength)))out.strengthRequirement=Number(strength);
     else notes.add('strengthRequirementPending');
   }
   // Keep the V2 dexCap projection unchanged; heavy armor's fixed AC
   // cannot be expressed by Math.min(DEX,0) for negative modifiers.
   if(category==='heavy')notes.add('heavyArmorNegativeDexRuntimeReview');
-  return {...out,mechanics:{upstreamItem:copy(e),armorClassCandidate:{
+  return {...out,mechanics:{upstreamItem:copy(e),...(inherited?{armorBaseReference:inherited.reference}:{}),armorClassCandidate:{
     dexterity:shield?'additiveShield':category==='heavy'?'ignoreModifier':category==='medium'?'capAtTwo':'fullModifier',
     baseAC:out.baseAC,...(shield?{acBonus:out.acBonus}:{}),status:'review-required'
   }}};
@@ -209,7 +239,7 @@ function convertItem(r,resolved,source,defs,commit,options={}){
   if(source.rulesEra==='unknown')notes.add('rulesEraPending');
   const expected=e.edition==='classic'?'2014':e.edition==='one'?'2024':undefined;
   if(expected&&source.rulesEra!=='unknown'&&expected!==source.rulesEra)notes.add('editionConflictPending');
-  const payload=kind==='weapon'?weapon(e,defs,notes,options):kind==='armor'?armor(e,notes):equipment(e,defs,notes,options);
+  const payload=kind==='weapon'?weapon(e,defs,notes,options):kind==='armor'?armor(e,notes,{...options,sourceEra:source.rulesEra,baseRecords:defs.armorBaseRecords}):equipment(e,defs,notes,options);
   return {id:physicalId(e.source,kind,e.name),kind,name:e.name,
     source:{...source,...(e.page===undefined?{}:{page:String(e.page)})},
     identity:{canonicalKey:kind+':'+norm(e.name),precedenceScope:source.precedenceScope},

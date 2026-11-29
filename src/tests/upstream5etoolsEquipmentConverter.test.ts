@@ -226,3 +226,46 @@ describe('functional annotated mastery references',()=>{
   expect(buildPilot(fixture([weapon({mastery:[annotated]})]),['XPHB']).counts.XPHB).toMatchObject({converted:0,blocked:1,blockCodes:{invalidItemReference:1}});
  });
 });
+
+describe('functional Powered Armor base evidence',()=>{
+ const {buildFunctionalItems}=require('../../scripts/5etools/functional-item-converter');
+ const plate={name:'Plate Armor',source:'PHB',edition:'classic',type:'HA',rarity:'none',armor:true,
+  ac:18,strength:'15',stealth:true,referenceSources:['QftIS']};
+ const powered={name:'Powered Armor',source:'QftIS',type:'HA',rarity:'none',charges:24,
+  entries:['Fixture functions as a suit of normal plate armor; 0 charges remaining.']};
+ const project=(bases:Record<string,unknown>[],row:Record<string,unknown>=powered)=>{
+  const s=fixture(bases,[row]),read=s.readJson;
+  s.files.set('data/magicvariants.json','b'.repeat(40));
+  s.readJson=(p:string)=>p==='data/magicvariants.json'?{magicvariant:[]}:read(p);
+  return buildFunctionalItems(s,[{path:'data/items.json',kind:'item',index:0,sourceId:JSON.stringify(['main',row.source])}]);
+ };
+ test('derives plate protection only with exact qualified evidence; keeps charges and provenance in review',()=>{
+  const before=JSON.stringify([plate,powered]),r=project([plate]);
+  expect(r.equipment.counts.QftIS).toMatchObject({inputs:1,convertedRows:1,blockedRows:0,outputs:1});
+  const pack=r.equipment.packs[0],i=pack.items[0];
+  expect(i.id).toBe(physicalId('QftIS','armor','Powered Armor'));
+  expect(i.payload).toMatchObject({armorCategory:'heavy',baseAC:18,dexCap:0,strengthRequirement:15,stealthDisadvantage:true,
+   mechanics:{armorBaseReference:{uid:'Plate Armor|PHB',path:'data/items-base.json',index:0,blob:'b'.repeat(40),
+    basis:'explicitNormalPlateBehaviorAndPublicationReference',status:'review-required'},
+    upstreamItem:{charges:24},armorClassCandidate:{baseAC:18,status:'review-required'}}});
+  expect(i.payload.mechanics.upstreamItem).not.toHaveProperty('ac');
+  expect(i.payload.mechanics.upstreamItem).not.toHaveProperty('strength');
+  expect(i.payload.mechanics.upstreamItem).not.toHaveProperty('stealth');
+  expect(i.metadata.reviewCodes).toEqual(expect.arrayContaining(['armorBaseDependencyPending','armorBaseInheritancePending','poweredArmorChargesPending']));
+  expect(i.source.status).toBe('needsReview');
+  expect(stageImportV3(pack).ok).toBe(true);
+  expect(JSON.stringify([plate,powered])).toBe(before);
+ });
+ test('rejects absent, ambiguous, modified, cross-edition and unsupported base evidence',()=>{
+  for(const bases of [[],[plate,plate],[{...plate,referenceSources:[]}],[{...plate,edition:'one'}],
+    [{...plate,ac:undefined}],[{...plate,stealth:undefined}],[{...plate,_versions:[]}],
+    [{...plate,source:'XPHB'}]]){
+   expect(project(bases).equipment.counts.QftIS).toMatchObject({inputs:1,blockedRows:1,outputs:0,blockCodes:{armorACUnresolved:1}});
+  }
+  for(const extra of [{entries:[]},{name:'Other Armor'},{edition:'one'},{ac:null},{strength:'13'},{stealth:false},{baseItem:'plate armor|phb'}]){
+   expect(project([plate],{...powered,...extra}).equipment.counts.QftIS).toMatchObject({inputs:1,blockedRows:1,outputs:0,blockCodes:{armorACUnresolved:1}});
+  }
+  const {convertItem}=require('../../scripts/5etools/equipment-converter');
+  expect(()=>convertItem({}, {entity:powered,lineage:[]},{rulesEra:'2014'}, {},'a'.repeat(40))).toThrow('armorACUnresolved');
+ });
+});

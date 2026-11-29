@@ -48,6 +48,8 @@ function buildFunctionalItems(snapshot,selection){
    }catch(err){if(wanted)invalid.push({kind,path,index,entity:e,reason:err.code||'invalidIdentity'});}
   }
  }
+ // Only the functional converter supplies the qualified base-record evidence.
+ defs.armorBaseRecords=records;
  const resolver=createFunctionalResolver(snapshot,records),bases=records.filter(r=>r.kind==='baseitem'),resolvedBases=[];
  const sourceFor=(e,mode)=>projectMainSource(e.source,publications,e,(mode==='magic'?magic.pilot:eq.pilot)[e.source]);
  const mergeReview=(item,projection,extra=[])=>{
