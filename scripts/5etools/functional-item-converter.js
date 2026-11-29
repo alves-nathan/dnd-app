@@ -25,6 +25,31 @@ const knownEra=e=>e==='2014'||e==='2024';
 const edition=e=>e==='2014'?'classic':e==='2024'?'one':undefined;
 const collectionSpecs=[['data/items-base.json','baseitem'],['data/items.json','item'],['data/magicvariants.json','magicvariant']];
 const selectedKey=(path,kind,index)=>JSON.stringify([path,kind,index]);
+// Existing review packs use a magicItem ID for exact rarity "unknown".
+// Record a typed migration proposal without rewriting the physical ID,
+// changing the pack membership or treating the proposal as an import.
+function reconcileUnknownRarity(item,r,defs,commit){
+ const raw=item.payload.mechanics?.upstreamItem;
+ if(item.kind!=='magicItem'||raw?.rarity!=='unknown')return null;
+ const review={schemaVersion:'dnd-item-kind-reconciliation.v1',basis:'upstreamMundanePredicate',rarity:'unknown',
+  from:{id:item.id,kind:item.kind,canonicalKey:item.identity.canonicalKey},
+  activation:'review-required',migrationAuthorized:false};
+ const conflicts=['wondrous','magic'].filter(k=>raw[k]===true);
+ if(raw.mundane===false)conflicts.push('mundane');
+ if(raw.reqAttune!==undefined&&raw.reqAttune!==false)conflicts.push('reqAttune');
+ if(conflicts.length)return {...review,status:'conflictingEvidence',conflicts};
+ try{
+  const candidate=eq.convertItem(r,{entity:raw,lineage:item.provenance.lineage},item.source,defs,commit,{functional:true});
+  // The authoritative raw item already exists in the original payload.
+  // Keep only the additional typed projection; no second emitted item.
+  const {upstreamItem,...mechanics}=candidate.payload.mechanics;
+  const payload={...candidate.payload,mechanics};
+  return {...review,status:'proposal',target:{id:candidate.id,kind:candidate.kind,canonicalKey:candidate.identity.canonicalKey,
+   payload,reviewCodes:candidate.metadata.reviewCodes}};
+ }catch(err){
+  return {...review,status:'projectionBlocked',code:err.code||'equipmentProjectionPending'};
+ }
+}
 function buildFunctionalItems(snapshot,selection){
  if(!Array.isArray(selection))fail('functionalItemSelectionInvalid');
  const chosen=new Set(),sourceByCoordinate=new Map();
@@ -158,8 +183,31 @@ function buildFunctionalItems(snapshot,selection){
  }
  // Retain explicit disposition for selected rows outside supported root files.
  // They stay pending in the consolidated ledger, rather than invented outputs.
- const frequencies=new Map();
+ const frequencies=new Map(),targetFrequencies=new Map(),reconciliations=[];
  for(const e of candidates)for(const i of e.items)frequencies.set(i.id,(frequencies.get(i.id)||0)+1);
+ for(const e of candidates)for(const item of e.items){
+  if(frequencies.get(item.id)!==1)continue;
+  const review=reconcileUnknownRarity(item,e.r,defs,snapshot.commit);
+  if(!review)continue;
+  reconciliations.push({entry:e,item,review});
+  if(review.target)targetFrequencies.set(review.target.id,(targetFrequencies.get(review.target.id)||0)+1);
+ }
+ const marked=new Set();
+ for(const {entry,item,review} of reconciliations){
+  if(review.target&&(frequencies.has(review.target.id)||targetFrequencies.get(review.target.id)!==1)){
+   review.status='collisionReviewRequired';
+   review.collision={existingOutput:frequencies.has(review.target.id),competingProposals:targetFrequencies.get(review.target.id)};
+  }
+  item.metadata.classificationReconciliation=review;
+  const code=review.status==='collisionReviewRequired'?'itemKindCollisionReviewPending':
+   review.status==='conflictingEvidence'?'itemKindEvidenceConflictPending':
+   review.status==='projectionBlocked'?'itemKindProjectionPending':'itemKindMigrationPending';
+  item.metadata.reviewCodes=[...new Set([...item.metadata.reviewCodes,code])].sort(cmp);
+  // Keep one diagnostic per selected occurrence and reason (not per variant).
+  const key=JSON.stringify([entry.r.path,entry.r.kind,entry.r.index,code]);
+  if(!marked.has(key)){marked.add(key);diagnostic(entry.mode,entry.r,code);}
+  entry.blocked=true;
+ }
  for(const e of candidates){
   const c=summary(e.mode,e.r.entity.source);c.inputs++;
   const unique=[];

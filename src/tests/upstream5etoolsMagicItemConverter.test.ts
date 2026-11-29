@@ -272,7 +272,7 @@ describe('functional weapon treatment with missing base price',()=>{
   const bases=[missing,priced,zero],before=JSON.stringify(bases);
   const r=buildFunctionalItems(fixture([silver,adamantine],[],bases),[pick(0,'PHB'),pick(1,'XGE')]);
   for(const [source,surcharge] of [['PHB',10000],['XGE',50000]] as const){
-   expect(r.magic.counts[source]).toMatchObject({inputs:1,convertedRows:1,outputs:3,variantBlocked:0});
+   expect(r.magic.counts[source]).toMatchObject({inputs:1,partialRows:1,outputs:3,variantBlocked:0});
    const pack=r.magic.packs.find((p:any)=>p.source.id==='upstream:main:'+source);
    const noPrice=pack.items.find((i:any)=>i.metadata.variantBase.name===missing.name);
    expect(noPrice.payload).not.toHaveProperty('cost');
@@ -301,5 +301,52 @@ describe('functional weapon treatment with missing base price',()=>{
   expect(()=>expand(missing,silver)).toThrow('unsupportedVariantTransform');
   const {weight,...noWeight}=missing;
   expect(()=>expand(noWeight,{...silver,inherits:{...silver.inherits,weightExpression:'[[baseItem.weight]] * 2'}},opts())).toThrow('unsupportedVariantTransform');
+ });
+});
+
+describe('functional existing unknown rarity reconciliation',()=>{
+ const {buildFunctionalItems}=require('../../scripts/5etools/functional-item-converter');
+ const {physicalId}=require('../../scripts/5etools/equipment-converter');
+ const row={name:'Fixture Mundane',source:'XDMG',edition:'one',type:'G|XPHB',rarity:'unknown',value:100,entries:['Fixture']};
+ const pick=(kind:string,index:number,code='XDMG')=>({path:kind==='item'?'data/items.json':'data/magicvariants.json',kind,index,sourceId:JSON.stringify(['main',code])});
+ const run=(rows:Record<string,unknown>[],templates:Record<string,unknown>[]=[],bases:Record<string,unknown>[]=[base])=>
+  buildFunctionalItems(fixture(templates,rows,bases),[...rows.map((r,index)=>pick('item',index,String(r.source))),...templates.map((_,index)=>pick('magicvariant',index))]);
+ test('retains original magic ID and emits a review-only typed target without duplicate records',()=>{
+  const before=JSON.stringify(row),r=run([row]),p=r.magic.packs[0],i=p.items[0],m=i.metadata.classificationReconciliation;
+  const old=buildPilot(fixture([], [row]),['XDMG']).packs[0].items[0];
+  expect(i.id).toBe(old.id);
+  expect(i.kind).toBe('magicItem');
+  expect(r.equipment.packs).toEqual([]);
+  expect(r.magic.counts.XDMG).toMatchObject({inputs:1,partialRows:1,outputs:1,blockedRows:0});
+  expect(m).toMatchObject({status:'proposal',rarity:'unknown',activation:'review-required',migrationAuthorized:false,
+   from:{id:i.id,kind:'magicItem',canonicalKey:i.identity.canonicalKey},
+   target:{id:physicalId('XDMG','equipment',row.name),kind:'equipment',canonicalKey:'equipment:fixture mundane',payload:{cost:{amount:1,unit:'GP'}}}});
+  expect(m.target.payload.mechanics).not.toHaveProperty('upstreamItem');
+  expect(i.metadata.reviewCodes).toContain('itemKindMigrationPending');
+  expect(i.payload.mechanics.upstreamItem).toEqual(row);
+  expect(stageImportV3(p).ok).toBe(true);
+  const candidate={...i,id:m.target.id,kind:m.target.kind,identity:{...i.identity,canonicalKey:m.target.canonicalKey},
+   payload:{...m.target.payload,mechanics:{...m.target.payload.mechanics,upstreamItem:row}}};
+  expect(stageImportV3({...p,items:[candidate]}).ok).toBe(true);
+  expect(JSON.stringify(row)).toBe(before);
+  expect(run([row])).toEqual(r);
+ });
+ test('detects competing variant and concrete candidates and already emitted target IDs',()=>{
+  const t={...template,name:'Fixture Treatment',edition:'one',inherits:{...template.inherits,rarity:'unknown',nameSuffix:' Treated',reqAttune:false}};
+  const treated={...base,source:'XDMG',name:base.name+' Treated',rarity:'unknown'};
+  const r=run([treated],[t]),items=r.magic.packs.flatMap((p:any)=>p.items);
+  expect(items).toHaveLength(2);
+  for(const i of items)expect(i.metadata.classificationReconciliation).toMatchObject({status:'collisionReviewRequired',collision:{existingOutput:false,competingProposals:2},migrationAuthorized:false});
+  const occupied=run([{...treated,rarity:'none'}],[t]);
+  expect(occupied.magic.packs[0].items[0].metadata.classificationReconciliation).toMatchObject({status:'collisionReviewRequired',collision:{existingOutput:true,competingProposals:1}});
+  expect(occupied.equipment.packs[0].items).toHaveLength(1);
+ });
+ test('separates exact unknown from magical rarity, conflicting evidence and unresolved projections',()=>{
+  for(const extra of [{wondrous:true},{magic:true},{mundane:false},{reqAttune:true}]){
+   expect(run([{...row,...extra}]).magic.packs[0].items[0].metadata.classificationReconciliation).toMatchObject({status:'conflictingEvidence',migrationAuthorized:false});
+  }
+  const {type,...untyped}=row;
+  expect(run([untyped]).magic.packs[0].items[0].metadata.classificationReconciliation).toMatchObject({status:'projectionBlocked',code:'equipmentTypeUnresolved'});
+  expect(run([{...row,rarity:'unknown (magic)'}]).magic.packs[0].items[0].metadata).not.toHaveProperty('classificationReconciliation');
  });
 });

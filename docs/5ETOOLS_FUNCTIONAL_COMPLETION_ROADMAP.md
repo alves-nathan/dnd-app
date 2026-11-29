@@ -321,3 +321,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_36.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_36.md)
 ## Handoff 19A.2h.4d.29
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_37.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_37.md). Owner ausente em subraça derivado de copy qualificado, sem alterar raw ou identidade histórica. Próxima 19A.2h.4d.30: medir delta e reconciliar classificações/pendências Main. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.30
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_38.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_38.md). Conversões integralmente bloqueadas zeradas; proposta tipada de reconciliação de kind para raridade unknown preserva IDs e detecta colisões, sem migração. Próxima 19A.2h.4d.31: consolidar disposição de pendências Main. A3/A4/A5 pendentes.
