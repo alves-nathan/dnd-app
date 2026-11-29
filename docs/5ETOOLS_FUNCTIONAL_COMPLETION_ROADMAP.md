@@ -351,3 +351,8 @@ Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_REVIEW.md](5ETOOLS_FUNCTIONAL_HOMEBREW_REVIEW.m
 ## Handoff 19A.3b
 
 Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_CONVERSION.md](5ETOOLS_FUNCTIONAL_HOMEBREW_CONVERSION.md). Conversão canônica não amostrada de subset autônomo spell/feat/equipment; staging conjunto, aprovação por fonte, ensaio descartável de fonte completa. Próxima 19A.3c: ampliar dependências e famílias. Gate 19A aberto.
+
+
+## Handoff 19A.3c.1
+
+Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_FEATURES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_FEATURES.md). Talentos/optional features com pré-requisitos e grants em revisão, IDs estáveis; próxima 19A.3c.2 equipamentos/armas/armaduras/magic. Gate 19A aberto.
