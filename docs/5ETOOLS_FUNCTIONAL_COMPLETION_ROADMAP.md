@@ -341,3 +341,8 @@ Ver correção em [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_39.md](5ETOOLS_FUNCTIONAL_CORP
 ## Handoff 19A.2h.4d.32
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_40.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_40.md). Coleções auxiliares verificadas recebem uso de consulta/referência mecânica; demais recebem categoria fechada e agregado privado-seguro. Próxima: medir delta e iniciar 19A.3, mantendo backlog Main explícito e sem fechar gate 19A. A4/A5 pendentes.
+
+
+## Handoff 19A.3a
+
+Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_REVIEW.md](5ETOOLS_FUNCTIONAL_HOMEBREW_REVIEW.md). Aprovação Homebrew vinculada a seleção e snapshot; referências privadas aprovadas, entidades canônicas pendentes. Próxima 19A.3b: conversores canônicos e dependências qualificadas. Backlog Main preservado, gate 19A aberto.

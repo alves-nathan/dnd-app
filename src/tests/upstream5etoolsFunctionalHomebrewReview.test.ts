@@ -1,0 +1,35 @@
+const {buildHomebrewReviewBindings,reviewForRow}=require('../../scripts/5etools/functional-homebrew-review');
+const {sourceId}=require('../../scripts/5etools/homebrew-policy');
+const {digest}=require('../../scripts/5etools/integrated-review');
+const commits={main:'a'.repeat(40),homebrew:'b'.repeat(40),application:'c'.repeat(40)};
+const blob='d'.repeat(40),path='spell/fixture.json',source={json:'FIX',full:'Fixture',authors:['Fixture']};
+function fixture(){
+ const data:Record<string,any>={'_generated/index-sources.json':{FIX:path},[path]:{_meta:{sources:[source],edition:'one'},spell:[{name:'Fixture',source:'FIX'}]}};
+ const snapshot={commit:commits.homebrew,files:new Map(Object.keys(data).map(k=>[k,blob])),readJson:(p:string)=>data[p]};
+ const inventory={sources:[{origin:'main',code:'XPHB'}]},selected=JSON.stringify(['homebrew','FIX']),scope=new Map([[selected,'include']]);
+ const approval={sourceId:sourceId('FIX'),fingerprint:digest({commits:{main:commits.main,homebrew:commits.homebrew},path,blob,source,metaEdition:'one',licenseHints:[]}),mainCommit:commits.main,homebrewCommit:commits.homebrew,approved:true,reviewer:'fixture',evidence:'fixture',classification:'third-party',rulesEra:'2024',usagePolicy:'localReviewOnly'};
+ const row={origin:'homebrew',sourceId:selected,path,blob,attribution:'explicitRecord',rootArray:true,disposition:'included'};
+ return {data,snapshot,inventory,scope,approval,row,selected};
+}
+test('binds local review to exact selected source and immutable declaration; no implicit approval',()=>{
+ const f=fixture(),run=(decisions:any[]=[])=>buildHomebrewReviewBindings(f.snapshot,f.inventory,commits,f.scope,decisions);
+ expect(run().size).toBe(0);
+ const bindings=run([f.approval]),b=bindings.get(f.selected);
+ expect(b).toMatchObject({sourceId:f.approval.sourceId,sourceFingerprint:f.approval.fingerprint,path,blob,declarationIndex:0,classification:'third-party',rulesEra:'2024',distribution:'blocked',activation:'review-required'});
+ expect(reviewForRow(f.row,bindings)).toEqual(b);
+ for(const extra of [{origin:'main'},{path:'other.json'},{blob:'wrong'},{sourceId:'other'},{disposition:'excluded'},{attribution:'uniqueIndexedFile'},{rootArray:false}])expect(reviewForRow({...f.row,...extra},bindings)).toBeNull();
+ expect(()=>run([{...f.approval,homebrewCommit:'stale'}])).toThrow('functionalHomebrewReviewStale');
+ expect(()=>run([{...f.approval,classification:'official-reproduction'}])).toThrow('functionalHomebrewReviewNotAuthorized');
+ expect(()=>run([{...f.approval,approved:false}])).toThrow('functionalHomebrewReviewNotAuthorized');
+ expect(()=>run([f.approval,f.approval])).toThrow('functionalHomebrewReviewInvalid');
+ f.scope.set(f.selected,'exclude');
+ expect(()=>run([f.approval])).toThrow('functionalHomebrewSourceIdentityPending');
+});
+test('rejects source namespace collisions and ambiguous declarations',()=>{
+ const f=fixture(),run=()=>buildHomebrewReviewBindings(f.snapshot,f.inventory,commits,f.scope,[f.approval]);
+ f.inventory.sources.push({origin:'main',code:'fix'});
+ expect(run).toThrow('functionalHomebrewSourceIdentityPending');
+ f.inventory.sources.pop();
+ f.data[path]._meta.sources.push({...source,json:'fix'});
+ expect(run).toThrow('functionalHomebrewSourceIdentityPending');
+});

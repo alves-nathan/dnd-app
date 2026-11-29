@@ -40,7 +40,24 @@ function auxiliaryCategory(r){
 }
 function safeAuxiliaryCategory(value){return auxiliaryCategories.has(value)?value:'unclassifiedCollection';}
 function referenceUsage(r){
- if(r.origin!=='main'||r.disposition!=='included')return null;
+ if(r.disposition!=='included')return null;
+ if(r.origin==='homebrew'){
+  // Only approved, explicitly attributed root records in the exact indexed
+  // file may enter review packs. Mechanical canonical kinds stay pending.
+  const b=r.homebrewReview;
+  if(!b||b.path!==r.path||b.blob!==r.blob||b.activation!=='review-required'||b.distribution!=='blocked'||
+     !['homebrew','third-party'].includes(b.classification)||r.attribution!=='explicitRecord'||r.rootArray!==true)return null;
+  if(r.lane==='resolverEntity'){
+   if(definitions.has(r.kind))return 'definitionSupport';
+   if(mechanics.has(r.kind))return 'mechanicalReferencePending';
+   if(consultation.has(r.kind))return 'consultation';
+   return null;
+  }
+  if(r.lane==='otherCollection'&&fluff.has(r.kind))return 'consultation';
+  if(['otherCollection','unscannedEntity'].includes(r.lane))return 'auxiliaryPending';
+  return null;
+ }
+ if(r.origin!=='main')return null;
  if(r.lane==='publicationSection'&&['data','bookData','adventureData'].includes(r.kind)||r.lane==='publicationIndex'&&['book','adventure'].includes(r.kind))return 'consultation';
  if(['resolverEntity','unscannedEntity'].includes(r.lane)){
   if(definitions.has(r.kind))return 'definitionSupport';
@@ -74,7 +91,7 @@ function recordFor(r,value,commit){
  const source=JSON.parse(r.sourceId);
  assert(Array.isArray(source)&&source.length===2&&source[0]===r.origin&&nonempty(source[1])&&sourceKey(r)===r.sourceId,'functionalReferenceSourceInvalid');
  assert(nonempty(r.path)&&!r.path.startsWith('/')&&!r.path.includes('\\')&&r.path.split('/').every(x=>x&&x!=='.'&&x!=='..')&&nonempty(r.kind)&&(r.rootArray===true&&Number.isSafeInteger(r.index)&&r.index>=0||usage==='auxiliaryPending'&&r.rootArray===false&&r.index===null),'functionalReferenceCoordinateInvalid');
- const provenance={origin:r.origin,commit,blob:r.blob,path:r.path,kind:r.kind,index:r.index,attribution:r.attribution??'unrecorded',inputFingerprint:r.valueFingerprint,...(usage==='auxiliaryPending'?{lane:r.lane,rootArray:r.rootArray,auxiliaryCategory:auxiliaryCategory(r)}:{})};
+ const provenance={origin:r.origin,commit,blob:r.blob,path:r.path,kind:r.kind,index:r.index,attribution:r.attribution??'unrecorded',inputFingerprint:r.valueFingerprint,...(r.origin==='homebrew'?{homebrewReview:clone(r.homebrewReview)}:{}),...(usage==='auxiliaryPending'?{lane:r.lane,rootArray:r.rootArray,auxiliaryCategory:auxiliaryCategory(r)}:{})};
  return {id:'upstream:reference:'+digest([r.sourceId,coordinate(r)]),sourceId:r.sourceId,kind:r.kind,usage,title:titleOf(r,value),provenance,content:clone(value),activation:'review-required',mechanicallyExecutable:false};
 }
 function packId(sourceId,usage){return 'upstream:reference-pack:'+digest([sourceId,usage]);}

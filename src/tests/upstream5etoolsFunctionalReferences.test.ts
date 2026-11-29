@@ -140,3 +140,24 @@ test('routes verified auxiliary collections and keeps external VTT data in a sep
  const row=result.manifest.ledger.find((r:any)=>r.referenceOutput?.auxiliaryCategory==='externalVttSupport');
  expect(row).toMatchObject({status:'auxiliaryPending',pendingWork:[{code:'auxiliaryEvidencePreserved',owner:'19A'}]});
 });
+
+test('approved Homebrew references remain separate, exact and non-executable; canonical rows stay pending',()=>{
+ const {plan,inputs}=fixture(),sourceId=JSON.stringify(['homebrew','FIX']),path='fixture/brew.json',blob='e'.repeat(40);
+ const review={sourceId:'upstream:homebrew:source:fixture',sourceFingerprint:'fixture',decisionFingerprint:'fixture',path,blob,declarationIndex:0,classification:'third-party',rulesEra:'2024',distribution:'blocked',activation:'review-required'};
+ const add=(kind:string,lane:string,index:number,extra:Record<string,unknown>={})=>{
+  const value={name:'BREW_FIXTURE',source:'FIX'};
+  return {value,descriptor:{...plan.rows[0],origin:'homebrew',sourceId,path,blob,kind,lane,index,attribution:'explicitRecord',homebrewReview:review,valueFingerprint:digest(value),...extra}};
+ };
+ const added=[add('table','resolverEntity',0),add('spell','resolverEntity',0),add('itemProperty','resolverEntity',0),add('recipe','otherCollection',0),add('table','resolverEntity',1,{homebrewReview:undefined}),add('table','resolverEntity',2,{path:'wrong.json'}),add('table','resolverEntity',3,{disposition:'excluded'})];
+ const {fingerprint,...body}=plan,extended={...body,rows:[...plan.rows,...added.map(r=>r.descriptor)]},bound={...extended,fingerprint:digest(extended)};
+ const packs=buildReferencePacks(bound,[...inputs,...added.filter(r=>r.descriptor.disposition==='included')]),idx=createReferenceIndex(bound,packs);
+ const brew=packs.filter((p:any)=>p.sourceId===sourceId).flatMap((p:any)=>p.records);
+ expect(brew.map((r:any)=>r.usage).sort()).toEqual(['auxiliaryPending','consultation','definitionSupport']);
+ expect(brew.every((r:any)=>r.mechanicallyExecutable===false&&r.provenance.commit===commits.homebrew&&r.provenance.homebrewReview.distribution==='blocked')).toBe(true);
+ expect(idx.search({sourceId}).total).toBe(2);
+ expect(idx.search({sourceId,usage:'auxiliaryPending'}).total).toBe(1);
+ const result=assembleReviewConversion(bound,[],stageImportV3,packs);
+ expect(result.manifest.counts).toMatchObject({homebrewPending:4,referenceRecords:8,auxiliaryPending:2});
+ expect(result.manifest.runtimeEligible).toBe(false);
+ expect(JSON.stringify(publicConversionSummary(result.manifest))).not.toContain('BREW_FIXTURE');
+});

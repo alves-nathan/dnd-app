@@ -4,6 +4,7 @@ const {digest}=require('./integrated-review');
 const {mainEntityFile,isResolverKind}=require('./resolver');
 const {selectFunctionalCorpus}=require('./functional-corpus');
 const {describeVersionScope}=require('./functional-version-scope');
+const {buildHomebrewReviewBindings,reviewForRow}=require('./functional-homebrew-review');
 const assert=(ok,c)=>{if(!ok)throw Error(c);};
 const rec=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const text=x=>typeof x==='string'&&x.trim()?x:null;
@@ -17,7 +18,9 @@ function verifyInputs(main,homebrew,inventory,draft,selection){
  assert(draft.schemaVersion==='dnd-upstream-functional-corpus.v1'&&draft.scope==='privateScopeDraft'&&draft.executable===false&&digest(body)===fingerprint,'functionalInputDraftInvalid');
  assert(main.commit===draft.commits.main&&homebrew.commit===draft.commits.homebrew&&digest(inventory.commits)===digest({main:main.commit,homebrew:homebrew.commit})&&digest(inventory)===draft.bindings.inventory,'functionalInputSnapshotMismatch');
  const scope=selectFunctionalCorpus(draft,selection);
- return {scope,sourceDecisions:new Map(scope.sources.map(s=>[s.id,s.decision?.disposition??null]))};
+ const sourceDecisions=new Map(scope.sources.map(s=>[s.id,s.decision?.disposition??null]));
+ const homebrewReviews=buildHomebrewReviewBindings(homebrew,inventory,draft.commits,sourceDecisions,selection.homebrewReviewDecisions);
+ return {scope,sourceDecisions,homebrewReviews};
 }
 function ownershipIndex(inventory){
  const paths=new Map(),publications=new Map();
@@ -41,7 +44,7 @@ function classify(origin,path,kind,scanned,isArray){
  if(isArray&&isResolverKind(kind))return 'unscannedEntity';
  return isArray?'otherCollection':'supportValue';
 }
-function* enumerate(main,homebrew,inventory,sourceDecisions){
+function* enumerate(main,homebrew,inventory,sourceDecisions,homebrewReviews){
  const index=ownershipIndex(inventory),brewIndex=homebrew.readJson('_generated/index-sources.json');
  assert(rec(brewIndex),'functionalInputBrewIndexInvalid');
  const brewPaths=new Set(Object.values(brewIndex)),seen=new Set();
@@ -76,6 +79,8 @@ function* enumerate(main,homebrew,inventory,sourceDecisions){
     const sourceId=id(f.origin,source),decision=source===null?null:sourceDecisions.get(sourceId);
     const disposition=decision==='include'?'included':decision==='exclude'?'excluded':source===null&&['supportMetadata','supportValue'].includes(lane)?'sharedSupportPending':'sourcePending';
     const descriptor={origin:f.origin,path:f.path,blob:f.blob,kind,index:array?i:null,rootArray:array,lane,sourceId,attribution,disposition,valueFingerprint:digest(value)};
+    const review=reviewForRow(descriptor,homebrewReviews);
+    if(review)descriptor.homebrewReview=review;
     const versions=describeVersionScope(descriptor,value,sourceDecisions);
     if(versions.length)descriptor.versions=versions;
     yield {descriptor,value};
@@ -84,10 +89,10 @@ function* enumerate(main,homebrew,inventory,sourceDecisions){
  }
 }
 function buildFunctionalInputPlan(main,homebrew,inventory,draft,selection){
- const {scope,sourceDecisions}=verifyInputs(main,homebrew,inventory,draft,selection);
+ const {scope,sourceDecisions,homebrewReviews}=verifyInputs(main,homebrew,inventory,draft,selection);
  const totals={main:{resolverRows:0,otherRootRows:0,nonArrayValues:0,...counts()},homebrew:{resolverRows:0,otherRootRows:0,nonArrayValues:0,...counts()}};
  const rows=[],lanes={};
- for(const {descriptor:r} of enumerate(main,homebrew,inventory,sourceDecisions)){
+ for(const {descriptor:r} of enumerate(main,homebrew,inventory,sourceDecisions,homebrewReviews)){
   const t=totals[r.origin];
   t[r.rootArray?(r.lane==='resolverEntity'?'resolverRows':'otherRootRows'):'nonArrayValues']++;
   t[r.disposition]++;
@@ -105,9 +110,9 @@ function buildFunctionalInputPlan(main,homebrew,inventory,draft,selection){
 function* readSelectedFunctionalInputs(main,homebrew,inventory,draft,selection,plan){
  const rebuilt=buildFunctionalInputPlan(main,homebrew,inventory,draft,selection);
  assert(digest(rebuilt)===digest(plan),'functionalInputPlanMismatch');
- const {sourceDecisions}=verifyInputs(main,homebrew,inventory,draft,selection);
+ const {sourceDecisions,homebrewReviews}=verifyInputs(main,homebrew,inventory,draft,selection);
  let i=0;
- for(const row of enumerate(main,homebrew,inventory,sourceDecisions)){
+ for(const row of enumerate(main,homebrew,inventory,sourceDecisions,homebrewReviews)){
   assert(digest(row.descriptor)===digest(rebuilt.rows[i++]),'functionalInputChanged');
   if(row.descriptor.disposition==='included')yield row;
  }
