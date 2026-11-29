@@ -122,7 +122,11 @@ function main(args){
   const synthetic={...auxiliaryTemplate,decisions:auxiliaryTemplate.decisions.map(d=>d.groupId===sample.groupId?{...d,disposition:'retainTechnicalEvidence',reviewer:'disposable-ci-fixture',reason:'synthetic evidence retention test only'}:d)};
   const auxiliary=applyAuxiliaryDisposition(manifest,auxiliaryWorksheet,synthetic);
   assert(auxiliary.summary.technicalEvidenceRows===sample.rows.length&&auxiliary.runtimeEligible===false,'functionalRehearsalAuxiliaryDecisionMismatch');
-  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',summary,readback,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},complete:false,runtimeEligible:false}));
+  observe('initialCatalogContract');
+  const {buildInitialCatalogContract,publicInitialCatalogSummary}=require('./functional-initial-catalog-contract');
+  const candidate=buildInitialCatalogContract(plan,manifest,auxiliary);
+  assert(candidate.readiness.status==='blocked'&&candidate.runtimeEligible===false&&candidate.inventory.canonicalItems===readback.items&&candidate.inventory.referenceRecords===readback.references,'functionalRehearsalInitialCatalogMismatch');
+  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',summary,readback,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},initialCatalog:publicInitialCatalogSummary(candidate),complete:false,runtimeEligible:false}));
   // Staging failures must be visible to CI, but known coverage gaps are
   // reported rather than asserting a false completion gate.
   assert(manifest.validation.status==='stagingValid'&&readback.items>0&&readback.references>0,'functionalRehearsalStagingBlocked');

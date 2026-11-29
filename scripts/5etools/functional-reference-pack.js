@@ -40,8 +40,12 @@ const technicalCollections=new Map([
  ['data/converter.json',new Map([['converterSample','converterSampleSupport']])],
  ['data/msbcr.json',new Map([['cr','challengeRatingSupport']])]
 ]);
+// The pinned class, spell and bestiary adapters use foundry.json, not
+// foundry-*.json. Do not broaden this to arbitrary filenames or Brew.
+const nestedFoundryPaths=new Set(['data/class/foundry.json','data/spells/foundry.json','data/bestiary/foundry.json']);
+function isMainFoundry(r){return r.origin==='main'&&(nestedFoundryPaths.has(r.path)||/^data\/(?:[^/]+\/)*foundry-[^/]+\.json$/.test(r.path));}
 function auxiliaryCategory(r){
- if(/^data\/(?:[^/]+\/)*foundry-[^/]+\.json$/.test(r.path))return 'externalVttSupport';
+ if(isMainFoundry(r))return 'externalVttSupport';
  if(r.origin==='main'&&r.rootArray===true&&r.lane==='otherCollection'&&technicalCollections.get(r.path)?.has(r.kind))return technicalCollections.get(r.path).get(r.kind);
  if(r.lane==='unscannedEntity')return 'unscannedEntity';
  if(r.lane==='supportMetadata')return 'sourceMetadata';
@@ -84,7 +88,7 @@ function referenceUsage(r){
  if(r.origin!=='main')return null;
  // Foundry records are adapter metadata, not canonical definitions or
  // mechanical grants, even if the collection has a recognized kind.
- if(/^data\/(?:[^/]+\/)*foundry-[^/]+\.json$/.test(r.path)&&['otherCollection','unscannedEntity','supportMetadata','supportValue'].includes(r.lane))return 'auxiliaryPending';
+ if(isMainFoundry(r)&&['otherCollection','unscannedEntity','supportMetadata','supportValue'].includes(r.lane))return 'auxiliaryPending';
  if(r.lane==='publicationSection'&&['data','bookData','adventureData'].includes(r.kind)||r.lane==='publicationIndex'&&['book','adventure'].includes(r.kind))return 'consultation';
  if(['resolverEntity','unscannedEntity'].includes(r.lane)){
   if(definitions.has(r.kind))return 'definitionSupport';

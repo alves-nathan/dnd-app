@@ -426,3 +426,8 @@ Ver [5ETOOLS_FUNCTIONAL_AUXILIARY_CLASSIFICATION.md](5ETOOLS_FUNCTIONAL_AUXILIAR
 ## Handoff 19A.4b
 
 Ver [5ETOOLS_FUNCTIONAL_AUXILIARY_DISPOSITION.md](5ETOOLS_FUNCTIONAL_AUXILIARY_DISPOSITION.md). Worksheet por grupo exato e decisão explícita vinculada ao manifesto. Próxima 19A.4c residual e contrato do catálogo inicial. Gate 19A aberto.
+
+
+## Handoff 19A.4c
+
+Ver [5ETOOLS_FUNCTIONAL_INITIAL_CATALOG_CONTRACT.md](5ETOOLS_FUNCTIONAL_INITIAL_CATALOG_CONTRACT.md). Identificados 868 adapters Foundry e contrato inicial privado com gates fail-closed. Próxima 19A.4d residual/dependências/reprodução. Gate 19A aberto.

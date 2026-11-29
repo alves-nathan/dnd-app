@@ -22,3 +22,8 @@ Após a conversão, executar o comando em [5ETOOLS_FUNCTIONAL_PRIVATE_READBACK.m
 ## Disposição de evidência auxiliar
 
 O fluxo local documentado em [5ETOOLS_FUNCTIONAL_AUXILIARY_DISPOSITION.md](5ETOOLS_FUNCTIONAL_AUXILIARY_DISPOSITION.md) gera worksheet e decisões privadas após readback. Decisões não excluem registros nem concedem autorização de ativação.
+
+
+## Contrato inicial do catálogo (não executável)
+
+Após readback e opcionalmente disposição auxiliar, executar o comando de [5ETOOLS_FUNCTIONAL_INITIAL_CATALOG_CONTRACT.md](5ETOOLS_FUNCTIONAL_INITIAL_CATALOG_CONTRACT.md). Exit 2 indica revisão bloqueada; não é um artefato instalável.

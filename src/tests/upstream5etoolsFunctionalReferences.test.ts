@@ -242,3 +242,30 @@ test('auxiliary disposition binds exact private groups, never silently excludes 
  const stale=JSON.parse(JSON.stringify(worksheet));stale.candidates[0].rows=[];
  expect(()=>applyAuxiliaryDisposition(m,stale,doc)).toThrow('functionalAuxiliaryWorksheetStale');
 });
+
+test('isolates exact nested Foundry adapters and builds a fail-closed private initial catalog contract',()=>{
+ const {buildInitialCatalogContract,publicInitialCatalogSummary}=require('../../scripts/5etools/functional-initial-catalog-contract');
+ const {prepareAuxiliaryDisposition,applyAuxiliaryDisposition}=require('../../scripts/5etools/functional-auxiliary-disposition');
+ const {plan,inputs}=fixture(),value={name:'Private adapter',source:'FIX'};
+ const specs=[['data/class/foundry.json','classFeature'],['data/spells/foundry.json','spell'],['data/bestiary/foundry.json','monster'],['data/unknown/foundry.json','spell']];
+ const added=specs.map(([path,kind])=>({descriptor:{...plan.rows[0],path,kind,lane:'unscannedEntity',valueFingerprint:digest(value)},value}));
+ const {fingerprint,...body}=plan,extended={...body,rows:[...plan.rows,...added.map(r=>r.descriptor)]},bound={...extended,fingerprint:digest(extended)};
+ const packs=buildReferencePacks(bound,[...inputs,...added]),m=assembleReviewConversion(bound,[],stageImportV3,packs).manifest;
+ const records=packs.flatMap((p:any)=>p.records);
+ for(const [path,kind] of specs){
+  const record=records.find((r:any)=>r.provenance.path===path&&r.kind===kind);
+  expect(record).toMatchObject({usage:'auxiliaryPending',provenance:{auxiliaryCategory:path.includes('unknown')?'unscannedEntity':'externalVttSupport'}});
+ }
+ const {worksheet,decisionsTemplate}=prepareAuxiliaryDisposition(m);
+ const doc={...decisionsTemplate,decisions:decisionsTemplate.decisions.map((d:any)=>worksheet.candidates.some((g:any)=>g.groupId===d.groupId&&g.role==='externalToolEvidence')?{...d,disposition:'retainTechnicalEvidence',reviewer:'fixture',reason:'fixture'}:d)};
+ const disposition=applyAuxiliaryDisposition(m,worksheet,doc),candidate=buildInitialCatalogContract(bound,m,disposition);
+ expect(candidate.inventory.auxiliary).toMatchObject({rows:5,technicalEvidenceRows:3,undecidedRows:2});
+ expect(candidate.readiness).toMatchObject({status:'blocked',gates:{offlineBootstrap:'notEstablished'}});
+ expect(candidate.readiness.blockers).toEqual(expect.arrayContaining([{code:'auxiliaryDispositionPending',count:2},{code:'canonicalConversionPending',count:1},{code:'homebrewReviewPending',count:1}]));
+ expect(candidate.requirements).toMatchObject({networkOnFirstLaunch:false,manualImportOnFirstLaunch:false,idempotentBootstrap:true,failClosed:true});
+ expect(candidate).toMatchObject({runtimeEligible:false,executable:false,complete:false});
+ expect(buildInitialCatalogContract(bound,m,disposition)).toEqual(candidate);
+ expect(JSON.stringify(publicInitialCatalogSummary(candidate))).not.toContain('Private adapter');
+ expect(JSON.stringify(publicInitialCatalogSummary(candidate))).not.toContain('data/class/foundry.json');
+ expect(()=>buildInitialCatalogContract(bound,m,{...disposition,summary:{...disposition.summary,undecidedRows:0}})).toThrow('functionalInitialCatalogDispositionInvalid');
+});
