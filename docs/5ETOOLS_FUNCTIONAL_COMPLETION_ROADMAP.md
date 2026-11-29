@@ -401,3 +401,8 @@ Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_ORIGINS.md](5ETOOLS_FUNCTIONAL_HOMEBREW_ORIGINS
 ## Handoff 19A.3c.9
 
 Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_CREATURES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_CREATURES.md). Criaturas em revisão V3, stat blocks e legendary groups qualificados. Próxima 19A.3d consolidação de cobertura/metadata/seleção. Gate 19A aberto.
+
+
+## Handoff 19A.3d.1
+
+Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_COVERAGE.md](5ETOOLS_FUNCTIONAL_HOMEBREW_COVERAGE.md). Cobertura integral por origem/família/fonte privada e metadata de fonte única preservada. Próxima 19A.3d.2 seleção/aprovação local e pendências. Gate 19A aberto.

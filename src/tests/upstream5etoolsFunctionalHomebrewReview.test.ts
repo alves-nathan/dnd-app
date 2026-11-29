@@ -33,3 +33,13 @@ test('rejects source namespace collisions and ambiguous declarations',()=>{
  f.data[path]._meta.sources.push({...source,json:'fix'});
  expect(run).toThrow('functionalHomebrewSourceIdentityPending');
 });
+
+test('binds only exact nonarray metadata of a single indexed declaration',()=>{
+ const f=fixture(),run=()=>buildHomebrewReviewBindings(f.snapshot,f.inventory,commits,f.scope,[f.approval]);
+ const meta={...f.row,kind:'_meta',lane:'supportMetadata',rootArray:false,index:null,attribution:'uniqueIndexedFile',valueFingerprint:digest(f.data[path]._meta)};
+ expect(reviewForRow(meta,run())).toMatchObject({fileMetadataFingerprint:meta.valueFingerprint});
+ for(const extra of [{kind:'_other'},{lane:'supportValue'},{valueFingerprint:'wrong'},{attribution:'explicitRecord'},{disposition:'excluded'}])expect(reviewForRow({...meta,...extra},run())).toBeNull();
+ f.data[path]._meta.sources.push({json:'OTHER',full:'Other'});
+ f.data['_generated/index-sources.json'].OTHER=path;
+ expect(reviewForRow({...meta,valueFingerprint:digest(f.data[path]._meta)},run())).toBeNull();
+});

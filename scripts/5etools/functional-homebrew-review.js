@@ -26,13 +26,19 @@ function buildHomebrewReviewBindings(snapshot,inventory,commits,sourceDecisions,
   assert(snapshot.commit===commits.homebrew&&decision.homebrewCommit===commits.homebrew&&decision.mainCommit===commits.main&&decision.fingerprint===fingerprint,'functionalHomebrewReviewStale');
   assert(decision.approved===true&&text(decision.reviewer)&&text(decision.evidence)&&['homebrew','third-party'].includes(decision.classification)&&['2014','2024','unknown'].includes(decision.rulesEra)&&decision.usagePolicy==='localReviewOnly','functionalHomebrewReviewNotAuthorized');
   bindings.set(selectionId,{sourceId:decision.sourceId,sourceFingerprint:fingerprint,decisionFingerprint:digest(decision),path:f.path,blob:f.blob,declarationIndex:d.index,
-   classification:decision.classification,rulesEra:decision.rulesEra,distribution:'blocked',activation:'review-required'});
+   classification:decision.classification,rulesEra:decision.rulesEra,distribution:'blocked',activation:'review-required',
+   ...(f.indexCodes.length===1&&f.declarations.length===1?{fileMetadataFingerprint:digest(snapshot.readJson(f.path)._meta)}:{})});
  }
  return bindings;
 }
 function reviewForRow(row,bindings){
- if(row.origin!=='homebrew'||row.disposition!=='included'||row.attribution!=='explicitRecord'||row.rootArray!==true)return null;
+ if(row.origin!=='homebrew'||row.disposition!=='included')return null;
  const b=bindings.get(row.sourceId);
- return b&&b.path===row.path&&b.blob===row.blob?b:null;
+ if(!b||b.path!==row.path||b.blob!==row.blob)return null;
+ if(row.attribution==='explicitRecord'&&row.rootArray===true)return b;
+ // Only the complete _meta object of a uniquely indexed and declared
+ // file is eligible; never attribute shared metadata to one source.
+ if(row.kind==='_meta'&&row.lane==='supportMetadata'&&row.attribution==='uniqueIndexedFile'&&row.rootArray===false&&row.index===null&&b.fileMetadataFingerprint&&row.valueFingerprint===b.fileMetadataFingerprint)return b;
+ return null;
 }
 module.exports={buildHomebrewReviewBindings,reviewForRow};

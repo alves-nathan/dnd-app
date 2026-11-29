@@ -46,7 +46,9 @@ function referenceUsage(r){
   // file may enter review packs. Mechanical canonical kinds stay pending.
   const b=r.homebrewReview;
   if(!b||b.path!==r.path||b.blob!==r.blob||b.activation!=='review-required'||b.distribution!=='blocked'||
-     !['homebrew','third-party'].includes(b.classification)||r.attribution!=='explicitRecord'||r.rootArray!==true)return null;
+     !['homebrew','third-party'].includes(b.classification))return null;
+  if(r.kind==='_meta'&&r.lane==='supportMetadata'&&r.attribution==='uniqueIndexedFile'&&r.rootArray===false&&r.index===null&&b.fileMetadataFingerprint&&r.valueFingerprint===b.fileMetadataFingerprint)return 'auxiliaryPending';
+  if(r.attribution!=='explicitRecord'||r.rootArray!==true)return null;
   if(r.lane==='resolverEntity'){
    if(definitions.has(r.kind))return 'definitionSupport';
    if(mechanics.has(r.kind))return 'mechanicalReferencePending';

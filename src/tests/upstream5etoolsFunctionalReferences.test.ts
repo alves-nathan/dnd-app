@@ -161,3 +161,21 @@ test('approved Homebrew references remain separate, exact and non-executable; ca
  expect(result.manifest.runtimeEligible).toBe(false);
  expect(JSON.stringify(publicConversionSummary(result.manifest))).not.toContain('BREW_FIXTURE');
 });
+
+test('preserves only approved exact unique-file metadata and reports full private source coverage without leaking identifiers in public summary',()=>{
+ const {plan,inputs}=fixture(),value={sources:[{json:'PRIVATE-FIXTURE-SOURCE'}],edition:'one'},sourceId=JSON.stringify(['homebrew','PRIVATE-FIXTURE-SOURCE']);
+ const descriptor={origin:'homebrew',path:'spell/private-fixture.json',blob:'e'.repeat(40),kind:'_meta',index:null,rootArray:false,lane:'supportMetadata',sourceId,attribution:'uniqueIndexedFile',disposition:'included',valueFingerprint:digest(value),
+  homebrewReview:{path:'spell/private-fixture.json',blob:'e'.repeat(40),classification:'homebrew',distribution:'blocked',activation:'review-required',fileMetadataFingerprint:digest(value)}};
+ const shared={...descriptor,path:'spell/shared-fixture.json',homebrewReview:undefined};
+ const body={...plan,rows:[...plan.rows,descriptor,shared]};const {fingerprint:_,...unsigned}=body;
+ const p={...unsigned,fingerprint:digest(unsigned)};
+ const packs=buildReferencePacks(p,[...inputs,{descriptor,value},{descriptor:shared,value}]),result=assembleReviewConversion(p,[],stageImportV3,packs);
+ expect(validateReferencePacks(p,packs).size).toBe(6);
+ expect(result.manifest.coverage.byFamily.homebrew.metadata).toMatchObject({observed:2,selected:2,approved:1,referenceOutputs:1,mechanicalOutputs:0,byStatus:{auxiliaryPending:1,homebrewPending:1}});
+ expect(result.manifest.coverage.bySource.find((s:any)=>s.sourceId===sourceId).totals.observed).toBe(2);
+ expect(result.manifest.coverage.observed).toBe(p.rows.length);
+ expect(JSON.stringify(publicConversionSummary(result.manifest))).not.toContain('PRIVATE-FIXTURE-SOURCE');
+ const index=createReferenceIndex(p,packs);
+ expect(index.search({sourceId}).total).toBe(0);
+ expect(index.search({sourceId,usage:'auxiliaryPending'}).total).toBe(1);
+});

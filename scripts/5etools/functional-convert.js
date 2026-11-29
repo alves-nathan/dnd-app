@@ -166,7 +166,8 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null){
  const exported=valid?packs:[];
  const files=exported.map(pack=>({file:'pack-'+sha(pack.id)+'.v3.json',packId:pack.id,items:pack.items.length,sha256:sha(bytes(pack))}));
  const referenceFiles=references.map(pack=>({file:'reference-'+sha(pack.id)+'.json',packId:pack.id,records:pack.records.length,sha256:sha(bytes(pack))}));
- const manifest=seal({schemaVersion:'dnd-upstream-functional-conversion.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,corpus:plan.bindings.corpus,scope:plan.bindings.scope},converterStages:sorted(stages),counts,pendingReview:{auxiliaryEvidenceRecords,byOwner:pendingByOwner,complete:false},validation:{status:all.length?(valid?'stagingValid':'stagingBlocked'):'noOutputs',codes:validationCodes},files,referenceFiles,referenceValidation:referencePacks===null?'notRun':'inputBound',ledger,scope:'privateReviewPacksOnly',bootstrapRequired:true,activation:'review-required',runtimeEligible:false,complete:false,executable:false});
+ const coverage=require('./functional-coverage-report').buildCoverage(plan,ledger,counts);
+ const manifest=seal({schemaVersion:'dnd-upstream-functional-conversion.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,corpus:plan.bindings.corpus,scope:plan.bindings.scope},converterStages:sorted(stages),counts,pendingReview:{auxiliaryEvidenceRecords,byOwner:pendingByOwner,complete:false},validation:{status:all.length?(valid?'stagingValid':'stagingBlocked'):'noOutputs',codes:validationCodes},files,referenceFiles,referenceValidation:referencePacks===null?'notRun':'inputBound',coverage,ledger,scope:'privateReviewPacksOnly',bootstrapRequired:true,activation:'review-required',runtimeEligible:false,complete:false,executable:false});
  return {manifest,packs:exported,referencePacks:references};
 }
 function convertSelectedCorpus(main,homebrew,inventory,draft,selection,validate,observe=()=>{}){
@@ -185,7 +186,7 @@ function convertSelectedCorpus(main,homebrew,inventory,draft,selection,validate,
  return assembleReviewConversion(plan,runs,validate,references);
 }
 function publicConversionSummary(m){
- return {schemaVersion:m.schemaVersion,commits:m.commits,counts:m.counts,pendingReview:m.pendingReview,validation:m.validation.status,packCount:m.files.length,referencePackCount:m.referenceFiles?.length??0,fingerprint:m.fingerprint,complete:false,runtimeEligible:false};
+ return {schemaVersion:m.schemaVersion,commits:m.commits,counts:m.counts,pendingReview:m.pendingReview,coverage:m.coverage?{observed:m.coverage.observed,selected:m.coverage.selected,byFamily:m.coverage.byFamily}:undefined,validation:m.validation.status,packCount:m.files.length,referencePackCount:m.referenceFiles?.length??0,fingerprint:m.fingerprint,complete:false,runtimeEligible:false};
 }
 function writePrivateReviewConversion(result,out,root){
  const parent=fs.realpathSync(path.dirname(path.resolve(out))),repo=fs.realpathSync(root),relative=path.relative(repo,parent);

@@ -110,7 +110,7 @@ function main(args){
   // Staging failures must be visible to CI, but known coverage gaps are
   // reported rather than asserting a false completion gate.
   assert(manifest.validation.status==='stagingValid'&&readback.items>0&&readback.references>0,'functionalRehearsalStagingBlocked');
-  assert((summary.byOrigin.homebrew.convertedReview||0)>0&&(summary.byOrigin.homebrew.homebrewPending||0)>0,'functionalRehearsalBrewCoverageMissing');
+  assert((summary.byOrigin.homebrew.convertedReview||0)>0&&(summary.coverage.byFamily.homebrew.metadata?.referenceOutputs||0)>0,'functionalRehearsalBrewCoverageMissing');
  }catch(e){
   console.error(JSON.stringify({phase,error:typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalRehearsalUnexpectedError',complete:false,runtimeEligible:false}));
   process.exitCode=1;
