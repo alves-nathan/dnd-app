@@ -178,7 +178,7 @@ export function stageImportV3(input:unknown,options:ImportSemanticValidationOpti
   const excluded=new Set(projectionExcludedIds);
   const projection=projectV3ToV2ForValidation({...parsed.data,items:parsed.data.items.filter(i=>!excluded.has(i.id))});
   const semantic = analyzeCompendiumImportV2Semantics(projection,{
-    ...options,externalItems:[...(options.externalItems ?? []).filter(i=>!excluded.has(i.id)),...omitted.map(i=>({id:i.id,kind:i.kind}))]
+    ...options,externalItems:[...Array.from(options.externalItems ?? []).filter(i=>!excluded.has(i.id)),...omitted.map(i=>({id:i.id,kind:i.kind}))]
   },reviewOnlyAlternativeSpellIds(parsed.data));
   return {ok:semantic.valid,activation:'review-required' as const,pack:parsed.data,
     projection,projectionExcludedIds,semantic,issues:[...precedenceIssues,...omissionIssues,...semantic.issues]};

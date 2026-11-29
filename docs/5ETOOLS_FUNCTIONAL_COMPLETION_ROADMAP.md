@@ -301,3 +301,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_33.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_33.md)
 ## Handoff 19A.2h.4d.26
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_34.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_34.md). Arma não danosa V3 review-only, sem projeção V2 fictícia. Próxima 19A.2h.4d.27: medir delta e classificar itens/variantes restantes. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.26a
+
+Ver atualização em [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_34.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_34.md). Corrige tipagem Iterable de referências externas; ensaio anterior recuperou Net, Quality falhou no typecheck. Próxima 19A.2h.4d.27 após CI verde.

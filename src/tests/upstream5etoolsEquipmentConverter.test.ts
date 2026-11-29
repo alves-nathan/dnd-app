@@ -297,6 +297,9 @@ describe('functional non-damaging classic Net',()=>{
    expect(result.issues).toEqual(expect.arrayContaining([expect.objectContaining({code:'V3_NON_DAMAGING_WEAPON_REVIEW_REQUIRED',severity:'warning'})]));
    expect(()=>projectV3ToV2ForValidation(compendiumImportV3Schema.parse(pack))).toThrow();
    expect(weaponImportItemV2Schema.safeParse(i).success).toBe(false);
+   // The semantic validator accepts Iterable, not just Array.
+   const externalItems=new Set([{id:'fixture-external-weapon',kind:'weapon' as const}]);
+   expect(stageImportV3(pack,{externalItems}).ok).toBe(true);
  });
  test('rejects unsupported absence, conflicting damage, and review bypasses',()=>{
    for(const extra of [{net:false},{name:'Other'},{edition:'one'},{dmg1:null},{dmgType:'P'},{dmg2:'1d4'},{entries:[]},{property:['T']}]){
