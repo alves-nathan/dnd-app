@@ -396,3 +396,8 @@ Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_CLASSES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_CLASSES
 ## Handoff 19A.3c.8
 
 Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_ORIGINS.md](5ETOOLS_FUNCTIONAL_HOMEBREW_ORIGINS.md). Origens com parent binding e condições customizadas isoladas. Próxima 19A.3c.9 monstros e consolidação. Gate 19A aberto.
+
+
+## Handoff 19A.3c.9
+
+Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_CREATURES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_CREATURES.md). Criaturas em revisão V3, stat blocks e legendary groups qualificados. Próxima 19A.3d consolidação de cobertura/metadata/seleção. Gate 19A aberto.

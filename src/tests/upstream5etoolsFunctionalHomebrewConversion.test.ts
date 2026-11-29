@@ -266,3 +266,29 @@ test('projects origins with exact parent evidence and isolates custom conditions
  const tampered=JSON.parse(JSON.stringify(r));tampered.result.packs[0].items.find((i:any)=>i.id===child.id).metadata.homebrewOriginParent.inputFingerprint='forged';
  expect(()=>assembleReviewConversion(plan,[tampered],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
 });
+
+test('projects creature stat blocks with exact legendary-group evidence and preserves undeclared stats',()=>{
+ const f=fixture(),base=f.body.rows[0],group={name:'Fixture Lair',source:'FIX',lairActions:['Fixture.']};
+ const monster={name:'Fixture Creature',source:'FIX',size:['M'],type:'beast',alignment:['U'],ac:[13],hp:{average:11,formula:'2d8 + 2'},speed:{walk:30},str:12,dex:14,con:12,int:3,wis:10,cha:5,cr:'1/4',action:[{name:'Bite',entries:['{@atk mw} {@hit 4} to hit, reach 5 ft., one target. {@h}5 ({@damage 1d6 + 2}) piercing damage.']}],legendaryGroup:{name:group.name,source:'FIX'}};
+ const partial={name:'Fixture Partial',source:'FIX',size:'M',type:'beast'};
+ const bad={...monster,name:'Invalid Creature',ac:[]};
+ f.brewData[path].monster=[monster,partial,bad];f.brewData[path].legendaryGroup=[group];
+ const rows=[...f.body.rows,...[monster,partial,bad].map((e,index)=>({...base,kind:'monster',index,valueFingerprint:digest(e)})),{...base,kind:'legendaryGroup',index:0,valueFingerprint:digest(group)}];
+ const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)},r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);return {plan,r};};
+ const {plan,r}=run(rows),result=assembleReviewConversion(plan,[r],stageImportV3),items=result.packs.flatMap((p:any)=>p.items),find=(name:string)=>items.find((i:any)=>i.name===name);
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ const i=find(monster.name),p=find(partial.name);
+ expect(i.kind).toBe('creatureStatBlock');
+ expect(i.payload).toMatchObject({armorClass:13,hitPoints:{average:11,formula:'2d8 + 2'},speed:{walk:30},actions:[{name:'Bite',type:'attack',attackBonus:4,damageType:'piercing'}]});
+ expect(i.payload.mechanics.upstreamCreature).toEqual(monster);
+ expect(i.metadata.homebrewCreatureReview).toMatchObject({runtimeEligible:false,legendaryGroup:{status:'selectedDefinitionReview',definition:{kind:'legendaryGroup',inputFingerprint:digest(group)}}});
+ expect(p.payload).toMatchObject({armorClass:{status:'notDeclared'},hitPoints:{status:'notDeclared'},speed:{}});
+ expect(p.payload).not.toHaveProperty('abilityScores');
+ expect(find(bad.name)).toBeUndefined();
+ expect(r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'monster',index:2,code:'invalidAC',projectionDiagnostic:{field:'ac',category:'emptyArray'}})]));
+ expect(run([...rows].reverse()).r).toEqual(r);
+ const restricted=run(rows.map(v=>v.kind==='legendaryGroup'?{...v,disposition:'excluded'}:v)).r;
+ expect(restricted.result.packs.flatMap((p:any)=>p.items).find((v:any)=>v.name===monster.name).metadata.homebrewCreatureReview.legendaryGroup.status).toBe('legendaryGroupSourcePending');
+ const changed=JSON.parse(JSON.stringify(r));changed.result.packs[0].items.find((v:any)=>v.name===monster.name).metadata.homebrewCreatureReview.legendaryGroup.definition.inputFingerprint='forged';
+ expect(()=>assembleReviewConversion(plan,[changed],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
+});

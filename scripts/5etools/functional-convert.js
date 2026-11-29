@@ -32,7 +32,8 @@ const deferredReviewOwners=Object.freeze({
  homebrewItemMechanicsReviewPending:'19C/19D',homebrewItemReferencePending:'19A.3/19D',
  homebrewSpellAccessReviewPending:'19C/19D',homebrewSpellReferencePending:'19A.3/19D',
  homebrewDependencyMaterializationPending:'19A.3/19D',homebrewCopySemanticsReviewPending:'19C/19D',homebrewVariantSemanticsReviewPending:'19C/19D',
- homebrewClassGraphReviewPending:'19C/19D',homebrewClassReferencePending:'19A.3/19D',homebrewOriginSemanticsReviewPending:'19C/19D',homebrewOriginReferencePending:'19A.3/19D'
+ homebrewClassGraphReviewPending:'19C/19D',homebrewClassReferencePending:'19A.3/19D',homebrewOriginSemanticsReviewPending:'19C/19D',homebrewOriginReferencePending:'19A.3/19D',
+ homebrewCreatureSemanticsReviewPending:'19C/19D',homebrewCreatureReferencePending:'19A.3/19D',homebrewCreatureLegendaryGroupPending:'19A.3/19D'
 });
 function pendingWorkFor(status,diagnostics,reference){
  if(status==='partialReview')return diagnostics.map(code=>({code,owner:Object.hasOwn(deferredReviewOwners,code)?deferredReviewOwners[code]:'19A'}));
@@ -92,7 +93,7 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null){
      const b=r.homebrewReview;
      assert(r.disposition==='included'&&b&&b.path===p.path&&b.blob===p.blob&&item.source.id===b.sourceId&&item.source.contentType===b.classification&&item.source.rulesEra===b.rulesEra&&
       item.identity.precedenceScope==='homebrew-source:'+b.sourceId&&item.source.precedenceScope===item.identity.precedenceScope&&(kind==='magicvariant'?require('./functional-homebrew-variants').verifyVariantOutput(r,item,rows,plan.commits):!item.metadata?.homebrewVariantReview&&item.id===require('./homebrew-policy').physicalCandidateId({kind,key:p.entityKey}))&&
-      digest(item.metadata?.homebrewReview)===digest(b)&&(require('./functional-homebrew-origins').originKinds.has(kind)?require('./functional-homebrew-origins').verifyOriginOutput(r,item,rows,plan.commits):require('./functional-homebrew-copy').verifyCopyOutput(r,item,rows,plan.commits))&&item.metadata?.homebrewPolicy?.classificationProvisional===false&&pack.metadata.distribution==='blocked'&&pack.metadata.localOnly===true,'functionalHomebrewOutputBindingMismatch');
+      digest(item.metadata?.homebrewReview)===digest(b)&&(require('./functional-homebrew-origins').originKinds.has(kind)?require('./functional-homebrew-origins').verifyOriginOutput(r,item,rows,plan.commits):require('./functional-homebrew-copy').verifyCopyOutput(r,item,rows,plan.commits))&&(kind!=='monster'||require('./functional-homebrew-creatures').verifyCreatureOutput(r,item,rows,plan.commits))&&item.metadata?.homebrewPolicy?.classificationProvisional===false&&pack.metadata.distribution==='blocked'&&pack.metadata.localOnly===true,'functionalHomebrewOutputBindingMismatch');
     }
     assert(typeof item.id==='string'&&!ids.has(item.id),'functionalConversionDuplicateItem');
     ids.add(item.id);

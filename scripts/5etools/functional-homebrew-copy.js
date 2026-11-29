@@ -63,7 +63,7 @@ function verifyCopyOutput(row,item,rows,commits){
  if(!evidence)return Array.isArray(lineage)&&lineage.length===0;
  if(evidence.activation!=='review-required'||evidence.runtimeEligible!==false||!rec(evidence.raw?._copy)||digest(evidence.raw)!==row.valueFingerprint||
    !Array.isArray(evidence.chain)||!evidence.chain.length||!Array.isArray(lineage)||lineage.length!==evidence.chain.length)return false;
- const raw=item.payload.mechanics?.upstreamSpellRecord??item.payload.mechanics?.upstreamFeature??item.payload.mechanics?.upstreamItem;
+ const raw=item.payload.mechanics?.upstreamSpellRecord??item.payload.mechanics?.upstreamFeature??item.payload.mechanics?.upstreamItem??item.payload.mechanics?.upstreamCreature;
  if(!raw||digest(raw)!==evidence.resolvedFingerprint)return false;
  return evidence.chain.every((c,i)=>{
   const r=rows.get(coord(c));

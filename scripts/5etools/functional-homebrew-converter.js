@@ -10,6 +10,7 @@ const {createApprovedCopyResolver}=require('./functional-homebrew-copy');
 const {buildVariantCandidates}=require('./functional-homebrew-variants');
 const {classKinds,buildHomebrewClassGraph,classGraphReview}=require('./functional-homebrew-classes');
 const {originKinds,originProjection,originReview}=require('./functional-homebrew-origins');
+const {creatureProjection,creatureReview}=require('./functional-homebrew-creatures');
 const {convertSpell}=require('./spell-converter');
 const feature=require('./feature-converter');
 const {compilePrerequisite}=require('./semantic-eligibility');
@@ -21,9 +22,9 @@ const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const fail=code=>{throw Object.assign(Error(code),{code});};
 const featureKinds=new Set(['feat','optionalfeature']);
-const supported=new Set(['spell','feat','optionalfeature','item','baseitem','magicvariant',...classKinds,...originKinds]);
+const supported=new Set(['spell','feat','optionalfeature','item','baseitem','magicvariant',...classKinds,...originKinds,'monster']);
 const itemKinds=new Set(['item','baseitem']);
-const canonicalKinds=['spell','feat','feature','equipment','weapon','armor','magicItem','class','subclass','species','background','condition'];
+const canonicalKinds=['spell','feat','feature','equipment','weapon','armor','magicItem','class','subclass','species','background','condition','creatureStatBlock'];
 const magicalRarities=new Set(['common','uncommon','rare','very rare','legendary','artifact','varies','unknown (magic)']);
 const rec=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const nonempty=v=>typeof v==='string'&&v.trim().length>0;
@@ -156,10 +157,11 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
  for(const r of selected)if(!r.homebrewReview)diagnostic(r,'homebrewReviewRequired');
  if(!eligible.length)return {stage:'19A.3b',origin:'homebrew',kinds:canonicalKinds,result};
  const rows=new Map(plan.rows.map(r=>[coord(r),r])),collection=collect(main,brew),manifest=readBrewManifest(brew);
- const records=collection.records,byCoordinate=new Map(records.map(r=>[coord(r),r])),frequency=new Map(),mainKeys=new Set();
+ const records=collection.records,byCoordinate=new Map(records.map(r=>[coord(r),r])),frequency=new Map(),mainKeys=new Set(),groupRecords=new Map();
  for(const r of records){
   frequency.set(r.id,(frequency.get(r.id)||0)+1);
   if(r.origin==='main')mainKeys.add(r.key);
+  if(r.kind==='legendaryGroup'){const list=groupRecords.get(r.id)||[];list.push(r);groupRecords.set(r.id,list);}
  }
  const mainItems=mainRuns.flatMap(run=>run.result.packs.flatMap(p=>p.items)).filter(i=>{
   const p=i.provenance;let kind;try{kind=JSON.parse(p.entityKey)[0];}catch{return false;}
@@ -226,28 +228,31 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
     counts.emitted++;for(const code of notes)diagnostic(row,code,false);
     continue;
    }
-   const isFeature=featureKinds.has(raw.kind),isItem=itemKinds.has(raw.kind),isOrigin=originKinds.has(raw.kind);
+   const isFeature=featureKinds.has(raw.kind),isItem=itemKinds.has(raw.kind),isOrigin=originKinds.has(raw.kind),isCreature=raw.kind==='monster';
    const resolved=isOrigin?{entity:raw.entity,lineage:[]}:copyResolver.resolve(raw),projection={...raw,entity:resolved.entity};
-   const item=isOrigin?originProjection(raw,s,declaration.metadata,brew.commit,{row,records,items:[...mainItems,...emitted.map(e=>e.item)],scope:dependencyScope,rows,commits:plan.commits,byCoordinate,parentKeys}):isFeature?featureProjection(projection,s,declaration.metadata,brew.commit):isItem?itemProjection(projection,s,declaration.metadata,defs,brew.commit):spellProjection(projection,s,declaration.metadata,index,brew.commit,resolved.copyEvidence);
+   const item=isCreature?creatureProjection(raw,resolved,s,declaration.metadata,brew.commit):isOrigin?originProjection(raw,s,declaration.metadata,brew.commit,{row,records,items:[...mainItems,...emitted.map(e=>e.item)],scope:dependencyScope,rows,commits:plan.commits,byCoordinate,parentKeys}):isFeature?featureProjection(projection,s,declaration.metadata,brew.commit):isItem?itemProjection(projection,s,declaration.metadata,defs,brew.commit):spellProjection(projection,s,declaration.metadata,index,brew.commit,resolved.copyEvidence);
    if(resolved.copyEvidence){item.provenance.lineage=resolved.lineage;item.metadata.homebrewCopyReview=resolved.copyEvidence;}
    const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
    // Review links after all approved canonical candidates have staged.
    // No forward-reference grant is applied during this projection pass.
    if(used.has(item.id)||item.id!==physicalCandidateId(raw))fail('homebrewDuplicatePhysicalId');
-   item.provenance.resolverVersion=isOrigin?'19A.3c.8':isFeature?'19A.3c':isItem?'19A.3c.2':'19A.3c.3';
+   item.provenance.resolverVersion=isCreature?'19A.3c.9':isOrigin?'19A.3c.8':isFeature?'19A.3c':isItem?'19A.3c.2':'19A.3c.3';
    item.metadata.homebrewReview=binding;
    const externalItems=[...new Set([...edges.filter(e=>e.status==='resolvedIdentity').map(e=>e.targetId),...(item.payload.classIds??[])])].map(id=>index.byId.get(id)).filter(Boolean).map(i=>({id:i.id,kind:i.kind,...(i.kind==='condition'?{conditionId:i.payload.conditionId}:{})}));
    if(validate(packFor(item),{externalItems}).ok!==true)fail('homebrewCandidateStagingPending');
    const group=groups.get(item.source.id)||{...packFor(item),id:item.source.id+':functional',metadata:{stage:'19A.3b',activation:'review-required',distribution:'blocked',localOnly:true},items:[]};
    group.items.push(item);groups.set(item.source.id,group);used.add(item.id);counts.emitted++;
-   emitted.push({row,item,isFeature,isItem,isOrigin,dependency});
-  }catch(e){diagnostic(row,e.code||'homebrewConversionPending');}
+   emitted.push({row,item,isFeature,isItem,isOrigin,isCreature,dependency});
+  }catch(e){diagnostic(row,e.code||'homebrewConversionPending');
+   const projectionDiagnostic=require('./functional-creature-projection-diagnostics').safeProjectionDiagnostic(e.projectionDiagnostic);
+   if(projectionDiagnostic)result.diagnostics.at(-1).projectionDiagnostic=projectionDiagnostic;
+  }
  }
  const allItems=[...mainItems,...emitted.map(e=>e.item)],fullIndex=createReferenceIndex(records,allItems);
- for(const {row,item,isFeature,isItem,isClass,isOrigin,dependency} of emitted){
+ for(const {row,item,isFeature,isItem,isClass,isOrigin,isCreature,dependency} of emitted){
   const index=createQualifiedReviewIndex(records,allItems,dependencyScope,row.path,item.source.rulesEra,fullIndex);
   const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
-  const reviewCodes=isOrigin?originReview(item,edges):isClass?classGraphReview(item,edges):isFeature?featureReview(item,edges,index):isItem?itemReview(item,edges):spellReview(item,edges);
+  const reviewCodes=isCreature?creatureReview(item,edges,row,{scope:dependencyScope,rows,groupRecords,commits:plan.commits}):isOrigin?originReview(item,edges):isClass?classGraphReview(item,edges):isFeature?featureReview(item,edges,index):isItem?itemReview(item,edges):spellReview(item,edges);
   if(item.metadata.homebrewCopyReview)reviewCodes.push('homebrewCopySemanticsReviewPending');
   if(item.metadata.homebrewVariantReview)reviewCodes.push('homebrewVariantSemanticsReviewPending');
   if(dependency?.edges.length){
