@@ -380,3 +380,25 @@ test('attribution worksheet preserves unknown support independently of named nei
  const {fingerprint,...body}=result.manifest,altered={...body,counts:{...body.counts,sharedSupportPending:0}};
  expect(()=>buildAttributionWorksheet(plan,{...altered,fingerprint:digest(altered)})).toThrow('functionalAttributionDenominatorMismatch');
 });
+
+test('preserves exact source-neutral Main support without changing selection or accepting unrelated collections',()=>{
+ const {classifyNeutralSupport,buildNeutralSupportEvidence}=require('../../scripts/5etools/functional-neutral-support-evidence');
+ const {plan,inputs}=fixture(),value={_cr:'1',pb:2,ac:13},file='data/msbcr.json',blob='e'.repeat(40);
+ const descriptor={...plan.rows[0],origin:'main',path:file,blob,kind:'cr',index:0,rootArray:true,lane:'otherCollection',sourceId:JSON.stringify(['main',null]),attribution:'unattributed',disposition:'sourcePending',valueFingerprint:digest(value)};
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,descriptor]},next={...extended,fingerprint:digest(extended)};
+ const result=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs));
+ const snapshots={main:{commit:next.commits.main,files:new Map([[file,blob]]),readJson:()=>({cr:[value]})}};
+ const report=buildNeutralSupportEvidence(next,result.manifest,snapshots);
+ expect(report.summary).toMatchObject({observedPending:2,preserved:1,remainingUnclassifiedForNeutralSupport:1,byCategory:{challengeRatingSupport:1}});
+ expect(report.records[0]).toMatchObject({sourceId:JSON.stringify(['main',null]),content:value,mechanicallyExecutable:false});
+ expect(report).toMatchObject({ownership:'notEstablished',complete:false,runtimeEligible:false,executable:false});
+ expect(result.manifest.counts.sourcePending).toBe(1);
+ expect(classifyNeutralSupport({...descriptor,path:'data/unrelated.json'})).toBeNull();
+ expect(classifyNeutralSupport({...descriptor,origin:'homebrew',sourceId:JSON.stringify(['homebrew',null])})).toBeNull();
+ expect(classifyNeutralSupport({...descriptor,sourceId:JSON.stringify(['main','PHB'])})).toBeNull();
+ expect(classifyNeutralSupport({...descriptor,path:'data/spells/sources.json',kind:'XPHB',rootArray:false,index:null,lane:'supportValue',disposition:'sharedSupportPending'})).toBe('spellSourceIndexSupport');
+ expect(buildNeutralSupportEvidence(next,result.manifest,snapshots)).toEqual(report);
+ expect(JSON.stringify(report.summary)).not.toContain(file);
+ value.pb=3;
+ expect(()=>buildNeutralSupportEvidence(next,result.manifest,snapshots)).toThrow('functionalNeutralSupportInputMismatch');
+});

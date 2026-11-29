@@ -496,3 +496,8 @@ Ver [5ETOOLS_FUNCTIONAL_SCOPE_REVIEW_QUEUE.md](5ETOOLS_FUNCTIONAL_SCOPE_REVIEW_Q
 ## Handoff 19A.4n
 
 Ver [5ETOOLS_FUNCTIONAL_ATTRIBUTION_WORKSHEET.md](5ETOOLS_FUNCTIONAL_ATTRIBUTION_WORKSHEET.md). Evidência privada de atribuição e decisões de escopo; próxima 19A.4o: coleções sem fonte e suporte compartilhado. Gate 19A aberto.
+
+
+## Handoff 19A.4o
+
+Ver [5ETOOLS_FUNCTIONAL_NEUTRAL_SUPPORT_EVIDENCE.md](5ETOOLS_FUNCTIONAL_NEUTRAL_SUPPORT_EVIDENCE.md). Evidência privada de suporte Main sem atribuição artificial, preservação por hash e proveniência. Próxima 19A.4p: aferição e disposição. Gate 19A aberto.
