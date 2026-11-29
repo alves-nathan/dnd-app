@@ -6,6 +6,7 @@ const {digest}=require('./integrated-review');
 const {readBrewManifest,physicalCandidateId}=require('./homebrew-policy');
 const {packFor,sourceProjection}=require('./homebrew-pilot');
 const {buildDependencyScope,createQualifiedReviewIndex}=require('./functional-homebrew-dependencies');
+const {createApprovedCopyResolver}=require('./functional-homebrew-copy');
 const {convertSpell}=require('./spell-converter');
 const feature=require('./feature-converter');
 const {compilePrerequisite}=require('./semantic-eligibility');
@@ -23,7 +24,7 @@ const canonicalKinds=['spell','feat','feature','equipment','weapon','armor','mag
 const magicalRarities=new Set(['common','uncommon','rare','very rare','legendary','artifact','varies','unknown (magic)']);
 const rec=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const nonempty=v=>typeof v==='string'&&v.trim().length>0;
-function spellProjection(raw,s,meta,index,commit){
+function spellProjection(raw,s,meta,index,commit,copyEvidence){
  const e=raw.entity;
  if(['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k)))fail('copyOrVariantPending');
  if(e.reprintedAs?.length||e.additionalSources?.length||e.otherSources?.length)fail('publicationRelationshipPending');
@@ -47,12 +48,13 @@ function spellProjection(raw,s,meta,index,commit){
   }
   observations.push({ordinal,raw:c,status,...(status==='resolvedIdentity'?{targetId:target.id}:{}),activation:'review-required'});
  }
- // No artificial class, no waiver for empty direct membership. Alternative
- // only and entirely unresolved access remain pending until their contract.
- if(!direct.length)fail('homebrewSpellNoResolvedClassPending');
+ // A materialized copy may have no observed direct class list. Preserve it
+ // in V3 only; do not borrow generated Main class access or fabricate IDs.
+ const classlessCopy=!direct.length&&copyEvidence&&access===undefined;
+ if(!direct.length&&!classlessCopy)fail('homebrewSpellNoResolvedClassPending');
  const alternatives=Object.keys(access??{}).filter(k=>k!=='fromClassList').sort(cmp);
  const otherAccess=['races','backgrounds','optionalfeatures','feats','subclasses','classList','additionalSpells'].filter(k=>Object.hasOwn(e,k));
- const item=convertSpell(raw,{entity:e,lineage:[]},{},source,{classSources:[]},commit,{classes:[...new Set(direct.map(c=>c.name))].sort(cmp),direct,all:access});
+ const item=convertSpell(raw,{entity:e,lineage:[]},{},source,{classSources:[]},commit,{classes:[...new Set(direct.map(c=>c.name))].sort(cmp),direct,all:access??{}});
  item.payload.classIds=[...ids].sort(cmp);
  item.payload.mechanics.upstreamSpellRecord=JSON.parse(JSON.stringify(e));
  item.id=physicalCandidateId(raw);
@@ -60,12 +62,12 @@ function spellProjection(raw,s,meta,index,commit){
  item.provenance={...item.provenance,origin:'homebrew',repository:'TheGiddyLimit/homebrew',commit,resolverVersion:'19A.3c.3'};
  item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked'])].sort(cmp),
   homebrewPolicy:{sourceId:s.id,sourceFingerprint:s.fingerprint,classification:s.classification,classificationProvisional:false,distribution:'blocked',activation:'review-required'},
-  homebrewSpellAccess:{direct:observations,alternativeFields:alternatives,otherAccessFields:otherAccess,activation:'review-required',runtimeEligible:false}};
+  homebrewSpellAccess:{direct:observations,alternativeFields:alternatives,otherAccessFields:otherAccess,activation:'review-required',runtimeEligible:false,...(classlessCopy?{policy:'copyClassAccessNotObserved'}:{})}};
  return item;
 }
 function spellReview(item,edges){
  const access=item.metadata.homebrewSpellAccess,codes=new Set();
- if(access.direct.some(v=>v.status!=='resolvedIdentity')||access.alternativeFields.length||access.otherAccessFields.length)codes.add('homebrewSpellAccessReviewPending');
+ if(access.policy==='copyClassAccessNotObserved'||access.direct.some(v=>v.status!=='resolvedIdentity')||access.alternativeFields.length||access.otherAccessFields.length)codes.add('homebrewSpellAccessReviewPending');
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,
   ...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.status==='resolvedIdentity'&&e.targetId?{targetId:e.targetId}:{}),activation:'review-required'}));
  if(links.some(e=>e.status!=='resolvedIdentity'))codes.add('homebrewSpellReferencePending');
@@ -173,6 +175,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    if(defs[spec[0]].has(k))defs[spec[0]].set(k,null);
   }
  }
+ const copyResolver=createApprovedCopyResolver(records,rows,manifest,dependencyScope,mainIndex,plan.commits);
  const used=new Set(mainItems.map(i=>i.id)),groups=new Map(),emitted=[];
  for(const row of eligible.sort((a,b)=>cmp(coord(a),coord(b)))){
   counts.attempted++;
@@ -188,7 +191,9 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
     precedenceScope:'homebrew-source:'+binding.sourceId,publication:{precision:'unknown',date:null,year:null,evidence:'publication-not-established'},review:{usagePolicy:'localReviewOnly'}};
    const index=createQualifiedReviewIndex(records,mainItems,dependencyScope,row.path,binding.rulesEra,mainIndex);
    const isFeature=featureKinds.has(raw.kind),isItem=itemKinds.has(raw.kind);
-   const item=isFeature?featureProjection(raw,s,declaration.metadata,brew.commit):isItem?itemProjection(raw,s,declaration.metadata,defs,brew.commit):spellProjection(raw,s,declaration.metadata,index,brew.commit);
+   const resolved=copyResolver.resolve(raw),projection={...raw,entity:resolved.entity};
+   const item=isFeature?featureProjection(projection,s,declaration.metadata,brew.commit):isItem?itemProjection(projection,s,declaration.metadata,defs,brew.commit):spellProjection(projection,s,declaration.metadata,index,brew.commit,resolved.copyEvidence);
+   if(resolved.copyEvidence){item.provenance.lineage=resolved.lineage;item.metadata.homebrewCopyReview=resolved.copyEvidence;}
    const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
    // Review links after all approved canonical candidates have staged.
    // No forward-reference grant is applied during this projection pass.
@@ -207,8 +212,9 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
   const index=createQualifiedReviewIndex(records,allItems,dependencyScope,row.path,item.source.rulesEra,fullIndex);
   const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
   const reviewCodes=isFeature?featureReview(item,edges,index):isItem?itemReview(item,edges):spellReview(item,edges);
+  if(item.metadata.homebrewCopyReview)reviewCodes.push('homebrewCopySemanticsReviewPending');
   if(dependency?.edges.length){
-   item.metadata.homebrewDependencyReview={scopeStatus:dependency.status,edges:dependency.edges,materialization:'pending',activation:'review-required',runtimeEligible:false};
+   item.metadata.homebrewDependencyReview={scopeStatus:dependency.status,edges:dependency.edges,materialization:item.metadata.homebrewCopyReview?'copyResolvedOtherDependenciesPending':'pending',activation:'review-required',runtimeEligible:false};
    reviewCodes.push('homebrewDependencyMaterializationPending');
   }
   item.metadata.reviewCodes=[...new Set([...item.metadata.reviewCodes,...reviewCodes])].sort(cmp);

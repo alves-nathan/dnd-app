@@ -159,3 +159,34 @@ test('resolves only declared cross-file Brew references after both approved outp
  expect(find(cycle,'Consumer')).toBeUndefined();
  expect(find(cycle,'Target')).toBeUndefined();
 });
+
+test('materializes qualified Main copies without inheriting generated class access, retains lineage and excludes classless copy from V2',()=>{
+ const f=fixture(),baseRow=f.body.rows[0],mainPath='data/spells/spells-fixture.json';
+ const parent={name:'Parent',source:'PHB',level:1,school:'V',time:[{number:1,unit:'action'}],range:{type:'point',distance:{type:'feet',amount:30}},components:{v:true,s:true},duration:[{type:'instant'}],entries:['Parent.']};
+ const child={name:'Copy',source:'FIX',_copy:{name:'Parent',source:'PHB'},entries:['Child.']};
+ f.brewData[path]._meta.dependencies={spell:['PHB']};f.brewData[path].spell=[child];
+ f.main.files.set(mainPath,blob);const read=f.main.readJson;f.main.readJson=(p:string)=>p===mainPath?{spell:[parent]}:read(p);
+ const {identity}=require('../../scripts/5etools/resolver'),key=identity('spell',parent);
+ const mainItem={id:'fixture-parent',kind:'spell',source:{rulesEra:'2014'},provenance:{origin:'5etools',entityKey:key,path:mainPath,index:0,blob}};
+ const mainRow={origin:'main',path:mainPath,blob,kind:'spell',index:0,rootArray:true,lane:'resolverEntity',sourceId:JSON.stringify(['main','PHB']),attribution:'explicitRecord',disposition:'included',valueFingerprint:digest(parent)};
+ const childRow={...baseRow,kind:'spell',index:0,valueFingerprint:digest(child)};
+ const run=(rows:any[])=>{const body={...f.body,rows},plan={...body,fingerprint:digest(body)};return {plan,r:collectFunctionalHomebrew(f.main,f.brew,plan,[{result:{packs:[{items:[mainItem]}]}}],stageImportV3)};};
+ const {plan,r}=run([...f.body.rows,mainRow,childRow]),item=r.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name==='Copy');
+ expect(item.payload.classes).toEqual([]);
+ expect(item.payload.classIds).toEqual([]);
+ expect(item.payload.mechanics.upstreamSpellRecord).toEqual({...parent,name:'Copy',source:'FIX',entries:['Child.']});
+ expect(item.provenance.lineage).toEqual([JSON.stringify(['main',key])]);
+ expect(item.metadata.homebrewCopyReview).toMatchObject({raw:child,chain:[{origin:'main',path:mainPath,key,blob,commit:mainCommit}],runtimeEligible:false});
+ const result=assembleReviewConversion(plan,[r],stageImportV3);
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ const pack={...result.packs[0],items:[item]},staged=stageImportV3(pack);
+ expect(staged.ok).toBe(true);
+ if(staged.ok)expect(staged.projectionExcludedIds).toEqual([item.id]);
+ const tampered=JSON.parse(JSON.stringify(pack));tampered.items[0].metadata.homebrewCopyReview.chain=[];
+ expect(stageImportV3(tampered).ok).toBe(false);
+ const changed=JSON.parse(JSON.stringify(r));changed.result.packs[0].items.find((i:any)=>i.name==='Copy').metadata.homebrewCopyReview.chain[0].inputFingerprint='forged';
+ expect(()=>assembleReviewConversion(plan,[changed],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
+ expect(run([...f.body.rows,{...mainRow,disposition:'excluded'},childRow]).r.result.packs.flatMap((p:any)=>p.items).some((i:any)=>i.name==='Copy')).toBe(false);
+ delete f.brewData[path]._meta.dependencies;
+ expect(run([...f.body.rows,mainRow,childRow]).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'spell',code:'homebrewCopyDeclarationPending'})]));
+});

@@ -149,6 +149,28 @@ function isReviewOnlyNonDamagingWeapon(pack:CompendiumImportV3Input,item:Compend
     !['magicBonus','attacksCount','grantsActions','effectTemplates'].some(key=>Object.prototype.hasOwnProperty.call(item.payload,key));
 }
 
+// No class-list inheritance from a generated Main lookup. A copy with no
+// observed class access can be kept in V3 review, never projected to V2.
+function isReviewOnlyClasslessHomebrewCopy(pack:CompendiumImportV3Input,item:CompendiumImportItemV3Input):boolean {
+  if(item.kind!=='spell'||pack.source.status!=='needsReview'||pack.metadata?.activation!=='review-required'||
+     item.source.status!=='needsReview'||!['homebrew','third-party'].includes(item.source.contentType)||
+     item.provenance.origin!=='homebrew'||item.provenance.repository!=='TheGiddyLimit/homebrew'||
+     item.payload.classes.length!==0||(item.payload.classIds?.length??0)!==0)return false;
+  const review=record(item.metadata?.homebrewReview),copy=record(item.metadata?.homebrewCopyReview),raw=record(copy?.raw);
+  const access=record(item.metadata?.homebrewSpellAccess),resolved=record(item.payload.mechanics?.upstreamSpellRecord);
+  const upstream=record(item.payload.mechanics?.upstreamSpell);
+  return !!review&&review.activation==='review-required'&&review.distribution==='blocked'&&review.sourceId===item.source.id&&
+    review.path===item.provenance.path&&review.blob===item.provenance.blob&&review.rulesEra===item.source.rulesEra&&review.classification===item.source.contentType&&
+    !!copy&&copy.activation==='review-required'&&copy.runtimeEligible===false&&!!raw&&!!record(raw._copy)&&
+    raw.source===item.provenance.sourceCode&&raw.name===item.name&&!Object.hasOwn(raw,'classes')&&
+    !!resolved&&resolved.name===item.name&&resolved.source===item.provenance.sourceCode&&!Object.hasOwn(resolved,'classes')&&
+    Array.isArray(copy.chain)&&copy.chain.length>0&&copy.chain.length===item.provenance.lineage.length&&
+    copy.chain.every((entry,i)=>{const c=record(entry);return !!c&&typeof c.key==='string'&&
+      ['main','homebrew'].includes(String(c.origin))&&item.provenance.lineage[i]===JSON.stringify([c.origin,c.key]);})&&
+    !!access&&access.policy==='copyClassAccessNotObserved'&&access.activation==='review-required'&&access.runtimeEligible===false&&
+    Array.isArray(access.direct)&&access.direct.length===0&&!!upstream&&Array.isArray(upstream.selectedClassAccess)&&upstream.selectedClassAccess.length===0;
+}
+
 export function stageImportV3(input:unknown,options:ImportSemanticValidationOptions = {}) {
   let value = input;
   if (typeof input === 'string') {
@@ -164,9 +186,14 @@ export function stageImportV3(input:unknown,options:ImportSemanticValidationOpti
   if (precedenceIssues.some(i => i.severity === 'error')) return {ok:false as const,activation:'review-required' as const,issues:precedenceIssues};
   // Non-damaging records cannot enter the V2 compatibility projection.
   // Preserve their V3 identity for reference checks, not mechanical execution.
-  const omitted = parsed.data.items.filter(i=>i.kind === 'weapon' && i.payload.damageMode === 'nonDamaging');
+  const omitted = parsed.data.items.filter(i=>i.kind === 'weapon' && i.payload.damageMode === 'nonDamaging'||i.kind==='spell'&&record(i.metadata?.homebrewSpellAccess)?.policy==='copyClassAccessNotObserved');
   const omissionIssues:V3StagingIssue[] = [];
   for(const item of omitted){
+    if(item.kind==='spell'){
+      if(!isReviewOnlyClasslessHomebrewCopy(parsed.data,item))omissionIssues.push({severity:'error',code:'V3_HOMEBREW_COPY_ACCESS_EVIDENCE_REQUIRED',message:'Classless copy requires qualified review evidence',itemId:item.id});
+      else omissionIssues.push({severity:'warning',code:'V3_HOMEBREW_COPY_ACCESS_REVIEW_REQUIRED',message:'Copy retained in V3 only; class access not observed',itemId:item.id});
+      continue;
+    }
     if(!isReviewOnlyNonDamagingWeapon(parsed.data,item)){
       omissionIssues.push({severity:'error',code:'V3_NON_DAMAGING_WEAPON_EVIDENCE_REQUIRED',message:'Non-damaging weapon requires verified review scope and upstream evidence',itemId:item.id});
     }else{

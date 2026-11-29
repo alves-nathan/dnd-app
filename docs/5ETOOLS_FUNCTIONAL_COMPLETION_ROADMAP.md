@@ -371,3 +371,8 @@ Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_SPELLS.md](5ETOOLS_FUNCTIONAL_HOMEBREW_SPELLS.m
 ## Handoff 19A.3c.4
 
 Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_DEPENDENCIES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_DEPENDENCIES.md). Fechamento de escopo declarado e referências em segunda passagem; materialização de copy/merge ainda pendente. Próxima 19A.3c.5 copies qualificados. Gate 19A aberto.
+
+
+## Handoff 19A.3c.5
+
+Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_COPIES.md](5ETOOLS_FUNCTIONAL_HOMEBREW_COPIES.md). Materialização de copies qualificados e lineage vinculado ao plano; classless copy V3-only, sem herdar lookup de classes. Próxima 19A.3c.6 variantes e demais famílias. Gate 19A aberto.
