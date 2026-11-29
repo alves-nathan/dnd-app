@@ -12,3 +12,8 @@ Diretório novo fora do repo, pai existente. Lê commits fixados; valida staging
 ## Aprovação local de Homebrew
 
 Após selecionar fontes, siga o fluxo PowerShell em [5ETOOLS_FUNCTIONAL_HOMEBREW_LOCAL_REVIEW.md](5ETOOLS_FUNCTIONAL_HOMEBREW_LOCAL_REVIEW.md). O worksheet não é aprovação; somente decisões explicitamente revisadas entram em approved-selection.json. Todos os arquivos permanecem fora do repositório.
+
+
+## Readback independente e relatório de pendências
+
+Após a conversão, executar o comando em [5ETOOLS_FUNCTIONAL_PRIVATE_READBACK.md](5ETOOLS_FUNCTIONAL_PRIVATE_READBACK.md). O verificador não instala, não ativa e não concede aprovação; relatório privado permite priorizar por fonte/owner/código e confirmar a integridade estrutural do catálogo de revisão.

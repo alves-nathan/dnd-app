@@ -411,3 +411,8 @@ Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_COVERAGE.md](5ETOOLS_FUNCTIONAL_HOMEBREW_COVERA
 ## Handoff 19A.3d.2
 
 Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_LOCAL_REVIEW.md](5ETOOLS_FUNCTIONAL_HOMEBREW_LOCAL_REVIEW.md). Fluxo de worksheet/decisões locais, binding revalidado e ensaio descartável pela mesma API. Próxima 19A.3d.3 relatório acionável e readback. Gate 19A aberto.
+
+
+## Handoff 19A.3d.3
+
+Ver [5ETOOLS_FUNCTIONAL_PRIVATE_READBACK.md](5ETOOLS_FUNCTIONAL_PRIVATE_READBACK.md). Readback vinculado ao plano e relatório acionável privado. Próxima 19A.4: classificação/resolução de pendências e contrato de catálogo inicial. Gate 19A aberto; escopo real ainda requer decisão do proprietário.

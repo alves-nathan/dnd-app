@@ -105,7 +105,8 @@ function main(args){
   observe('cli');
   const manifest=run([mainDir,brewDir,draftPath,selectionPath,out],{observe,print:()=>{}});
   observe('readback');
-  const readback=verifyPrivateReadback(out,manifest),summary=summarizeLedger(manifest);
+  const plan=require('./functional-input-plan').buildFunctionalInputPlan(main,brew,inventory,draft,selection);
+  const readback=require('./functional-review-readback').verifyReviewDirectory(out,plan,{expectedFingerprint:manifest.fingerprint}).summary,summary=summarizeLedger(manifest);
   console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',summary,readback,complete:false,runtimeEligible:false}));
   // Staging failures must be visible to CI, but known coverage gaps are
   // reported rather than asserting a false completion gate.

@@ -84,3 +84,26 @@ test('routes partial diagnostics without treating assignment as conversion compl
  expect(r.manifest.complete).toBe(false);
  expect(r.manifest.runtimeEligible).toBe(false);
 });
+
+test('independent readback joins each output to the input plan and produces private actionable pending rows',()=>{
+ const {verifyReviewDirectory}=require('../../scripts/5etools/functional-review-readback');
+ const {plan,runs}=fixture(),r=assembleReviewConversion(plan,runs,stageImportV3);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dnd-independent-')),out=path.join(dir,'review');
+ const manifestPath=path.join(out,'manifest.json'),write=(m:any)=>{const {fingerprint:_,...body}=m;fs.writeFileSync(manifestPath,JSON.stringify({...body,fingerprint:digest(body)},null,2)+'\n');};
+ try{
+  writePrivateReviewConversion(r,out,process.cwd());
+  const result=verifyReviewDirectory(out,plan,{expectedFingerprint:r.manifest.fingerprint});
+  expect(result.summary).toMatchObject({items:1,references:0,inputBound:true,hashesVerified:true,pending:{pendingRows:3,unpreservedRows:3,auxiliaryPreserved:0}});
+  expect(result.report.groups.find((g:any)=>g.status==='homebrewPending')).toMatchObject({sourceId:JSON.stringify(['homebrew','SECRET_BREW']),owner:'19A.3'});
+  expect(JSON.stringify(result.summary)).not.toContain('SECRET_BREW');
+  expect(result.report.undecidedOrExcluded).toEqual([expect.objectContaining({excluded:1})]);
+  const forged=JSON.parse(JSON.stringify(r.manifest));forged.ledger.find((l:any)=>l.outputs.length).outputs[0].fingerprint='forged';
+  write(forged);
+  expect(()=>verifyReviewDirectory(out,plan)).toThrow('functionalReadbackItemMismatch');
+  write(r.manifest);
+  const extra=path.join(out,'extra.json');fs.writeFileSync(extra,'{}');
+  expect(()=>verifyReviewDirectory(out,plan)).toThrow('functionalReadbackUnexpectedFile');fs.unlinkSync(extra);
+  const packPath=path.join(out,r.manifest.files[0].file);fs.appendFileSync(packPath,' ');
+  expect(()=>verifyReviewDirectory(out,plan)).toThrow('functionalReadbackHashMismatch');
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

@@ -1,0 +1,127 @@
+'use strict';
+// Independent offline readback. Integrity against the pinned input plan,
+// not a signature, approval of mechanical semantics, or runtime bootstrap.
+const fs=require('node:fs'),path=require('node:path');
+const {createHash}=require('node:crypto');
+const {execFileSync}=require('node:child_process');
+const {digest}=require('./integrated-review');
+const {validateReferencePacks}=require('./functional-reference-pack');
+const {buildCoverage}=require('./functional-coverage-report');
+const {openSnapshot,buildInventory}=require('./inventory');
+const {verifyPinnedInputs}=require('./functional-corpus');
+const {buildFunctionalInputPlan}=require('./functional-input-plan');
+const assert=(ok,code)=>{if(!ok)throw Error(code);};
+const sha=b=>createHash('sha256').update(b).digest('hex');
+const cmp=(a,b)=>a<b?-1:a>b?1:0;
+const coordinate=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
+const pendingStatus=new Set(['partialReview','conversionPending','homebrewPending','auxiliaryPending','validationBlocked','mechanicalReferencePending']);
+const unselected=new Set(['excluded','sourcePending','sharedSupportPending']);
+const bump=(o,k)=>o[k]=(Object.hasOwn(o,k)?o[k]:0)+1;
+function buildPendingReport(manifest){
+ const groups=new Map(),sourceDecisions=new Map(),owners=Object.create(null);
+ let pendingRows=0,unpreservedRows=0,auxiliaryPreserved=0;
+ for(const r of manifest.ledger){
+  if(unselected.has(r.status)){
+   const s=sourceDecisions.get(r.sourceId)||{sourceId:r.sourceId,excluded:0,sourcePending:0,sharedSupportPending:0};
+   s[r.status]++;sourceDecisions.set(r.sourceId,s);continue;
+  }
+  if(!pendingStatus.has(r.status))continue;
+  pendingRows++;
+  if(!r.outputs.length&&!r.referenceOutput)unpreservedRows++;
+  if(r.referenceOutput?.usage==='auxiliaryPending')auxiliaryPreserved++;
+  assert(Array.isArray(r.pendingWork)&&r.pendingWork.length>0,'functionalReadbackPendingRoutingMissing');
+  for(const owner of new Set(r.pendingWork.map(w=>w.owner)))bump(owners,owner);
+  for(const w of r.pendingWork){
+   const key=JSON.stringify([r.sourceId,w.owner,w.code,r.status]),g=groups.get(key)||{sourceId:r.sourceId,owner:w.owner,code:w.code,status:r.status,rows:[]};
+   g.rows.push({coordinate:r.coordinate,inputFingerprint:r.inputFingerprint,outputs:r.outputs.map(o=>o.id),...(r.referenceOutput?{referenceId:r.referenceOutput.id}:{})});
+   groups.set(key,g);
+  }
+ }
+ assert(digest(owners)===digest(manifest.pendingReview.byOwner)&&auxiliaryPreserved===manifest.pendingReview.auxiliaryEvidenceRecords,'functionalReadbackPendingAccountingMismatch');
+ const body={schemaVersion:'dnd-upstream-functional-pending-report.v1',manifestFingerprint:manifest.fingerprint,commits:manifest.commits,
+  groups:[...groups.entries()].sort(([a],[b])=>cmp(a,b)).map(([,g])=>({...g,rows:g.rows.sort((a,b)=>cmp(a.coordinate,b.coordinate))})),
+  undecidedOrExcluded:[...sourceDecisions.values()].sort((a,b)=>cmp(a.sourceId,b.sourceId)),summary:{pendingRows,unpreservedRows,auxiliaryPreserved,byOwner:owners},complete:false,runtimeEligible:false,executable:false};
+ return {...body,fingerprint:digest(body)};
+}
+function verifyReviewDirectory(dir,plan,{expectedFingerprint}={}){
+ const stat=fs.lstatSync(dir);assert(stat.isDirectory()&&!stat.isSymbolicLink(),'functionalReadbackDirectoryInvalid');
+ const {fingerprint:pf,...pb}=plan;
+ assert(plan.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&plan.scope==='privateConversionInputs'&&plan.executable===false&&digest(pb)===pf,'functionalReadbackPlanInvalid');
+ const seenFiles=new Set();
+ function read(file){
+  assert(!seenFiles.has(file)&&/^(?:manifest|pack-[a-f0-9]{64}\.v3|reference-[a-f0-9]{64})\.json$/.test(file),'functionalReadbackFileNameInvalid');
+  seenFiles.add(file);const p=path.join(dir,file),s=fs.lstatSync(p);
+  assert(s.isFile()&&!s.isSymbolicLink(),'functionalReadbackFileTypeInvalid');
+  const bytes=fs.readFileSync(p);return {bytes,value:JSON.parse(bytes.toString('utf8'))};
+ }
+ const {value:m}=read('manifest.json'),{fingerprint,...body}=m;
+ assert(m.schemaVersion==='dnd-upstream-functional-conversion.v1'&&m.scope==='privateReviewPacksOnly'&&m.activation==='review-required'&&m.bootstrapRequired===true&&m.runtimeEligible===false&&m.complete===false&&m.executable===false&&digest(body)===fingerprint&&(!expectedFingerprint||fingerprint===expectedFingerprint),'functionalReadbackManifestInvalid');
+ assert(digest(m.commits)===digest(plan.commits)&&m.bindings.inputPlan===pf&&m.bindings.corpus===plan.bindings.corpus&&m.bindings.scope===plan.bindings.scope,'functionalReadbackBindingMismatch');
+ assert(Array.isArray(m.files)&&Array.isArray(m.referenceFiles)&&Array.isArray(m.ledger),'functionalReadbackManifestInvalid');
+ const ledger=new Map(m.ledger.map(r=>[r.coordinate,r])),rows=new Map(plan.rows.map(r=>[coordinate(r),r]));
+ assert(ledger.size===m.ledger.length&&ledger.size===rows.size&&rows.size===plan.rows.length,'functionalReadbackLedgerMismatch');
+ const counts=Object.create(null),expectedItems=new Map(),expectedRefs=new Map();
+ for(const [key,r] of rows){
+  const l=ledger.get(key);
+  assert(l&&l.sourceId===r.sourceId&&l.inputFingerprint===r.valueFingerprint&&l.lane===r.lane&&Array.isArray(l.outputs)&&Array.isArray(l.diagnostics),'functionalReadbackLedgerMismatch');
+  assert(r.disposition==='included'?!unselected.has(l.status):l.status===r.disposition,'functionalReadbackDispositionMismatch');
+  bump(counts,l.status);
+  if(unselected.has(l.status))assert(!l.outputs.length&&!l.referenceOutput,'functionalReadbackUnselectedOutput');
+  assert(!l.referenceOutput||!l.outputs.length,'functionalReadbackOutputOverlap');
+  for(const o of l.outputs){
+   assert(typeof o.id==='string'&&!expectedItems.has(o.id),'functionalReadbackDuplicateItem');
+   expectedItems.set(o.id,{o,r,l});
+  }
+  if(l.referenceOutput){
+   assert(!expectedRefs.has(l.referenceOutput.id),'functionalReadbackDuplicateReference');
+   expectedRefs.set(l.referenceOutput.id,{o:l.referenceOutput,key});
+  }
+ }
+ for(const key of ['excluded','sourcePending','sharedSupportPending','convertedReview','partialReview','conversionPending','homebrewPending','auxiliaryPending','validationBlocked','consultationReview','definitionSupportReview','mechanicalReferencePending'])assert((counts[key]||0)===m.counts[key],'functionalReadbackCountsMismatch');
+ assert(expectedItems.size===m.counts.emittedItems&&expectedRefs.size===m.counts.referenceRecords,'functionalReadbackCountsMismatch');
+ assert(digest(buildCoverage(plan,m.ledger,m.counts))===digest(m.coverage),'functionalReadbackCoverageMismatch');
+ const seenItems=new Set(),packIds=new Set();
+ for(const f of m.files){
+  assert(f.file==='pack-'+sha(f.packId)+'.v3.json'&&!packIds.has(f.packId),'functionalReadbackPackInvalid');packIds.add(f.packId);
+  const {bytes,value:p}=read(f.file);
+  assert(sha(bytes)===f.sha256,'functionalReadbackHashMismatch');
+  assert(p.id===f.packId&&p.templateVersion==='dnd-combat-import.v3'&&p.contractRevision==='canonical-v3.1'&&p.source?.status==='needsReview'&&p.metadata?.activation==='review-required'&&Array.isArray(p.items)&&p.items.length===f.items,'functionalReadbackPackInvalid');
+  for(const i of p.items){
+   const match=expectedItems.get(i.id),prov=i.provenance;
+   assert(match&&!seenItems.has(i.id)&&match.o.packId===p.id&&match.o.fingerprint===digest(i)&&['convertedReview','partialReview'].includes(match.l.status),'functionalReadbackItemMismatch');
+   const {r}=match,origin=prov?.origin==='5etools'?'main':prov?.origin==='homebrew'?'homebrew':null;
+   assert(origin===r.origin&&prov.commit===plan.commits[origin]&&prov.path===r.path&&prov.index===r.index&&prov.blob===r.blob&&JSON.parse(prov.entityKey)[0]===r.kind&&i.source.id===p.source.id&&i.source.status==='needsReview','functionalReadbackItemProvenanceMismatch');
+   if(origin==='homebrew')assert(r.homebrewReview&&digest(i.metadata?.homebrewReview)===digest(r.homebrewReview)&&p.metadata.distribution==='blocked'&&p.metadata.localOnly===true,'functionalReadbackHomebrewBindingMismatch');
+   seenItems.add(i.id);
+  }
+ }
+ assert(seenItems.size===m.counts.exportedItems&&(m.validation.status==='stagingValid'?seenItems.size===expectedItems.size:seenItems.size===0),'functionalReadbackExportMismatch');
+ const references=[];
+ for(const f of m.referenceFiles){
+  assert(f.file==='reference-'+sha(f.packId)+'.json'&&!packIds.has(f.packId),'functionalReadbackPackInvalid');packIds.add(f.packId);
+  const {bytes,value:p}=read(f.file);assert(sha(bytes)===f.sha256,'functionalReadbackHashMismatch');
+  assert(p.id===f.packId&&Array.isArray(p.records)&&p.records.length===f.records,'functionalReadbackPackInvalid');references.push(p);
+ }
+ if(m.referenceValidation==='inputBound'){
+  const actual=validateReferencePacks(plan,references);
+  assert(actual.size===expectedRefs.size,'functionalReadbackReferenceMismatch');
+  for(const [key,o] of actual){const match=expectedRefs.get(o.id);assert(match&&match.key===key&&digest(match.o)===digest(o),'functionalReadbackReferenceMismatch');}
+ }else assert(m.referenceValidation==='notRun'&&!references.length&&!expectedRefs.size,'functionalReadbackReferenceMismatch');
+ assert(fs.readdirSync(dir).length===seenFiles.size&&fs.readdirSync(dir).every(f=>seenFiles.has(f)),'functionalReadbackUnexpectedFile');
+ const report=buildPendingReport(m);
+ return {manifest:m,report,summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,pending:report.summary,referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
+}
+function run(args){
+ assert(args.length===6,'functionalReadbackUsageInvalid');
+ const [mainDir,brewDir,draftPath,selectionPath,dir,out]=args,root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json');
+ const read=p=>JSON.parse(fs.readFileSync(p,'utf8')),draft=read(draftPath),doc=read(selectionPath);
+ const main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);verifyPinnedInputs(main,brew);
+ assert(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===draft.commits.application,'functionalReadbackApplicationCommitMismatch');
+ execFileSync('git',['-C',root,'diff','--quiet','HEAD','--'],{stdio:'ignore'});
+ const plan=buildFunctionalInputPlan(main,brew,buildInventory(main,brew,lock.asOf),draft,doc.selection??doc);
+ const r=verifyReviewDirectory(dir,plan);
+ require('./functional-homebrew-review-workflow').privateOutput(out,root,r.report);
+ console.log(JSON.stringify(r.summary));
+}
+module.exports={verifyReviewDirectory,buildPendingReport};
+if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalReadbackFailed');process.exitCode=1;}}
