@@ -3,7 +3,7 @@ const {identity}=require('../../scripts/5etools/resolver');
 const {buildRawDependencyReport}=require('../../scripts/5etools/functional-raw-dependencies');
 function fixture(){
  const commits={main:'a'.repeat(40),homebrew:'b'.repeat(40),application:'c'.repeat(40)},file='data/spells/spells-fixture.json',blob='d'.repeat(40);
- const raw=[{name:'One',source:'PHB',entries:['{@spell Two|PHB}, {@spell Two}, {@spell Missing|PHB}, {@filter test|spells}']},{name:'Two',source:'PHB'},{name:'Missing',source:'PHB'}];
+ const raw: {name:string;source:string;entries?:string[];_versions?:{name:string;source:string}[]}[]=[{name:'One',source:'PHB',entries:['{@spell Two|PHB}, {@spell Two}, {@spell Missing|PHB}, {@filter test|spells}']},{name:'Two',source:'PHB'},{name:'Missing',source:'PHB'}];
  const rows=raw.map((v,index)=>({origin:'main',path:file,blob,kind:'spell',index,rootArray:true,lane:'resolverEntity',disposition:index===2?'sourcePending':'included',valueFingerprint:digest(v)}));
  const body={schemaVersion:'dnd-upstream-functional-input-plan.v1',commits,executable:false,rows},plan={...body,fingerprint:digest(body)};
  const items=raw.slice(0,2).map((v,index)=>({id:'spell-'+index,kind:'spell',source:{rulesEra:'2014'},provenance:{origin:'5etools',entityKey:identity('spell',v),path:file,index,blob},payload:{mechanics:{upstreamSpell:JSON.parse(JSON.stringify(v))}}}));
@@ -63,7 +63,7 @@ test('indexes an authorized emitted version separately from its parent identity'
  // Independently bind the root descriptor and emitted version ledger.
  const {fingerprint:pf,...pb}=plan;
  const descriptor={containerIndex:0,implementation:null,sourceId,name,disposition:'included',specFingerprint:digest(spec)};
- raw[1]= {...raw[1],_versions:[spec]} as typeof raw[number];
+ raw[1]={...raw[1],_versions:[spec]};
  const rows=pb.rows.map((r:any)=>r.index===1?{...r,valueFingerprint:digest(raw[1]),versions:[descriptor]}:r);
  const body={...pb,rows},extended={...body,fingerprint:digest(body)};
  const {fingerprint:mf,...mb}=manifest;

@@ -461,3 +461,8 @@ Ver [5ETOOLS_FUNCTIONAL_REFERENCE_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_REFERENCE_END
 ## Handoff 19A.4h
 
 Ver [5ETOOLS_FUNCTIONAL_VERSION_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_VERSION_ENDPOINTS.md). Identidades de versões emitidas separadas de seus pais mediante autorização e ledger. Próxima 19A.4i: medir delta, residual e comparação incremental. Gate 19A aberto.
+
+
+## Handoff 19A.4h.1
+
+Corrigido TS2352 na fixture de versões; ensaio real anterior aprovado (408 endpoints, 10 pendentes, 121 ambiguidades eliminadas). Ver [5ETOOLS_FUNCTIONAL_VERSION_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_VERSION_ENDPOINTS.md). Próxima 19A.4i após checks verdes.
