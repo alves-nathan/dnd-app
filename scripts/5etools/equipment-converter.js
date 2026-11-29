@@ -79,15 +79,23 @@ function propertyRefs(e,defs,notes){
   }
   return {props,refs};
 }
-function masteries(e,defs,notes){
+function masteries(e,defs,notes,options={}){
   if(e.mastery===undefined)return {refs:[]};
   if(!Array.isArray(e.mastery))fail('invalidMastery');
   const refs=e.mastery.map(raw=>{
-    const u=uid(raw,'XPHB'),def=lookup(defs.masteries,u);
+    // The pinned renderer accepts an annotated UID. Preserve its note as
+    // evidence only; never project it as an unconditional weapon mastery.
+    const annotated=options.functional===true&&record(raw)&&Object.keys(raw).length===2&&
+      own(raw,'uid')&&own(raw,'note')&&typeof raw.uid==='string'&&
+      typeof raw.note==='string'&&raw.note.trim().length>0;
+    const value=annotated?raw.uid:raw;
+    const u=uid(value,'XPHB'),def=lookup(defs.masteries,u);
     if(!def)notes.add('masteryReferencePending');
-    return {uid:raw,...(def?{name:def.name}:{})};
+    if(annotated)notes.add('conditionalMasteryPending');
+    return {uid:value,...(def?{name:def.name}:{}),...(annotated?{condition:copy(raw)}:{})};
   });
   if(refs.length!==1){if(refs.length)notes.add('multipleMasteriesPending');return {refs};}
+  if(refs[0].condition)return {refs};
   if(refs[0].name)notes.add('masterySemanticsPending');
   return {refs,...(refs[0].name?{mastery:refs[0].name}:{})};
 }
@@ -123,13 +131,13 @@ function ammunitionCandidate(e,defs,props,refs,notes){
   notes.add('ammunitionConsumptionSemanticsPending');
   return {ammunitionType:token,ammunitionReference:{uid:e.ammoType,targetName:target.name,targetSource:target.source,status:'qualifiedTypeCandidate'}};
 }
-function weapon(e,defs,notes){
+function weapon(e,defs,notes,options={}){
   const type=uid(e.type,'PHB');
   if(!['M','R'].includes(type.key))fail('unsupportedWeaponType');
   if(typeof e.dmg1!=='string'||!dice.test(e.dmg1.trim()))fail('weaponDamageUnresolved');
   if(!own(damageTypes,e.dmgType))fail('weaponDamageTypeUnresolved');
   const {props,refs}=propertyRefs(e,defs,notes);
-  const m=masteries(e,defs,notes);
+  const m=masteries(e,defs,notes,options);
   const category=['simple','martial'].includes(e.weaponCategory)?e.weaponCategory:'unknown';
   if(category==='unknown')notes.add('weaponCategoryPending');
   const finesse=props.includes('finesse'),thrown=props.includes('thrown');
@@ -201,7 +209,7 @@ function convertItem(r,resolved,source,defs,commit,options={}){
   if(source.rulesEra==='unknown')notes.add('rulesEraPending');
   const expected=e.edition==='classic'?'2014':e.edition==='one'?'2024':undefined;
   if(expected&&source.rulesEra!=='unknown'&&expected!==source.rulesEra)notes.add('editionConflictPending');
-  const payload=kind==='weapon'?weapon(e,defs,notes):kind==='armor'?armor(e,notes):equipment(e,defs,notes,options);
+  const payload=kind==='weapon'?weapon(e,defs,notes,options):kind==='armor'?armor(e,notes):equipment(e,defs,notes,options);
   return {id:physicalId(e.source,kind,e.name),kind,name:e.name,
     source:{...source,...(e.page===undefined?{}:{page:String(e.page)})},
     identity:{canonicalKey:kind+':'+norm(e.name),precedenceScope:source.precedenceScope},

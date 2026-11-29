@@ -286,3 +286,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_30.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_30.md)
 ## Handoff 19A.2h.4d.23
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_31.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_31.md). Conversão de venenos mundanos sem UID de tipo com evidência explícita. Próxima 19A.2h.4d.24: medir delta e tratar equipamento sem dano/AC, referências e classificação. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.24
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_32.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_32.md). Referência de maestria anotada em arma mundana preservada para revisão. Próxima 19A.2h.4d.25: medir delta e avaliar representação V3 de arma sem dano e armadura com AC herdada. A3/A4/A5 pendentes.

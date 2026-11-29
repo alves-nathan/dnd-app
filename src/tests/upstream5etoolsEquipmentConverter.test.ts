@@ -186,3 +186,43 @@ describe('functional mundane poison without type UID',()=>{
   expect(()=>convertItem({}, {entity:poison,lineage:[]},source,{},'a'.repeat(40))).toThrow('equipmentTypeUnresolved');
  });
 });
+
+describe('functional annotated mastery references',()=>{
+ const {buildFunctionalItems}=require('../../scripts/5etools/functional-item-converter');
+ const annotated={uid:'Nick|XPHB',note:'Fixture conditional mastery'};
+ const project=(mastery:unknown)=>{
+  const row=weapon({mastery}),s=fixture([row]),read=s.readJson;
+  s.files.set('data/magicvariants.json','b'.repeat(40));
+  s.readJson=(p:string)=>p==='data/magicvariants.json'?{magicvariant:[]}:read(p);
+  return buildFunctionalItems(s,[{path:'data/items-base.json',kind:'baseitem',index:0,sourceId:JSON.stringify(['main','XPHB'])}]);
+ };
+ test('retains annotated mastery and resolves UID without promoting conditional mechanics',()=>{
+  const before=JSON.stringify(annotated),r=project([annotated]);
+  expect(r.equipment.counts.XPHB).toMatchObject({inputs:1,convertedRows:1,blockedRows:0,outputs:1});
+  const pack=r.equipment.packs[0],i=pack.items[0];
+  expect(i.kind).toBe('weapon');
+  expect(i.payload).not.toHaveProperty('mastery');
+  expect(i.payload.mechanics.masteryReferences).toEqual([{uid:'Nick|XPHB',name:'Nick',condition:annotated}]);
+  expect(i.payload.mechanics.upstreamItem.mastery).toEqual([annotated]);
+  expect(i.metadata.reviewCodes).toContain('conditionalMasteryPending');
+  expect(i.metadata.reviewCodes).not.toContain('masteryReferencePending');
+  expect(i.source.status).toBe('needsReview');
+  expect(stageImportV3(pack).ok).toBe(true);
+  expect(JSON.stringify(annotated)).toBe(before);
+ });
+ test('preserves unresolved and multiple references without an unconditional mastery',()=>{
+  const unknown=project([{...annotated,uid:'Missing|XPHB'}]).equipment.packs[0].items[0];
+  expect(unknown.payload).not.toHaveProperty('mastery');
+  expect(unknown.metadata.reviewCodes).toEqual(expect.arrayContaining(['conditionalMasteryPending','masteryReferencePending']));
+  const mixed=project(['Nick|XPHB',annotated]).equipment.packs[0].items[0];
+  expect(mixed.payload).not.toHaveProperty('mastery');
+  expect(mixed.metadata.reviewCodes).toEqual(expect.arrayContaining(['conditionalMasteryPending','multipleMasteriesPending']));
+  expect(project(['Nick|XPHB']).equipment.packs[0].items[0].payload.mastery).toBe('Nick');
+ });
+ test('rejects malformed annotated UIDs and leaves historical pilot strict',()=>{
+  for(const raw of [{uid:'Nick|XPHB'},{...annotated,note:''},{...annotated,extra:true},{...annotated,uid:42},{...annotated,uid:'Nick|XPHB|extra'}]){
+   expect(project([raw]).equipment.counts.XPHB).toMatchObject({inputs:1,convertedRows:0,blockedRows:1,blockCodes:{invalidItemReference:1}});
+  }
+  expect(buildPilot(fixture([weapon({mastery:[annotated]})]),['XPHB']).counts.XPHB).toMatchObject({converted:0,blocked:1,blockCodes:{invalidItemReference:1}});
+ });
+});
