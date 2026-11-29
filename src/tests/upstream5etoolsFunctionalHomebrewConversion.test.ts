@@ -103,3 +103,29 @@ test('projects concrete equipment, weapon, armor and magic items without inventi
  expect(result.manifest.validation.status).toBe('stagingValid');
  expect(JSON.stringify(f.brewData)).toBe(before);
 });
+
+test('keeps spell membership qualified by selected class identity and era, retaining alternatives and missing classes as review',()=>{
+ const f=fixture(),baseRow=f.body.rows[0],classPath='data/class/class-fixture.json';
+ const classes=[{name:'Wizard',source:'PHB'},{name:'Sorcerer',source:'XPHB'},{name:'Hidden',source:'PHB'}];
+ f.main.files.set(classPath,blob);
+ const read=f.main.readJson;f.main.readJson=(p:string)=>p===classPath?{class:classes}:read(p);
+ const {identity}=require('../../scripts/5etools/resolver');
+ const mainItems=classes.slice(0,2).map((e,index)=>({id:'fixture-class-'+index,kind:'class',source:{rulesEra:index?'2024':'2014'},provenance:{origin:'5etools',entityKey:identity('class',e),path:classPath,index,blob}}));
+ const classRows=classes.map((e,index)=>({origin:'main',path:classPath,blob,kind:'class',index,rootArray:true,lane:'resolverEntity',sourceId:JSON.stringify(['main',e.source]),attribution:'explicitRecord',disposition:index===2?'excluded':'included',valueFingerprint:digest(e)}));
+ const spell={name:'Fixture Spell',source:'FIX',level:1,school:'V',time:[{number:1,unit:'action'}],range:{type:'point',distance:{type:'feet',amount:30}},components:{v:true,s:true},duration:[{type:'instant'}],entries:['Fixture.'],
+  classes:{fromClassList:[{name:'Wizard',source:'PHB'},{name:'Sorcerer',source:'XPHB'},{name:'Hidden',source:'PHB'},{name:'Wizard'},{name:'Hunter',source:'OTHER'}],fromSubclass:[{class:{name:'Wizard',source:'PHB'},subclass:{name:'Fixture',source:'FIX'}}]},feats:[{name:'Fixture',source:'FIX'}]};
+ const blocked={...spell,name:'No Class',classes:{fromClassList:[{name:'Hunter',source:'OTHER'}]}};
+ f.brewData[path].spell=[spell,blocked];
+ const rows=[spell,blocked].map((e,index)=>({...baseRow,kind:'spell',index,valueFingerprint:digest(e)}));
+ const body={...f.body,rows:[...f.body.rows,...classRows,...rows]},plan={...body,fingerprint:digest(body)};
+ const runs=[{result:{packs:[{items:mainItems}]}}],r=collectFunctionalHomebrew(f.main,f.brew,plan,runs,stageImportV3);
+ const i=r.result.packs.flatMap((p:any)=>p.items).find((v:any)=>v.kind==='spell');
+ expect(i.payload.classes).toEqual(['Wizard']);
+ expect(i.payload.classIds).toEqual(['fixture-class-0']);
+ expect(i.payload.mechanics.upstreamSpellRecord).toEqual(spell);
+ expect(i.metadata.homebrewSpellAccess).toMatchObject({runtimeEligible:false,alternativeFields:['fromSubclass'],otherAccessFields:['feats']});
+ expect(i.metadata.homebrewSpellAccess.direct.map((v:any)=>v.status)).toEqual(['resolvedIdentity','classAccessEditionPending','targetNotEmitted','classAccessQualifierPending','missingUpstreamIdentity']);
+ expect(i.metadata.homebrewSpellAccess.direct.filter((v:any)=>v.targetId).map((v:any)=>v.targetId)).toEqual(['fixture-class-0']);
+ expect(r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'spell',index:0,code:'homebrewSpellAccessReviewPending'}),expect.objectContaining({kind:'spell',index:1,code:'homebrewSpellNoResolvedClassPending'})]));
+ expect(r.result.packs.flatMap((p:any)=>p.items).filter((v:any)=>v.kind==='spell')).toHaveLength(1);
+});
