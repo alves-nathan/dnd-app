@@ -22,6 +22,17 @@ const specs={
  condition:{group:'conditions',stage:'a5.8',suffix:'conditions',pilot:condition.pilot}
 };
 const emptyResult=commit=>({commit,packs:[],counts:Object.create(null),diagnostics:[],activation:'review-required'});
+// A qualified subrace copy can omit both owner fields on the child.
+// Use the copy target's explicit owner solely to form the candidate identity;
+// the resolver must still find one exact target and inherit those fields.
+function subraceCopyOwner(kind,e){
+ const text=v=>typeof v==='string'&&v.trim()===v&&v.length>0;
+ if(kind!=='subrace'||!rec(e)||Object.hasOwn(e,'raceName')||Object.hasOwn(e,'raceSource')||
+    !text(e.name)||!text(e.source)||!rec(e._copy)||
+    !['name','source','raceName','raceSource'].every(k=>text(e._copy[k]))||
+    Object.hasOwn(e,'_versions'))return null;
+ return {raceName:e._copy.raceName,raceSource:e._copy.raceSource};
+}
 function convertCondition(r,resolved,source,commit){
  const e=resolved.entity,name=norm(e.name);
  if(typeof e.name!=='string'||!name||e.name.trim()!==e.name||!Array.isArray(e.entries)||!e.entries.length)fail('invalidConditionEntries');
@@ -76,16 +87,18 @@ function buildFunctionalOriginFeatures(snapshot,selection,authorizeVersion){
      const key=JSON.stringify([norm(e.name),norm(e.source)]);
      featIndex.set(key,featIndex.has(key)?null:e);
     }
-    if(kind==='subrace'&&rec(e)){
-     try{parentKeys.add(identity('race',{name:e.raceName,source:e.raceSource}));}catch{}
+    const copyOwner=subraceCopyOwner(kind,e);
+    const identityView=copyOwner?{...e,...copyOwner}:e;
+    if(kind==='subrace'&&rec(identityView)){
+     try{parentKeys.add(identity('race',{name:identityView.raceName,source:identityView.raceSource}));}catch{}
     }
     try{
-     const key=identity(kind,e,{allowUnnamedSubrace:true}),id=JSON.stringify(['main',key]),entity=clone(e);
+     const key=identity(kind,identityView,{allowUnnamedSubrace:true}),id=JSON.stringify(['main',key]),entity=clone(e);
      // Preserve lineage containers in mechanics, not as fabricated playable
      // variants. Keep the same explicit boundary as the origin converter.
      // The functional resolver separates and validates all version containers.
      originals.set(id,e);
-     const r={id,key,kind,origin:'main',path,index,blob:snapshot.files.get(path),entity};
+     const r={id,key,kind,origin:'main',path,index,blob:snapshot.files.get(path),entity,...(copyOwner?{copyOwner}:{})};
      records.push(r);if(tracked)selected.push(r);
     }catch(err){if(tracked)block({kind,path,index,entity:e},err.code||'invalidIdentity');}
    }
@@ -110,6 +123,13 @@ function buildFunctionalOriginFeatures(snapshot,selection,authorizeVersion){
      }
     }
     item=origin.convert(r,resolved,projection.source,snapshot.commit,{resolver,originals,parentKeys,featIndex,functionalUnnamedSubrace:true});
+    if(r.copyOwner){
+     const target=resolver.lookup('main','subrace',r.entity._copy);
+     if(resolved.lineage[0]!==target.id||e.raceName!==r.copyOwner.raceName||e.raceSource!==r.copyOwner.raceSource)fail('subraceCopyOwnerMismatch');
+     item.payload.mechanics.rawSubraceCopy=clone(r.entity);
+     item.metadata.subraceOwnerEvidence={basis:'qualifiedCopyTarget',targetKey:target.key,path:target.path,index:target.index,blob:target.blob,owner:clone(r.copyOwner),activation:'review-required'};
+     extra.push('subraceCopyOwnerReviewPending');
+    }
     // As in the upstream consultation view, distinguish the chassis from
     // the unnamed selectable subrace without changing the existing base ID.
     if(r.kind==='race'&&unnamedParentKeys.has(r.key)){

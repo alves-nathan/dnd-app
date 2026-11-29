@@ -316,3 +316,8 @@ Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_35.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_35.md)
 ## Handoff 19A.2h.4d.28
 
 Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_36.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_36.md). Variantes de tratamento de armas com custo-base ausente retêm expressão sem preço fictício. Próxima 19A.2h.4d.29: medir delta, identidade de origem e classificação existente. A3/A4/A5 pendentes.
+
+
+## Handoff 19A.2h.4d.29
+
+Ver [5ETOOLS_FUNCTIONAL_CORPUS_GAPS_37.md](5ETOOLS_FUNCTIONAL_CORPUS_GAPS_37.md). Owner ausente em subraça derivado de copy qualificado, sem alterar raw ou identidade histórica. Próxima 19A.2h.4d.30: medir delta e reconciliar classificações/pendências Main. A3/A4/A5 pendentes.

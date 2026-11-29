@@ -173,3 +173,46 @@ test('functional unnamed subraces retain distinct source identities and expand v
  const blocked=buildFunctionalOriginFeatures(duplicate,[...selection,pick('data/races.json','subrace',1)]).origins;
  expect(blocked.counts.NEW.byKind.subrace).toMatchObject({total:2,converted:0,blocked:2});
 });
+
+describe('functional qualified subrace copy owner',()=>{
+ const {identity}=require('../../scripts/5etools/resolver');
+ const root={name:'Fixture Species',source:'PHB',edition:'classic',size:['M'],speed:30,creatureTypes:['humanoid'],entries:[{name:'Base Trait',entries:['Base']}]};
+ const target={name:'Branch',source:'PHB',raceName:root.name,raceSource:'PHB',ability:[{str:1}],entries:[{name:'Inherited Trait',entries:['Branch']}]};
+ const child={name:'Copied Branch',source:'NEW',_copy:{name:target.name,source:target.source,raceName:root.name,raceSource:'PHB',_mod:{entries:{mode:'appendArr',items:{name:'Copy Trait',entries:['Child']}}}}};
+ const run=(parents:Record<string,unknown>[],row:Record<string,unknown>=child)=>{
+  const s=fixture(),read=s.readJson;
+  s.readJson=(p:string)=>p==='data/races.json'?{race:[root],subrace:[...parents,row]}:read(p);
+  return buildFunctionalOriginFeatures(s,[pick('data/races.json','subrace',parents.length,'NEW')]).origins;
+ };
+ test('inherits an exact qualified owner without mutating the raw copy or historical identity rules',()=>{
+  const before=JSON.stringify(child),r=run([target]),pack=r.packs[0],i=pack.items[0];
+  const key=identity('subrace',{...child,raceName:root.name,raceSource:'PHB'});
+  expect(r.counts.NEW).toMatchObject({total:1,converted:1,blocked:0});
+  expect(i.name).toBe('Fixture Species (Copied Branch)');
+  expect(i.provenance).toMatchObject({entityKey:key,index:1,path:'data/races.json',blob,sourceCode:'NEW'});
+  expect(i.provenance.lineage).toEqual([JSON.stringify(['main',identity('subrace',target)]),JSON.stringify(['main',identity('race',root)])]);
+  expect(i.payload.mechanics.rawSubraceCopy).toEqual(child);
+  expect(i.payload.mechanics.subraceRecord).toMatchObject({raceName:root.name,raceSource:'PHB',ability:[{str:1}]});
+  expect(i.payload.mechanics.upstreamOrigin.entries.map((e:any)=>e.name)).toEqual(['Base Trait','Inherited Trait','Copy Trait']);
+  expect(i.metadata.subraceOwnerEvidence).toMatchObject({basis:'qualifiedCopyTarget',targetKey:identity('subrace',target),index:0,blob,owner:{raceName:root.name,raceSource:'PHB'},activation:'review-required'});
+  expect(i.metadata.reviewCodes).toEqual(expect.arrayContaining(['subraceCopyOwnerReviewPending','subraceParentNotSelected']));
+  expect(stageImportV3(pack).ok).toBe(true);
+  expect(JSON.stringify(child)).toBe(before);
+  expect(()=>identity('subrace',child)).toThrow();
+  expect(()=>identity('subrace',child,{allowUnnamedSubrace:true})).toThrow();
+ });
+ test('fails closed for missing or ambiguous targets and incomplete owner evidence',()=>{
+  for(const [parents,code] of [[[],'missingReference'],[[target,target],'ambiguousReference']] as const){
+   const r=run([...parents]);
+   expect(r.packs).toEqual([]);
+   expect(r.diagnostics).toEqual([expect.objectContaining({code})]);
+  }
+  for(const row of [{...child,raceName:null},{...child,raceSource:'PHB'},{...child,_copy:{...child._copy,raceSource:''}},{...child,_copy:{...child._copy,raceName:undefined}},{...child,_versions:[]}]){
+   const r=run([target],row);
+   expect(r.packs).toEqual([]);
+   expect(r.diagnostics).toEqual([expect.objectContaining({code:'invalidIdentity'})]);
+  }
+  const altered={...child,_copy:{...child._copy,_mod:{raceName:{mode:'setProp',value:'Other'}}}};
+  expect(run([target],altered).packs).toEqual([]);
+ });
+});
