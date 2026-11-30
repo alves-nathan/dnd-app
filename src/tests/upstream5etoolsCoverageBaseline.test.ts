@@ -154,7 +154,7 @@ describe('functional scope batch selection and legacy obligations',()=>{
  });
  test('binds the approved owner scope to the pinned pair and includes every named source without review approval',()=>{
   const {prepareOwnerScope}=require('../../scripts/5etools/functional-scope');
-  const draft=build(),{fingerprint,...body}=draft,unknown={...draft.sources[0],id:JSON.stringify(['main',null]),source:null};
+  const draft=build(),{fingerprint,...body}=draft,unknown={...draft.sources.find((s:any)=>s.origin==='main'),origin:'main',id:JSON.stringify(['main',null]),source:null};
   const next={...body,commits:{...body.commits,main:lock.main.commit,homebrew:lock.homebrew.commit},sources:[...body.sources,unknown]},d={...next,fingerprint:digest(next)};
   const result=prepareOwnerScope(d);
   expect(result.scope.counts).toEqual({included:3,excluded:0,pending:1});

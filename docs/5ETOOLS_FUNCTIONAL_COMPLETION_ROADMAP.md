@@ -521,3 +521,8 @@ Ver [5ETOOLS_FUNCTIONAL_SCOPE_BATCH_POLICY.md](5ETOOLS_FUNCTIONAL_SCOPE_BATCH_PO
 ## Handoff 19A.4s
 
 Decisão do proprietário: opção A, todo Main e Homebrew do snapshot. Ver [5ETOOLS_FUNCTIONAL_OWNER_SCOPE.md](5ETOOLS_FUNCTIONAL_OWNER_SCOPE.md). Seleção integral no ensaio, aprovação sintética restrita aos controles existentes. Próxima 19A.4t: conversão em escala e gaps reais. Gate 19A aberto.
+
+
+## Handoff 19A.4s.1
+
+Corrigida fixture de fonte nula Main com origin coerente. Ensaio real do escopo integral concluído: 1898 fontes nomeadas incluídas, 189681 observações selecionadas; 147 fontes Brew com identidade pendente e 1543 aguardando review além dos 15 controles sintéticos. Ver [5ETOOLS_FUNCTIONAL_OWNER_SCOPE.md](5ETOOLS_FUNCTIONAL_OWNER_SCOPE.md). Próxima 19A.4t após Quality/fast. Gate 19A aberto.
