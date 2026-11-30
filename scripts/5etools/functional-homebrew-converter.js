@@ -56,7 +56,11 @@ function spellProjection(raw,s,meta,index,commit,copyEvidence){
  // A materialized copy may have no observed direct class list. Preserve it
  // in V3 only; do not borrow generated Main class access or fabricate IDs.
  const classlessCopy=!direct.length&&copyEvidence&&access===undefined;
- if(!direct.length&&!classlessCopy)fail('homebrewSpellNoResolvedClassPending');
+ // Only independently declared, fully qualified missing identities qualify.
+ // An excluded/unemitted known endpoint, malformed qualifier or ambiguous
+ // namespace remains blocked; this policy grants no class access.
+ const missingClassReview=!direct.length&&!copyEvidence&&observations.length>0&&observations.every(v=>v.status==='missingUpstreamIdentity');
+ if(!direct.length&&!classlessCopy&&!missingClassReview)fail('homebrewSpellNoResolvedClassPending');
  const alternatives=Object.keys(access??{}).filter(k=>k!=='fromClassList').sort(cmp);
  const otherAccess=['races','backgrounds','optionalfeatures','feats','subclasses','classList','additionalSpells'].filter(k=>Object.hasOwn(e,k));
  const item=convertSpell(raw,{entity:e,lineage:[]},{},source,{classSources:[]},commit,{classes:[...new Set(direct.map(c=>c.name))].sort(cmp),direct,all:access??{}});
@@ -67,12 +71,12 @@ function spellProjection(raw,s,meta,index,commit,copyEvidence){
  item.provenance={...item.provenance,origin:'homebrew',repository:'TheGiddyLimit/homebrew',commit,resolverVersion:'19A.3c.3'};
  item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked'])].sort(cmp),
   homebrewPolicy:{sourceId:s.id,sourceFingerprint:s.fingerprint,classification:s.classification,classificationProvisional:false,distribution:'blocked',activation:'review-required'},
-  homebrewSpellAccess:{direct:observations,alternativeFields:alternatives,otherAccessFields:otherAccess,activation:'review-required',runtimeEligible:false,...(classlessCopy?{policy:'copyClassAccessNotObserved'}:{})}};
+  homebrewSpellAccess:{direct:observations,alternativeFields:alternatives,otherAccessFields:otherAccess,activation:'review-required',runtimeEligible:false,...(classlessCopy?{policy:'copyClassAccessNotObserved'}:missingClassReview?{policy:'explicitClassIdentityMissing'}:{})}};
  return item;
 }
 function spellReview(item,edges){
  const access=item.metadata.homebrewSpellAccess,codes=new Set();
- if(access.policy==='copyClassAccessNotObserved'||access.direct.some(v=>v.status!=='resolvedIdentity')||access.alternativeFields.length||access.otherAccessFields.length)codes.add('homebrewSpellAccessReviewPending');
+ if(access.policy==='copyClassAccessNotObserved'||access.policy==='explicitClassIdentityMissing'||access.direct.some(v=>v.status!=='resolvedIdentity')||access.alternativeFields.length||access.otherAccessFields.length)codes.add('homebrewSpellAccessReviewPending');
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,
   ...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.status==='resolvedIdentity'&&e.targetId?{targetId:e.targetId}:{}),activation:'review-required'}));
  if(links.some(e=>e.status!=='resolvedIdentity'))codes.add('homebrewSpellReferencePending');

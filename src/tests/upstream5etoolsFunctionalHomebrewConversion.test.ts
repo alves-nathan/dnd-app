@@ -119,15 +119,33 @@ test('keeps spell membership qualified by selected class identity and era, retai
  const rows=[spell,blocked].map((e,index)=>({...baseRow,kind:'spell',index,valueFingerprint:digest(e)}));
  const body={...f.body,rows:[...f.body.rows,...classRows,...rows]},plan={...body,fingerprint:digest(body)};
  const runs=[{result:{packs:[{items:mainItems}]}}],r=collectFunctionalHomebrew(f.main,f.brew,plan,runs,stageImportV3);
- const i=r.result.packs.flatMap((p:any)=>p.items).find((v:any)=>v.kind==='spell');
+ const i=r.result.packs.flatMap((p:any)=>p.items).find((v:any)=>v.name===spell.name);
  expect(i.payload.classes).toEqual(['Wizard']);
  expect(i.payload.classIds).toEqual(['fixture-class-0']);
  expect(i.payload.mechanics.upstreamSpellRecord).toEqual(spell);
  expect(i.metadata.homebrewSpellAccess).toMatchObject({runtimeEligible:false,alternativeFields:['fromSubclass'],otherAccessFields:['feats']});
  expect(i.metadata.homebrewSpellAccess.direct.map((v:any)=>v.status)).toEqual(['resolvedIdentity','classAccessEditionPending','targetNotEmitted','classAccessQualifierPending','missingUpstreamIdentity']);
  expect(i.metadata.homebrewSpellAccess.direct.filter((v:any)=>v.targetId).map((v:any)=>v.targetId)).toEqual(['fixture-class-0']);
- expect(r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'spell',index:0,code:'homebrewSpellAccessReviewPending'}),expect.objectContaining({kind:'spell',index:1,code:'homebrewSpellNoResolvedClassPending'})]));
- expect(r.result.packs.flatMap((p:any)=>p.items).filter((v:any)=>v.kind==='spell')).toHaveLength(1);
+ expect(r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'spell',index:0,code:'homebrewSpellAccessReviewPending'}),expect.objectContaining({kind:'spell',index:1,code:'homebrewSpellAccessReviewPending'})]));
+ const missing=r.result.packs.flatMap((p:any)=>p.items).find((v:any)=>v.name===blocked.name);
+ expect(missing.payload.classes).toEqual([]);
+ expect(missing.payload.classIds).toEqual([]);
+ expect(missing.metadata.homebrewSpellAccess).toMatchObject({policy:'explicitClassIdentityMissing',runtimeEligible:false,direct:[{ordinal:0,raw:{name:'Hunter',source:'OTHER'},status:'missingUpstreamIdentity'}]});
+ expect(r.result.packs.flatMap((p:any)=>p.items).filter((v:any)=>v.kind==='spell')).toHaveLength(2);
+ const pack=r.result.packs.find((p:any)=>p.items.some((v:any)=>v.id===missing.id));
+ const isolated={...pack,items:[missing]};
+ const staged=stageImportV3(isolated);
+ expect(staged.ok).toBe(true);
+ expect(staged).toMatchObject({projectionExcludedIds:[missing.id],issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_MISSING_CLASS_REVIEW_REQUIRED'})])});
+ const forged=JSON.parse(JSON.stringify(isolated));
+ forged.items[0].metadata.homebrewSpellAccess.direct[0].targetId='forged';
+ expect(stageImportV3(forged)).toMatchObject({ok:false,issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_MISSING_CLASS_EVIDENCE_REQUIRED'})])});
+ const unqualified={...blocked,name:'Unqualified',classes:{fromClassList:[{name:'Hunter'}]}};
+ const knownExcluded={...blocked,name:'Excluded Class',classes:{fromClassList:[{name:'Hidden',source:'PHB'}]}};
+ f.brewData[path].spell=[unqualified,knownExcluded];
+ const altered={...body,rows:[...f.body.rows,...classRows,...[unqualified,knownExcluded].map((e,index)=>({...baseRow,kind:'spell',index,valueFingerprint:digest(e)}))]};
+ const rejected=collectFunctionalHomebrew(f.main,f.brew,{...altered,fingerprint:digest(altered)},runs,stageImportV3);
+ expect(rejected.result.packs.flatMap((p:any)=>p.items).filter((v:any)=>v.kind==='spell')).toHaveLength(0);
 });
 
 test('resolves only declared cross-file Brew references after both approved outputs stage, independent of file order',()=>{

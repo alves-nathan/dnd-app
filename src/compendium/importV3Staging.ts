@@ -173,6 +173,34 @@ function isReviewOnlyClasslessHomebrewCopy(pack:CompendiumImportV3Input,item:Com
     Array.isArray(access.direct)&&access.direct.length===0&&!!upstream&&Array.isArray(upstream.selectedClassAccess)&&upstream.selectedClassAccess.length===0;
 }
 
+// An independently declared Brew spell with qualified but missing class
+// identities remains a review record, not a V2 spell or a class grant.
+function isReviewOnlyMissingHomebrewClass(pack:CompendiumImportV3Input,item:CompendiumImportItemV3Input):boolean {
+  if(item.kind!=='spell'||pack.source.status!=='needsReview'||pack.metadata?.activation!=='review-required'||
+     item.source.status!=='needsReview'||!['homebrew','third-party'].includes(item.source.contentType)||
+     item.provenance.origin!=='homebrew'||item.provenance.repository!=='TheGiddyLimit/homebrew'||
+     item.payload.classes.length!==0||(item.payload.classIds?.length??0)!==0||
+     item.provenance.lineage.length!==0||item.metadata?.homebrewCopyReview!==undefined)return false;
+  const review=record(item.metadata?.homebrewReview),access=record(item.metadata?.homebrewSpellAccess);
+  const raw=record(item.payload.mechanics?.upstreamSpellRecord),upstream=record(item.payload.mechanics?.upstreamSpell);
+  const classes=record(raw?.classes),direct=classes?.fromClassList;
+  if(!review||review.activation!=='review-required'||review.distribution!=='blocked'||review.sourceId!==item.source.id||
+     review.path!==item.provenance.path||review.blob!==item.provenance.blob||review.rulesEra!==item.source.rulesEra||review.classification!==item.source.contentType||
+     !raw||raw.name!==item.name||raw.source!==item.provenance.sourceCode||
+     ['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(raw,k))||
+     !access||access.policy!=='explicitClassIdentityMissing'||access.activation!=='review-required'||access.runtimeEligible!==false||
+     !upstream||!Array.isArray(upstream.selectedClassAccess)||upstream.selectedClassAccess.length!==0||
+     JSON.stringify(upstream.access)!==JSON.stringify(classes)||
+     !Array.isArray(direct)||!direct.length||!Array.isArray(access.direct)||access.direct.length!==direct.length)return false;
+  const observations=access.direct;
+  return direct.every((value,index)=>{
+    const c=record(value),o=record(observations[index]);
+    return !!c&&typeof c.name==='string'&&!!c.name.trim()&&typeof c.source==='string'&&!!c.source.trim()&&
+      Object.keys(c).every(k=>['name','source'].includes(k))&&!!o&&o.ordinal===index&&o.status==='missingUpstreamIdentity'&&
+      o.activation==='review-required'&&!Object.hasOwn(o,'targetId')&&JSON.stringify(o.raw)===JSON.stringify(value);
+  });
+}
+
 export function stageImportV3(input:unknown,options:ImportSemanticValidationOptions = {}) {
   let value = input;
   if (typeof input === 'string') {
@@ -188,10 +216,15 @@ export function stageImportV3(input:unknown,options:ImportSemanticValidationOpti
   if (precedenceIssues.some(i => i.severity === 'error')) return {ok:false as const,activation:'review-required' as const,issues:precedenceIssues};
   // Non-damaging records cannot enter the V2 compatibility projection.
   // Preserve their V3 identity for reference checks, not mechanical execution.
-  const omitted = parsed.data.items.filter(i=>i.kind === 'weapon' && i.payload.damageMode === 'nonDamaging'||i.kind==='spell'&&record(i.metadata?.homebrewSpellAccess)?.policy==='copyClassAccessNotObserved');
+  const omitted = parsed.data.items.filter(i=>i.kind === 'weapon' && i.payload.damageMode === 'nonDamaging'||i.kind==='spell'&&['copyClassAccessNotObserved','explicitClassIdentityMissing'].includes(String(record(i.metadata?.homebrewSpellAccess)?.policy)));
   const omissionIssues:V3StagingIssue[] = [];
   for(const item of omitted){
     if(item.kind==='spell'){
+      if(record(item.metadata?.homebrewSpellAccess)?.policy==='explicitClassIdentityMissing'){
+        if(!isReviewOnlyMissingHomebrewClass(parsed.data,item))omissionIssues.push({severity:'error',code:'V3_HOMEBREW_MISSING_CLASS_EVIDENCE_REQUIRED',message:'Missing class identity requires qualified review evidence',itemId:item.id});
+        else omissionIssues.push({severity:'warning',code:'V3_HOMEBREW_MISSING_CLASS_REVIEW_REQUIRED',message:'Spell retained in V3 only; no resolved class access',itemId:item.id});
+        continue;
+      }
       if(!isReviewOnlyClasslessHomebrewCopy(parsed.data,item))omissionIssues.push({severity:'error',code:'V3_HOMEBREW_COPY_ACCESS_EVIDENCE_REQUIRED',message:'Classless copy requires qualified review evidence',itemId:item.id});
       else omissionIssues.push({severity:'warning',code:'V3_HOMEBREW_COPY_ACCESS_REVIEW_REQUIRED',message:'Copy retained in V3 only; class access not observed',itemId:item.id});
       continue;

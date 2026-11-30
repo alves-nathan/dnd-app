@@ -646,3 +646,8 @@ Ver [5ETOOLS_FUNCTIONAL_ITEM_SCALE_BATCH.md](5ETOOLS_FUNCTIONAL_ITEM_SCALE_BATCH
 ## Handoff 19A.5o
 
 Ver [5ETOOLS_FUNCTIONAL_FEATURE_SPELL_SCALE_BATCH.md](5ETOOLS_FUNCTIONAL_FEATURE_SPELL_SCALE_BATCH.md). Correção editorial de criaturas comprovada; expansão conjunta de features e magias sob orçamento compartilhado. Próxima 19A.5p: aferição e bloqueios de acesso/owner. Gate 19A aberto.
+
+
+## Handoff 19A.5p
+
+Ver [5ETOOLS_FUNCTIONAL_SPELL_MISSING_CLASS.md](5ETOOLS_FUNCTIONAL_SPELL_MISSING_CLASS.md). Retenção V3-only de magias com declarações qualificadas de classe ausente; sem concessão de acesso, coorte inalterada. Próxima 19A.5q: aferição e custo CI, owner de optionalfeature ainda pendente. Gate 19A aberto.
