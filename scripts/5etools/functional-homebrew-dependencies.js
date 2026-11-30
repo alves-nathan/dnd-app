@@ -6,15 +6,23 @@ const norm=v=>typeof v==='string'?v.trim().toLowerCase():'';
 const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
 const key=(kind,code)=>JSON.stringify([kind,norm(code)]);
 function buildDependencyScope(manifest,records,rows){
- const byKind=new Map(),mainCodes=new Set(),brewCodes=new Set(manifest.indexed.keys());
+ const byKind=new Map(),rootRowsByKind=new Map(),frequency=new Map(),mainCodes=new Set(),brewCodes=new Set(manifest.indexed.keys());
  const push=(map,k,v)=>{const list=map.get(k)||[];list.push(v);map.set(k,list);};
  for(const r of records){
   const code=norm(r.entity.source);
   if(r.origin==='main')mainCodes.add(code);
   else brewCodes.add(code);
   push(byKind,key(r.kind,code),r);
+  frequency.set(r.id,(frequency.get(r.id)||0)+1);
  }
  const approved=new Map();
+ // Include declarations cover a collection, not merely one matching entity.
+ // Track all root rows, including unselected and invalid identity rows.
+ for(const r of rows.values()){
+  const code=norm(JSON.parse(r.sourceId)[1]);if(!code)continue;
+  if(r.origin==='main')mainCodes.add(code);else if(r.origin==='homebrew')brewCodes.add(code);
+  if(r.rootArray===true&&['resolverEntity','unscannedEntity'].includes(r.lane))push(rootRowsByKind,key(r.kind,code),r);
+ }
  for(const r of rows.values())if(r.origin==='homebrew'&&r.disposition==='included'&&r.homebrewReview){
   const code=norm(JSON.parse(r.sourceId)[1]),b=r.homebrewReview;
   if(b.path===r.path&&b.blob===r.blob)approved.set(JSON.stringify([code,r.path]),b);
@@ -29,9 +37,11 @@ function buildDependencyScope(manifest,records,rows){
   const f=manifest.files.get(n.path);
   if(f.metaIssues.length)block(n,'homebrewDependencyMetadataPending');
   for(const d of f.dependencies){
-   const code=norm(d.code),edge={field:d.field,kind:d.kind,source:d.code,status:'scopePending'};
+   const code=norm(d.code),edge={field:d.field,kind:d.kind,source:d.code,status:'scopePending',...(d.field==='otherSources'?{findWith:d.findWith}:{})};
    n.edges.push(edge);
-   if(d.field!=='dependencies'){block(n,'homebrewMetadataMergePending');continue;}
+   // otherSources requires an explicit publication/alias materialization;
+   // do not treat findWith as a source identity or implicit copy grant.
+   if(!['dependencies','includes'].includes(d.field)){block(n,'homebrewMetadataMergePending');continue;}
    if(mainCodes.has(code)&&brewCodes.has(code)){block(n,'homebrewDependencyNamespaceCollision');continue;}
    const candidates=byKind.get(key(d.kind,code))||[];
    const selected=candidates.filter(r=>{
@@ -39,14 +49,32 @@ function buildDependencyScope(manifest,records,rows){
     return row?.disposition==='included'&&row.blob===r.blob&&(r.origin==='main'||row.homebrewReview&&approved.has(JSON.stringify([code,r.path])));
    });
    if(!selected.length){block(n,'homebrewDependencySourcePending');continue;}
-   if(mainCodes.has(code)){
-    edge.status='mainSelectedScope';edge.origin='main';edge.selectedOccurrences=selected.length;continue;
+   if(d.field==='includes'){
+    const expected=rootRowsByKind.get(key(d.kind,code))||[],coordinates=new Set(selected.map(coord));
+    if(!expected.length||coordinates.size!==selected.length||expected.length!==selected.length||
+       expected.some(r=>r.disposition!=='included'||!coordinates.has(coord(r)))||
+       selected.some(r=>r.entity.source!==d.code||frequency.get(r.id)!==1)){
+     block(n,'homebrewIncludeCoveragePending');continue;
+    }
    }
-   const idx=manifest.indexed.get(code)||[],target=idx.length===1?idx[0].path:null;
+   if(mainCodes.has(code)){
+    edge.status=d.field==='includes'?'mainIncludeScope':'mainSelectedScope';edge.origin='main';edge.selectedOccurrences=selected.length;continue;
+   }
+   const idx=manifest.indexed.get(code)||[];
+   let target=idx.length===1?idx[0].path:null;
+   // A recovered physical source is not in the upstream index. Require
+   // a unique selected path and its exact physical declaration binding.
+   if(!idx.length){
+    const paths=[...new Set(selected.map(r=>r.path))];
+    if(paths.length===1){
+     const path=paths[0],file=manifest.files.get(path),binding=approved.get(JSON.stringify([code,path]));
+     if(binding?.identityBasis==='unindexedPhysicalDeclaration'&&file?.indexCodes.length===0&&file.declarations.length===1&&file.declarations[0].code===d.code&&file.blob===binding.blob&&!file.metaIssues.length)target=path;
+    }
+   }
    if(!target||!nodes.has(target)||!approved.has(JSON.stringify([code,target]))||selected.some(r=>r.path!==target||r.origin!=='homebrew')){
     block(n,'homebrewDependencySourcePending');continue;
    }
-   edge.status='homebrewSelectedScope';edge.origin='homebrew';edge.targetPath=target;edge.selectedOccurrences=selected.length;
+   edge.status=d.field==='includes'?'homebrewIncludeScope':'homebrewSelectedScope';edge.origin='homebrew';edge.targetPath=target;edge.selectedOccurrences=selected.length;
    if(target!==n.path)n.targets.add(target);
   }
   for(const target of n.targets)push(reverse,target,n.path);
@@ -81,7 +109,7 @@ function createQualifiedReviewIndex(records,items,scope,fromPath,fromEra,prebuil
   const item=index.byId.get(local.targetId),p=item?.provenance;
   if(!p||p.origin!=='homebrew')return {status:'provenanceMismatch'};
   const kind=JSON.parse(p.entityKey)[0];
-  if(p.path!==fromPath&&!(node?.status==='scopeReady'&&node.edges.some(e=>e.status==='homebrewSelectedScope'&&e.targetPath===p.path&&e.kind===kind&&norm(e.source)===code)))return {status:'undeclaredDependencyPending'};
+  if(p.path!==fromPath&&!(node?.status==='scopeReady'&&node.edges.some(e=>['homebrewSelectedScope','homebrewIncludeScope'].includes(e.status)&&e.targetPath===p.path&&e.kind===kind&&norm(e.source)===code)))return {status:'undeclaredDependencyPending'};
   if(fromEra==='unknown'||item.source.rulesEra!==fromEra)return {status:'dependencyEditionPending'};
   return local;
  }};

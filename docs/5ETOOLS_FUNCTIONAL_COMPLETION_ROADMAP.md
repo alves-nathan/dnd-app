@@ -566,3 +566,8 @@ Ver [5ETOOLS_FUNCTIONAL_MULTI_SOURCE_BATCH.md](5ETOOLS_FUNCTIONAL_MULTI_SOURCE_B
 ## Handoff 19A.5a
 
 Ver [5ETOOLS_FUNCTIONAL_PHYSICAL_FALLBACK.md](5ETOOLS_FUNCTIONAL_PHYSICAL_FALLBACK.md). Preservação privada de raízes físicas bloqueadas, mantendo homebrewPending; ensaio real conjunto da coorte multi-source. Próxima 19A.5b: aferição, includes/otherSources e pacote incremental. Gate 19A aberto.
+
+
+## Handoff 19A.5b
+
+Ver [5ETOOLS_FUNCTIONAL_METADATA_DEPENDENCY_SCOPE.md](5ETOOLS_FUNCTIONAL_METADATA_DEPENDENCY_SCOPE.md). Includes com cobertura integral e dependências físicas vinculadas; otherSources preservado e bloqueado. Próxima 19A.5c: coorte e aferição. Gate 19A aberto.

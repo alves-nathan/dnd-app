@@ -357,3 +357,39 @@ test('preserves blocked recovered canonical roots as pending private references 
  expect(ready.result.counts.emitted).toBe(3);
  expect(()=>assembleReviewConversion(plan,[ready],stageImportV3,references,{preservePhysicalFallback:true})).toThrow('functionalReferenceRecordInvalid');
 });
+
+test('includes bind complete selected collections without authorizing copies or otherSources aliases',()=>{
+ const {buildDependencyScope,createQualifiedReviewIndex}=require('../../scripts/5etools/functional-homebrew-dependencies');
+ const {identity}=require('../../scripts/5etools/resolver');
+ const code='FIX',target='TARGET',targetPath='feat/target.json';
+ const makeRecord=(name:string,source:string,path:string,index:number)=>{
+  const entity={name,source,entries:['Fixture.']},key=identity('feat',entity);
+  return {origin:'homebrew',kind:'feat',path,index,blob,key,id:JSON.stringify(['homebrew',key]),entity};
+ };
+ const a=makeRecord('Consumer',code,path,0),b=makeRecord('Target',target,targetPath,0),c=makeRecord('Second',target,targetPath,1);
+ const row=(v:any)=>({origin:v.origin,kind:v.kind,path:v.path,index:v.index,blob:v.blob,lane:'resolverEntity',rootArray:true,sourceId:JSON.stringify(['homebrew',v.entity.source]),disposition:'included',homebrewReview:{path:v.path,blob:v.blob,rulesEra:'2014'}});
+ const coordinate=(v:any)=>JSON.stringify([v.origin,v.path,v.kind,v.index]);
+ const records=[a,b,c],rows=new Map(records.map(v=>[coordinate(v),row(v)]));
+ const declaration=(source:string)=>({code:source,index:0}),file=(p:string,source:string,dependencies:any[]=[])=>({path:p,blob,indexCodes:[source],declarations:[declaration(source)],metaIssues:[],dependencies});
+ const consumer=file(path,code,[{field:'includes',kind:'feat',code:target}]),provider=file(targetPath,target);
+ const manifest={indexed:new Map([[code.toLowerCase(),[{code,path}]],[target.toLowerCase(),[{code:target,path:targetPath}]]]),files:new Map([[path,consumer],[targetPath,provider]])};
+ const run=()=>buildDependencyScope(manifest,records,rows);
+ const scope=run();
+ expect(scope.nodes.get(path)).toMatchObject({status:'scopeReady',edges:[{field:'includes',status:'homebrewIncludeScope',targetPath,selectedOccurrences:2}]});
+ const item={id:'target-id',source:{rulesEra:'2014'},provenance:{origin:'homebrew',entityKey:b.key,path:targetPath,index:0,blob}};
+ const index={byId:new Map([[item.id,item]]),lookup:()=>({status:'resolvedIdentity',targetId:item.id})};
+ expect(createQualifiedReviewIndex(records,[item],scope,path,'2014',index).lookup('homebrew',['feat'],{name:'Target',source:target})).toMatchObject({status:'resolvedIdentity'});
+ expect(createQualifiedReviewIndex(records,[item],scope,path,'2024',index).lookup('homebrew',['feat'],{name:'Target',source:target})).toMatchObject({status:'dependencyEditionPending'});
+ rows.set(coordinate(c),{...row(c),disposition:'excluded'});
+ expect(run().nodes.get(path)).toMatchObject({status:'scopePending',reasons:['homebrewIncludeCoveragePending']});
+ rows.set(coordinate(c),row(c));
+ consumer.dependencies=[{field:'otherSources',kind:'feat',code:target,findWith:'OTHER'}];
+ expect(run().nodes.get(path)).toMatchObject({status:'scopePending',reasons:['homebrewMetadataMergePending'],edges:[{field:'otherSources',findWith:'OTHER',status:'scopePending'}]});
+ consumer.dependencies=[{field:'dependencies',kind:'feat',code:target}];
+ manifest.indexed.delete(target.toLowerCase());
+ provider.indexCodes=[];
+ for(const v of [b,c])rows.set(coordinate(v),{...row(v),homebrewReview:{...row(v).homebrewReview,identityBasis:'unindexedPhysicalDeclaration'}});
+ expect(run().nodes.get(path)).toMatchObject({status:'scopeReady',edges:[{status:'homebrewSelectedScope',targetPath}]});
+ provider.metaIssues.push('invalid');
+ expect(run().nodes.get(path)).toMatchObject({status:'scopePending'});
+});
