@@ -104,7 +104,7 @@ function main(args){
   const controls=worksheet.candidates.filter(c=>controlIds.has(c.selectionId)),controlReviewIds=new Set(controls.map(c=>c.sourceId));
   assert(controls.length===codes.length&&controls.every(c=>c.status==='reviewRequired'&&c.editionCandidate==='2014'),'functionalRehearsalBrewFixtureMismatch');
   assert(worksheet.counts.selected===owner.scope.sources.filter(s=>s.origin==='homebrew'&&s.source!==null).length,'functionalRehearsalOwnerScopeMismatch');
-  const {prepareRehearsalBatch,prepareMainDependencyBatch}=require('./functional-homebrew-rehearsal-batch');
+  const {prepareRehearsalBatch,prepareMainDependencyBatch,prepareMultiSourceBatch}=require('./functional-homebrew-rehearsal-batch');
   const batch=prepareRehearsalBatch(draft,worksheet,controlIds);
   const dependentBatch=prepareMainDependencyBatch(draft,worksheet,new Set([...controlIds,...batch.selected.map(c=>c.selectionId)]));
   // Exercise the recovered physical declarations in a bounded disposable
@@ -117,8 +117,9 @@ function main(args){
    if(!['2014','2024'].includes(c.editionCandidate)||!Number.isSafeInteger(n)||n<=0||physicalBatch.length>=4||physicalBudget+n>200)continue;
    physicalBudget+=n;physicalBatch.push(c);
   }
-  const eras=new Map([...controls.map(c=>[c.sourceId,'2014']),...batch.selected.map(c=>[c.sourceId,c.rulesEra]),...dependentBatch.selected.map(c=>[c.sourceId,c.rulesEra]),...physicalBatch.map(c=>[c.sourceId,c.editionCandidate])]);
-  assert(eras.size===codes.length+batch.selected.length+dependentBatch.selected.length+physicalBatch.length&&batch.selected.length>0,'functionalRehearsalBrewBatchMismatch');
+  const multiBatch=prepareMultiSourceBatch(draft,worksheet,new Set([...controlIds,...batch.selected.map(c=>c.selectionId),...dependentBatch.selected.map(c=>c.selectionId),...physicalBatch.map(c=>c.selectionId)]));
+  const eras=new Map([...controls.map(c=>[c.sourceId,'2014']),...batch.selected.map(c=>[c.sourceId,c.rulesEra]),...dependentBatch.selected.map(c=>[c.sourceId,c.rulesEra]),...physicalBatch.map(c=>[c.sourceId,c.editionCandidate]),...multiBatch.selected.map(c=>[c.sourceId,c.rulesEra])]);
+  assert(eras.size===codes.length+batch.selected.length+dependentBatch.selected.length+physicalBatch.length+multiBatch.selected.length&&batch.selected.length>0,'functionalRehearsalBrewBatchMismatch');
   const decisions={...decisionsTemplate,decisions:decisionsTemplate.decisions.filter(d=>eras.has(d.sourceId)).map(d=>({...d,approved:true,reviewer:'disposable-ci-fixture',evidence:'synthetic review gate test only; declared edition candidate',classification:'homebrew',rulesEra:eras.get(d.sourceId)}))};
   const approved=applyReview(brew,inventory,draft,selection,worksheet,decisions);
   assert(approved.reviewSummary.approved===eras.size,'functionalRehearsalBrewFixtureMismatch');
@@ -172,7 +173,7 @@ function main(args){
   const {buildInitialCatalogContract,publicInitialCatalogSummary}=require('./functional-initial-catalog-contract');
   const candidate=buildInitialCatalogContract(plan,manifest,auxiliary,verified.dependencies);
   assert(candidate.readiness.status==='blocked'&&candidate.runtimeEligible===false&&candidate.inventory.canonicalItems===readback.items&&candidate.inventory.referenceRecords===readback.references,'functionalRehearsalInitialCatalogMismatch');
-  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',ownerScope:{target:owner.ownerScope.target,sourceCounts:owner.scope.counts,brewReview:approved.reviewSummary,batch:batch.summary,mainDependencyBatch:dependentBatch.summary,physicalRecovery:{candidates:recovered.length,syntheticReviewSources:physicalBatch.length,rootRows:physicalBudget}},summary,readback,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},initialCatalog:publicInitialCatalogSummary(candidate),residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,neutralDisposition:neutralDisposition.summary,reproduction:reproduction?{files:reproduction.files,bytes:reproduction.bytes,identicalBytes:reproduction.identicalBytes,rawReportVerified:!!reproduction.rawDependencies,fingerprint:reproduction.fingerprint}:null,complete:false,runtimeEligible:false}));
+  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',ownerScope:{target:owner.ownerScope.target,sourceCounts:owner.scope.counts,brewReview:approved.reviewSummary,batch:batch.summary,mainDependencyBatch:dependentBatch.summary,multiSourceBatch:multiBatch.summary,physicalRecovery:{candidates:recovered.length,syntheticReviewSources:physicalBatch.length,rootRows:physicalBudget}},summary,readback,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},initialCatalog:publicInitialCatalogSummary(candidate),residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,neutralDisposition:neutralDisposition.summary,reproduction:reproduction?{files:reproduction.files,bytes:reproduction.bytes,identicalBytes:reproduction.identicalBytes,rawReportVerified:!!reproduction.rawDependencies,fingerprint:reproduction.fingerprint}:null,complete:false,runtimeEligible:false}));
   // Staging failures must be visible to CI, but known coverage gaps are
   // reported rather than asserting a false completion gate.
   assert(manifest.validation.status==='stagingValid'&&readback.items>0&&readback.references>0,'functionalRehearsalStagingBlocked');

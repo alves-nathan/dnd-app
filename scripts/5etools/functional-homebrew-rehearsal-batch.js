@@ -78,4 +78,39 @@ function prepareMainDependencyBatch(draft,worksheet,priorIds,{maxSourcesPerEra=8
  }
  return {selected,summary:{byEra,additionalSources:selected.length,maxSourcesPerEra,maxRootRowsPerEra},scope:'disposableMainDependencyBatchOnly',runtimeEligible:false,executable:false};
 }
-module.exports={prepareRehearsalBatch,prepareMainDependencyBatch};
+// Multi-source files must be reviewed as a group: no implicit attribution
+// of shared metadata, no selecting a single declaration from an ambiguous file.
+function prepareMultiSourceBatch(draft,worksheet,priorIds,{maxFilesPerEra=4,maxRootRowsPerEra=250}={}){
+ const {fingerprint,...body}=worksheet;
+ assert(worksheet.schemaVersion==='dnd-upstream-functional-review-worksheet.v1'&&worksheet.corpusFingerprint===draft.fingerprint&&digest(worksheet.commits)===digest(draft.commits)&&digest(body)===fingerprint&&worksheet.executable===false,'functionalRehearsalBatchBindingMismatch');
+ assert(Number.isSafeInteger(maxFilesPerEra)&&maxFilesPerEra>=0&&Number.isSafeInteger(maxRootRowsPerEra)&&maxRootRowsPerEra>=0,'functionalRehearsalBatchBudgetInvalid');
+ const sources=new Map(draft.sources.map(s=>[s.id,s])),prior=new Set(priorIds),seen=new Set(),groups=new Map(),reserved=new Set();
+ for(const c of worksheet.candidates){
+  const s=sources.get(c.selectionId);
+  assert(s?.origin==='homebrew'&&s.source!==null&&!seen.has(c.selectionId),'functionalRehearsalBatchSourceMismatch');seen.add(c.selectionId);
+  if(prior.has(c.selectionId)&&c.path)reserved.add(c.path);
+  if(c.status!=='reviewRequired'||!c.path||c.identityBasis||c.fileMetadataFingerprint)continue;
+  const list=groups.get(c.path)||[];list.push(c);groups.set(c.path,list);
+ }
+ const byEra={'2014':{eligibleFiles:0,selectedFiles:0,selectedSources:0,rootRows:0},'2024':{eligibleFiles:0,selectedFiles:0,selectedSources:0,rootRows:0}},selected=[];
+ for(const [path,group] of [...groups].sort(([a],[b])=>cmp(a,b))){
+  const era=group[0].editionCandidate,count=group[0].fileDeclarationCount;
+  // Exact equality to the verified declaration count prevents partial
+  // selection when a declaration is missing, collided or not selected.
+  if(reserved.has(path)||!Object.hasOwn(byEra,era)||group.length<2||count!==group.length||
+     group.some(c=>c.fileDeclarationCount!==count||c.fileIndexCount!==count||c.blob!==group[0].blob||c.editionCandidate!==era||!Array.isArray(c.dependencies)||c.dependencies.length))continue;
+  let rootRows=0,resolverRows=0;
+  for(const c of group){
+   const o=sources.get(c.selectionId).observations;
+   assert(Number.isSafeInteger(o.resolverRows)&&o.resolverRows>=0&&Number.isSafeInteger(o.otherRootRows)&&o.otherRootRows>=0,'functionalRehearsalBatchRowsInvalid');
+   rootRows+=o.resolverRows+o.otherRootRows;resolverRows+=o.resolverRows;
+  }
+  if(!resolverRows)continue;
+  const t=byEra[era];t.eligibleFiles++;
+  if(t.selectedFiles>=maxFilesPerEra||t.rootRows+rootRows>maxRootRowsPerEra)continue;
+  t.selectedFiles++;t.selectedSources+=group.length;t.rootRows+=rootRows;
+  for(const c of group.sort((a,b)=>cmp(a.selectionId,b.selectionId)))selected.push({selectionId:c.selectionId,sourceId:c.sourceId,path,rulesEra:era});
+ }
+ return {selected,summary:{byEra,additionalSources:selected.length,maxFilesPerEra,maxRootRowsPerEra},scope:'disposableMultiSourceBatchOnly',runtimeEligible:false,executable:false};
+}
+module.exports={prepareRehearsalBatch,prepareMainDependencyBatch,prepareMultiSourceBatch};

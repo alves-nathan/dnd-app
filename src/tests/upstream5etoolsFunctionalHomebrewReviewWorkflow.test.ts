@@ -76,3 +76,19 @@ test('expands a separate bounded cohort only for explicit dependencies with unam
  expect(prepareMainDependencyBatch(draft,w,prior,budget)).toEqual(result);
  expect(()=>prepareMainDependencyBatch(draft,{...w,corpusFingerprint:'stale'},prior,budget)).toThrow('functionalRehearsalBatchBindingMismatch');
 });
+
+test('reviews multi-source files as complete bounded groups without assigning shared metadata',()=>{
+ const {prepareMultiSourceBatch}=require('../../scripts/5etools/functional-homebrew-rehearsal-batch');
+ const commits={main:'a',homebrew:'b',application:'c'},id=(name:string)=>JSON.stringify(['homebrew',name]);
+ const names=['A','B','C','D','E','F','G','H','I','J'];
+ const draft={fingerprint:'fixture',commits,sources:names.map(name=>({id:id(name),origin:'homebrew',source:name,observations:{resolverRows:2,otherRootRows:1}}))};
+ const candidate=(name:string,path:string,extra:Record<string,unknown>={})=>({selectionId:id(name),sourceId:'fixture:'+name,path,blob:'blob:'+path,status:'reviewRequired',editionCandidate:'2014',fileDeclarationCount:2,fileIndexCount:2,dependencies:[],...extra});
+ const body={schemaVersion:'dnd-upstream-functional-review-worksheet.v1',commits,corpusFingerprint:draft.fingerprint,executable:false,candidates:[candidate('A','a'),candidate('B','a'),candidate('C','b',{fileDeclarationCount:3}),candidate('D','b',{fileDeclarationCount:3}),candidate('E','c'),candidate('F','c',{dependencies:[{}]}),candidate('G','d',{editionCandidate:'2024'}),candidate('H','d',{editionCandidate:'2024'}),candidate('I','e'),candidate('J','e',{fileIndexCount:3})]};
+ const w={...body,fingerprint:digest(body)},budget={maxFilesPerEra:1,maxRootRowsPerEra:6};
+ const result=prepareMultiSourceBatch(draft,w,new Set(),budget);
+ expect(result.selected.map((c:any)=>c.selectionId)).toEqual(['A','B','G','H'].map(id));
+ expect(result.summary).toMatchObject({additionalSources:4,byEra:{'2014':{eligibleFiles:1,selectedFiles:1,selectedSources:2,rootRows:6},'2024':{eligibleFiles:1,selectedFiles:1,selectedSources:2,rootRows:6}}});
+ expect(prepareMultiSourceBatch(draft,w,new Set([id('A')]),budget).selected.map((c:any)=>c.selectionId)).toEqual(['G','H'].map(id));
+ expect(prepareMultiSourceBatch(draft,w,new Set(),{...budget,maxRootRowsPerEra:5}).selected).toEqual([]);
+ expect(()=>prepareMultiSourceBatch(draft,{...w,corpusFingerprint:'stale'},new Set(),budget)).toThrow('functionalRehearsalBatchBindingMismatch');
+});

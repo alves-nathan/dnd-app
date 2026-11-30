@@ -556,3 +556,8 @@ Ver [5ETOOLS_FUNCTIONAL_UNINDEXED_HOMEBREW_IDENTITY.md](5ETOOLS_FUNCTIONAL_UNIND
 ## Handoff 19A.4y
 
 Ver [5ETOOLS_FUNCTIONAL_PHYSICAL_HOMEBREW_CONVERSION.md](5ETOOLS_FUNCTIONAL_PHYSICAL_HOMEBREW_CONVERSION.md). 16 identidades recuperadas; rota canônica física com lane histórica preservada. Próxima 19A.4z: aferição e bloqueios. Gate 19A aberto.
+
+
+## Handoff 19A.4z
+
+Ver [5ETOOLS_FUNCTIONAL_MULTI_SOURCE_BATCH.md](5ETOOLS_FUNCTIONAL_MULTI_SOURCE_BATCH.md). 115 itens físicos adicionais; ampliação de coorte por arquivo multi-source completo. Próxima 19A.5a: includes e evidência de bloqueios físicos. Gate 19A aberto.

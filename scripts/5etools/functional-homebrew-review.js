@@ -35,7 +35,7 @@ function inspectHomebrewSources(snapshot,inventory,commits,sourceDecisions){
   if(f?.metaIssues.length)reasons.push('fileMetadataInvalid');
   if(reasons.length){candidates.set(selectionId,{selectionId,sourceId:id,status:'identityPending',reasons});continue;}
   const fingerprint=digest({commits:{main:commits.main,homebrew:commits.homebrew},path:f.path,blob:f.blob,source:d.metadata,metaEdition:f.edition,licenseHints:[...f.licenseHints,...d.licenseHints],...(recovered?{identityBasis:'unindexedPhysicalDeclaration'}:{})});
-  candidates.set(selectionId,{selectionId,sourceId:id,status:'reviewRequired',path:f.path,blob:f.blob,declarationIndex:d.index,fingerprint,editionCandidate:f.editionCandidate,sourceMetadata:d.metadata,licenseHints:[...f.licenseHints,...d.licenseHints],dependencies:f.dependencies,...(recovered?{identityBasis:'unindexedPhysicalDeclaration'}:{}),
+  candidates.set(selectionId,{selectionId,sourceId:id,status:'reviewRequired',path:f.path,blob:f.blob,declarationIndex:d.index,fingerprint,editionCandidate:f.editionCandidate,sourceMetadata:d.metadata,licenseHints:[...f.licenseHints,...d.licenseHints],dependencies:f.dependencies,fileDeclarationCount:f.declarations.length,fileIndexCount:f.indexCodes.length,...(recovered?{identityBasis:'unindexedPhysicalDeclaration'}:{}),
    ...(f.indexCodes.length===1&&f.declarations.length===1?{fileMetadataFingerprint:digest(snapshot.readJson(f.path)._meta)}:{})});
  }
  return candidates;
