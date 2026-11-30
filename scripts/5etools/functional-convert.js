@@ -98,7 +98,7 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null){
     assert(typeof item.id==='string'&&!ids.has(item.id),'functionalConversionDuplicateItem');
     ids.add(item.id);
     if(r.disposition!=='included')continue;
-    assert(r.lane==='resolverEntity','functionalConversionUnexpectedLane');
+    assert(r.lane==='resolverEntity'||require('./functional-homebrew-physical-route').isRecoveredCanonicalRoot(r),'functionalConversionUnexpectedLane');
     items.push(item);
     const list=outputs.get(k)||[];list.push({id:item.id,packId:pack.id,fingerprint:digest(item),...(item.metadata?.versionOrigin?{versionOrigin:item.metadata.versionOrigin,sourceId:JSON.stringify([origin,p.sourceCode])}:{})});outputs.set(k,list);
    }
@@ -180,7 +180,7 @@ function convertSelectedCorpus(main,homebrew,inventory,draft,selection,validate,
  const references=buildReferencePacks(plan,readSelectedFunctionalInputs(main,homebrew,inventory,draft,selection,plan));
  observe('mechanicalConversion');
  const runs=collectMainRuns(main,plan);
- if(plan.rows.some(r=>r.origin==='homebrew'&&r.disposition==='included'&&r.lane==='resolverEntity'))runs.push(require('./functional-homebrew-converter').collectFunctionalHomebrew(main,homebrew,plan,runs,validate));
+ if(plan.rows.some(r=>r.origin==='homebrew'&&r.disposition==='included'&&(r.lane==='resolverEntity'||require('./functional-homebrew-physical-route').isRecoveredCanonicalRoot(r))))runs.push(require('./functional-homebrew-converter').collectFunctionalHomebrew(main,homebrew,plan,runs,validate));
  observe('mechanicalRuns',runs);
  observe('jointStaging');
  return assembleReviewConversion(plan,runs,validate,references);

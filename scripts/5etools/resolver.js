@@ -44,12 +44,13 @@ function mainEntityFile(p) {
     /^data\/(?:class\/class-|spells\/spells-|bestiary\/bestiary-)[^/]+\.json$/.test(p) ||
     p === 'data/bestiary/legendarygroups.json';
 }
-function collect(main, homebrew) {
+function collect(main, homebrew, {additionalBrewPaths=[]}={}) {
   const diagnostics = [], records = [], invalidRecords = [];
   const brewIndex = homebrew.readJson('_generated/index-sources.json');
   if (!isRecord(brewIndex)) fail('invalidIndex','homebrew source index');
+  if(!Array.isArray(additionalBrewPaths)||additionalBrewPaths.some(p=>!homebrew.files.has(p)))fail('invalidIndex','additional Homebrew paths');
   const paths = { main: [...main.files.keys()].filter(mainEntityFile),
-    homebrew: [...new Set(Object.values(brewIndex))] };
+    homebrew: [...new Set([...Object.values(brewIndex),...additionalBrewPaths])] };
   for (const [origin,snapshot] of Object.entries({main,homebrew})) {
     for (const p of paths[origin].sort()) {
       let json;

@@ -91,6 +91,7 @@ function referenceUsage(r){
    return null;
   }
   if(r.lane==='unscannedEntity'&&b.identityBasis==='unindexedPhysicalDeclaration'){
+   if(require('./functional-homebrew-physical-route').isRecoveredCanonicalRoot(r))return null;
    if(definitions.has(r.kind))return 'definitionSupport';
    if(consultation.has(r.kind))return 'consultation';
    // Preserve mechanics as pending reference evidence, not auxiliary discard.

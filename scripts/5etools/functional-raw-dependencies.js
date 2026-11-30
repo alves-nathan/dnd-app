@@ -3,6 +3,7 @@
 // evidence, never canonical grants. No inferred fallback across namespaces.
 const {digest}=require('./integrated-review');
 const {identity}=require('./resolver');
+const {isRecoveredPhysicalRoot}=require('./functional-homebrew-physical-route');
 const {createReferenceIndex}=require('./reference-index');
 const {inlineEdges,spellLists}=require('./tag-uid-preview');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
@@ -11,7 +12,7 @@ const bump=(o,k)=>o[k]=(Object.hasOwn(o,k)?o[k]:0)+1;
 function selectedRootRecords(plan,snapshots){
  const records=[];let invalidIdentity=0,selectedRoots=0,lastFile=null,json;
  for(const r of plan.rows){
-  if(r.disposition!=='included'||r.lane!=='resolverEntity'||r.rootArray!==true)continue;
+  if(r.disposition!=='included'||(r.lane!=='resolverEntity'&&!isRecoveredPhysicalRoot(r))||r.rootArray!==true)continue;
   selectedRoots++;
   const snapshot=snapshots[r.origin];
   assert(snapshot&&snapshot.commit===plan.commits[r.origin]&&snapshot.files.get(r.path)===r.blob,'functionalRawDependencySnapshotMismatch');
@@ -31,7 +32,7 @@ function selectedRootRecords(plan,snapshots){
 function collectReferenceEndpoints(plan,manifest,roots,referencePacks){
  const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
  const rootByCoordinate=new Map(roots.records.map(r=>[coord(r),r]));
- const descriptors=new Map(plan.rows.filter(r=>r.disposition==='included'&&r.lane==='resolverEntity').map(r=>[coord(r),r]));
+ const descriptors=new Map(plan.rows.filter(r=>r.disposition==='included'&&(r.lane==='resolverEntity'||isRecoveredPhysicalRoot(r))).map(r=>[coord(r),r]));
  const ledger=new Map(manifest.ledger.filter(r=>r.referenceOutput).map(r=>[r.coordinate,r.referenceOutput]));
  const endpoints=[],seen=new Set();
  for(const p of referencePacks)for(const r of p.records){

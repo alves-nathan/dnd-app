@@ -292,3 +292,27 @@ test('projects creature stat blocks with exact legendary-group evidence and pres
  const changed=JSON.parse(JSON.stringify(r));changed.result.packs[0].items.find((v:any)=>v.name===monster.name).metadata.homebrewCreatureReview.legendaryGroup.definition.inputFingerprint='forged';
  expect(()=>assembleReviewConversion(plan,[changed],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
 });
+
+test('projects recovered unindexed roots without modifying the historical lane or upstream index',()=>{
+ const f=fixture(),raw=f.brewData[path].feat.slice(0,3);
+ f.brewData['_generated/index-sources.json']={};
+ f.brewData[path]._meta.sources=[{json:'FIX',full:'Fixture'}];
+ f.brewData[path].feat=raw;
+ const rows=f.body.rows.slice(0,3).map(row=>({...row,lane:'unscannedEntity',homebrewReview:{...row.homebrewReview,identityBasis:'unindexedPhysicalDeclaration'}}));
+ const body={...f.body,rows},plan={...body,fingerprint:digest(body)};
+ const before=JSON.stringify(f.brewData),run=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);
+ expect(run.result.counts).toMatchObject({attempted:3,emitted:3,blocked:0});
+ const {buildReferencePacks}=require('../../scripts/5etools/functional-reference-pack');
+ const references=buildReferencePacks(plan,rows.map((descriptor,index)=>({descriptor,value:raw[index]})));
+ expect(references).toEqual([]);
+ const result=assembleReviewConversion(plan,[run],stageImportV3,references);
+ expect(result.manifest.counts).toMatchObject({selected:3,exportedItems:3,referenceRecords:0,validationBlocked:0});
+ expect(result.manifest.ledger.every((l:any)=>l.lane==='unscannedEntity')).toBe(true);
+ expect(result.packs[0].items.every((i:any)=>i.metadata.homebrewReview.identityBasis==='unindexedPhysicalDeclaration')).toBe(true);
+ expect(JSON.stringify(f.brewData)).toBe(before);
+ const duplicate='feat/duplicate.json';
+ f.brewData[duplicate]={_meta:{sources:[{json:'OTHER'}]},feat:[raw[0]]};
+ f.brew.files.set(duplicate,'e'.repeat(40));
+ const blocked=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);
+ expect(blocked.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({index:0,code:'homebrewIdentityPending'})]));
+});

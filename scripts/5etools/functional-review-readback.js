@@ -92,7 +92,7 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots}={}){
    assert(match&&!seenItems.has(i.id)&&match.o.packId===p.id&&match.o.fingerprint===digest(i)&&['convertedReview','partialReview'].includes(match.l.status),'functionalReadbackItemMismatch');
    const {r}=match,origin=prov?.origin==='5etools'?'main':prov?.origin==='homebrew'?'homebrew':null;
    assert(origin===r.origin&&prov.commit===plan.commits[origin]&&prov.path===r.path&&prov.index===r.index&&prov.blob===r.blob&&JSON.parse(prov.entityKey)[0]===r.kind&&i.source.id===p.source.id&&i.source.status==='needsReview','functionalReadbackItemProvenanceMismatch');
-   if(origin==='homebrew')assert(r.homebrewReview&&digest(i.metadata?.homebrewReview)===digest(r.homebrewReview)&&p.metadata.distribution==='blocked'&&p.metadata.localOnly===true,'functionalReadbackHomebrewBindingMismatch');
+   if(origin==='homebrew')assert((r.lane==='resolverEntity'||require('./functional-homebrew-physical-route').isRecoveredCanonicalRoot(r))&&r.homebrewReview&&digest(i.metadata?.homebrewReview)===digest(r.homebrewReview)&&p.metadata.distribution==='blocked'&&p.metadata.localOnly===true,'functionalReadbackHomebrewBindingMismatch');
    seenItems.add(i.id);
   }
  }

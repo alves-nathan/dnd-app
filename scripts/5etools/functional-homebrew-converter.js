@@ -2,6 +2,7 @@
 // Unsampled selected Homebrew review conversion. Reuse the canonical
 // standalone projections from the historical pilot, not its sample limits.
 const {collect}=require('./resolver');
+const {isRecoveredCanonicalRoot}=require('./functional-homebrew-physical-route');
 const {digest}=require('./integrated-review');
 const {readBrewManifest,physicalCandidateId}=require('./homebrew-policy');
 const {packFor,sourceProjection}=require('./homebrew-pilot');
@@ -148,7 +149,7 @@ function featureReview(item,edges,index){
 function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
  const {fingerprint,...body}=plan;
  if(digest(body)!==fingerprint||plan.commits.main!==main.commit||plan.commits.homebrew!==brew.commit||typeof validate!=='function')fail('functionalHomebrewPlanInvalid');
- const selected=plan.rows.filter(r=>r.origin==='homebrew'&&r.disposition==='included'&&r.lane==='resolverEntity'&&supported.has(r.kind));
+ const selected=plan.rows.filter(r=>r.origin==='homebrew'&&r.disposition==='included'&&(r.lane==='resolverEntity'||isRecoveredCanonicalRoot(r))&&supported.has(r.kind));
  const result={commit:brew.commit,activation:'review-required',packs:[],diagnostics:[]};
  if(!selected.length)return {stage:'19A.3b',origin:'homebrew',kinds:canonicalKinds,result};
  const eligible=selected.filter(r=>r.homebrewReview);
@@ -156,7 +157,11 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
  const diagnostic=(r,code,blocked=true)=>{result.diagnostics.push({path:r.path,index:r.index,kind:r.kind,source:JSON.parse(r.sourceId)[1],code});if(blocked)counts.blocked++;};
  for(const r of selected)if(!r.homebrewReview)diagnostic(r,'homebrewReviewRequired');
  if(!eligible.length)return {stage:'19A.3b',origin:'homebrew',kinds:canonicalKinds,result};
- const rows=new Map(plan.rows.map(r=>[coord(r),r])),collection=collect(main,brew),manifest=readBrewManifest(brew);
+ const rows=new Map(plan.rows.map(r=>[coord(r),r])),physical=eligible.some(isRecoveredCanonicalRoot),manifest=readBrewManifest(brew,{includeUnindexed:physical});
+ // Include all tracked unindexed content in the identity collision check,
+ // but project only the selected, explicitly bound recovered rows.
+ const additionalBrewPaths=physical?[...manifest.files.values()].filter(f=>!f.indexCodes.length).map(f=>f.path):[];
+ const collection=collect(main,brew,{additionalBrewPaths});
  const records=collection.records,byCoordinate=new Map(records.map(r=>[coord(r),r])),frequency=new Map(),mainKeys=new Set(),groupRecords=new Map();
  for(const r of records){
   frequency.set(r.id,(frequency.get(r.id)||0)+1);
