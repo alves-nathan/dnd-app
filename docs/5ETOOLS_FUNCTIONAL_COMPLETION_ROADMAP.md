@@ -581,3 +581,8 @@ Correção de tipos da fixture de includes e dependências físicas; produção 
 ## Handoff 19A.5c
 
 Ver [5ETOOLS_FUNCTIONAL_DEPENDENCY_CLOSURE_BATCH.md](5ETOOLS_FUNCTIONAL_DEPENDENCY_CLOSURE_BATCH.md). Coorte transitivamente fechada por arquivo, com orçamento e preservação de controles; ensaio direcionado 19A.5b/5c. Próxima 19A.5d: aferição e materialização de pacote incremental. Gate 19A aberto.
+
+
+## Handoff 19A.5d
+
+Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md](5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md). Materialização privada de pacote incremental e reconstrução verificada. Próxima 19A.5e: impacto e ensaio de aplicação. Gate 19A aberto.

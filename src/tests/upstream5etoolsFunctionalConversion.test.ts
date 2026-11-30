@@ -107,3 +107,38 @@ test('independent readback joins each output to the input plan and produces priv
   expect(()=>verifyReviewDirectory(out,plan)).toThrow('functionalReadbackHashMismatch');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('materializes a private incremental review package and reconstructs exact target bytes',()=>{
+ const {createIncrementalPackage,applyIncrementalPackage,publicSummary}=require('../../scripts/5etools/functional-incremental-package');
+ const {compareReviewDirectories}=require('../../scripts/5etools/functional-review-reproduction');
+ const f=fixture(),beforeRuns=f.runs;
+ beforeRuns[0].result.packs.push(pack('stable',[makeItem(2,'stable')]));
+ const before=assembleReviewConversion(f.plan,beforeRuns,stageImportV3);
+ const nextRuns=JSON.parse(JSON.stringify(beforeRuns));
+ nextRuns[0].result.packs[0].id='replacement';
+ nextRuns[0].result.packs[0].items[0].name='Changed fixture spell';
+ const after=assembleReviewConversion(f.plan,nextRuns,stageImportV3);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dnd-incremental-package-')),base=path.join(dir,'base'),target=path.join(dir,'target'),update=path.join(dir,'update'),out=path.join(dir,'out'),root=process.cwd();
+ try{
+  writePrivateReviewConversion(before,base,root);writePrivateReviewConversion(after,target,root);
+  const contract=createIncrementalPackage(f.plan,base,f.plan,target,update,root);
+  expect(contract.summary).toEqual({reuse:1,payload:1,removed:1,targetFiles:2});
+  expect(contract).toMatchObject({runtimeEligible:false,executable:false,semanticClosure:'notEstablished'});
+  expect(fs.readdirSync(update)).toHaveLength(3);
+  expect(JSON.stringify(publicSummary(contract))).not.toContain('replacement');
+  expect(applyIncrementalPackage(f.plan,base,f.plan,update,out,root)).toMatchObject({manifestFingerprint:after.manifest.fingerprint,hashesVerified:true,inputBound:true});
+  expect(compareReviewDirectories(target,out,f.plan).identicalBytes).toBe(true);
+  expect(fs.readFileSync(path.join(base,'manifest.json'),'utf8')).toBe(JSON.stringify(before.manifest,null,2)+'\n');
+  expect(()=>applyIncrementalPackage(f.plan,base,f.plan,update,out,root)).toThrow();
+  expect(()=>createIncrementalPackage(f.plan,base,f.plan,target,path.join(base,'nested'),root)).toThrow('functionalIncrementalPackageOutputOverlapsInput');
+  expect(()=>createIncrementalPackage(f.plan,base,f.plan,target,path.join(root,'forbidden-update'),root)).toThrow('functionalIncrementalPackageOutputMustBeOutsideRepository');
+  const payload=contract.files.find((v:any)=>v.operation==='payload').file;
+  fs.appendFileSync(path.join(update,payload),' ');
+  const bad=path.join(dir,'bad');
+  expect(()=>applyIncrementalPackage(f.plan,base,f.plan,update,bad,root)).toThrow('functionalIncrementalPackageHashMismatch');
+  expect(fs.existsSync(bad)).toBe(false);
+  fs.copyFileSync(path.join(target,payload),path.join(update,payload));
+  fs.writeFileSync(path.join(update,'unexpected.json'),'{}');
+  expect(()=>applyIncrementalPackage(f.plan,base,f.plan,update,bad,root)).toThrow('functionalIncrementalPackageUnexpectedFile');
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
