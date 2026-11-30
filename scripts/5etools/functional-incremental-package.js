@@ -5,6 +5,8 @@ const {createHash}=require('node:crypto');
 const {digest}=require('./integrated-review');
 const {verifyReviewDirectory}=require('./functional-review-readback');
 const {buildIncrementalReviewDelta}=require('./functional-incremental-review-delta');
+const {buildIncrementalDependencyImpact}=require('./functional-incremental-dependency-impact');
+const {buildRawIncrementalImpact}=require('./functional-incremental-raw-impact');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const sha=b=>createHash('sha256').update(b).digest('hex');
@@ -35,19 +37,31 @@ function fileIndex(m){
  }
  return result;
 }
-function packageContract(beforePlan,beforeManifest,afterPlan,afterManifest,targetBytes){
+function impactContract(beforePlan,before,afterPlan,after){
+ const typed=buildIncrementalDependencyImpact(beforePlan,before.manifest,before.dependencies,afterPlan,after.manifest,after.dependencies);
+ assert(!!before.rawDependencies===!!after.rawDependencies,'functionalIncrementalPackageRawPairRequired');
+ const raw=before.rawDependencies?buildRawIncrementalImpact(beforePlan,before.manifest,before.dependencies,before.rawDependencies,afterPlan,after.manifest,after.dependencies,after.rawDependencies):null;
+ return {typed:{fingerprint:typed.fingerprint,bindings:typed.bindings,summary:typed.summary},raw:raw?{fingerprint:raw.fingerprint,bindings:raw.bindings,summary:raw.summary}:null,rawVerification:raw?'snapshotBound':'notEstablished',semanticClosure:'notEstablished'};
+}
+function snapshotPair(options){
+ const {beforeSnapshots,afterSnapshots}=options;
+ assert(!!beforeSnapshots===!!afterSnapshots,'functionalIncrementalPackageRawPairRequired');
+ return {beforeSnapshots,afterSnapshots};
+}
+function packageContract(beforePlan,beforeManifest,afterPlan,afterManifest,targetBytes,impact){
  const delta=buildIncrementalReviewDelta(beforePlan,beforeManifest,afterPlan,afterManifest);
  assert(['stagingValid','noOutputs'].includes(beforeManifest.validation.status)&&['stagingValid','noOutputs'].includes(afterManifest.validation.status),'functionalIncrementalPackageStagingBlocked');
  const a=fileIndex(beforeManifest),b=fileIndex(afterManifest);
  const files=[...b].sort(([x],[y])=>cmp(x,y)).map(([file,sha256])=>({file,sha256,operation:a.get(file)===sha256?'reuse':'payload'}));
  const removed=[...a.keys()].filter(f=>!b.has(f)).sort(cmp);
- return seal({schemaVersion:'dnd-upstream-incremental-review-package.v1',before:delta.before,after:delta.after,deltaFingerprint:delta.fingerprint,targetManifestSha256:sha(targetBytes),files,removed,summary:{reuse:files.filter(f=>f.operation==='reuse').length,payload:files.filter(f=>f.operation==='payload').length,removed:removed.length,targetFiles:files.length},scope:'privateReviewFileUpdateOnly',identityMigration:'notEstablished',semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false});
+ return seal({schemaVersion:impact?'dnd-upstream-incremental-review-package.v2':'dnd-upstream-incremental-review-package.v1',...(impact?{impact}:{}),before:delta.before,after:delta.after,deltaFingerprint:delta.fingerprint,targetManifestSha256:sha(targetBytes),files,removed,summary:{reuse:files.filter(f=>f.operation==='reuse').length,payload:files.filter(f=>f.operation==='payload').length,removed:removed.length,targetFiles:files.length},scope:'privateReviewFileUpdateOnly',identityMigration:'notEstablished',semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false});
 }
-function createIncrementalPackage(beforePlan,beforeDir,afterPlan,afterDir,out,root){
- const a=verifyReviewDirectory(beforeDir,beforePlan),b=verifyReviewDirectory(afterDir,afterPlan);
+function createIncrementalPackage(beforePlan,beforeDir,afterPlan,afterDir,out,root,options={}){
+ const {beforeSnapshots,afterSnapshots}=snapshotPair(options);
+ const a=verifyReviewDirectory(beforeDir,beforePlan,{snapshots:beforeSnapshots}),b=verifyReviewDirectory(afterDir,afterPlan,{snapshots:afterSnapshots});
  const targetBytes=readFile(afterDir,'manifest.json');
  assert(digest(JSON.parse(targetBytes.toString('utf8')))===digest(b.manifest),'functionalIncrementalPackageTargetChanged');
- const contract=packageContract(beforePlan,a.manifest,afterPlan,b.manifest,targetBytes);
+ const contract=packageContract(beforePlan,a.manifest,afterPlan,b.manifest,targetBytes,impactContract(beforePlan,a,afterPlan,b));
  const dir=privateDir(out,root,[beforeDir,afterDir]);
  try{
   for(const f of contract.files.filter(f=>f.operation==='payload')){
@@ -60,13 +74,22 @@ function createIncrementalPackage(beforePlan,beforeDir,afterPlan,afterDir,out,ro
  }catch(e){fs.rmSync(dir,{recursive:true,force:true});throw e;}
  return contract;
 }
-function applyIncrementalPackage(beforePlan,beforeDir,afterPlan,packageDir,out,root){
+function applyIncrementalPackage(beforePlan,beforeDir,afterPlan,packageDir,out,root,options={}){
+ const {beforeSnapshots,afterSnapshots}=snapshotPair(options);
  const st=fs.lstatSync(packageDir);
  assert(st.isDirectory()&&!st.isSymbolicLink(),'functionalIncrementalPackageDirectoryInvalid');
- const a=verifyReviewDirectory(beforeDir,beforePlan);
+ const a=verifyReviewDirectory(beforeDir,beforePlan,{snapshots:beforeSnapshots});
  const contract=JSON.parse(readFile(packageDir,'update.json').toString('utf8'));
  const targetBytes=readFile(packageDir,'target-manifest.json'),target=JSON.parse(targetBytes.toString('utf8'));
- const expected=packageContract(beforePlan,a.manifest,afterPlan,target,targetBytes);
+ const modern=contract.schemaVersion==='dnd-upstream-incremental-review-package.v2';
+ assert(modern||contract.schemaVersion==='dnd-upstream-incremental-review-package.v1','functionalIncrementalPackageBindingMismatch');
+ if(modern){
+  assert(contract.impact&&contract.impact.rawVerification===(beforeSnapshots?'snapshotBound':'notEstablished'),'functionalIncrementalPackageRawPairRequired');
+  assert(contract.impact.typed?.bindings?.beforeTypedDependencies===a.dependencies.fingerprint,'functionalIncrementalPackageImpactBindingMismatch');
+ }else assert(!beforeSnapshots,'functionalIncrementalPackageLegacyImpactUnavailable');
+ // Verify file contract before writing; the impact is independently
+ // recomputed after reconstructing and reading the target.
+ const expected=packageContract(beforePlan,a.manifest,afterPlan,target,targetBytes,modern?contract.impact:undefined);
  assert(digest(contract)===digest(expected),'functionalIncrementalPackageBindingMismatch');
  const expectedFiles=new Set(['update.json','target-manifest.json',...expected.files.filter(f=>f.operation==='payload').map(f=>f.file)]);
  const actual=fs.readdirSync(packageDir);
@@ -79,17 +102,25 @@ function applyIncrementalPackage(beforePlan,beforeDir,afterPlan,packageDir,out,r
    write(dir,f.file,bytes);
   }
   write(dir,'manifest.json',targetBytes);
-  const verified=verifyReviewDirectory(dir,afterPlan,{expectedFingerprint:target.fingerprint});
+  const verified=verifyReviewDirectory(dir,afterPlan,{expectedFingerprint:target.fingerprint,snapshots:afterSnapshots});
   assert(verified.dependencies.manifestFingerprint===target.fingerprint,'functionalIncrementalPackageReadbackMismatch');
-  return {packageFingerprint:expected.fingerprint,manifestFingerprint:verified.manifest.fingerprint,summary:expected.summary,hashesVerified:true,inputBound:true,runtimeEligible:false,executable:false};
+  const impact=modern?impactContract(beforePlan,a,afterPlan,verified):null;
+  if(modern)assert(digest(impact)===digest(contract.impact),'functionalIncrementalPackageImpactMismatch');
+  return {packageFingerprint:expected.fingerprint,manifestFingerprint:verified.manifest.fingerprint,summary:expected.summary,...(impact?{impact,impactVerified:true}:{impactVerified:false}),hashesVerified:true,inputBound:true,runtimeEligible:false,executable:false};
  }catch(e){fs.rmSync(dir,{recursive:true,force:true});throw e;}
 }
-function publicSummary(p){return {schemaVersion:p.schemaVersion,before:p.before,after:p.after,deltaFingerprint:p.deltaFingerprint,summary:p.summary,fingerprint:p.fingerprint,complete:false,runtimeEligible:false,executable:false};}
+function publicSummary(p){return {schemaVersion:p.schemaVersion,before:p.before,after:p.after,deltaFingerprint:p.deltaFingerprint,summary:p.summary,...(p.impact?{impact:p.impact}:{}),fingerprint:p.fingerprint,complete:false,runtimeEligible:false,executable:false};}
 function run(args){
- assert(args.length===6&&['create','apply'].includes(args[0]),'functionalIncrementalPackageUsageInvalid');
+ assert([6,10].includes(args.length)&&['create','apply'].includes(args[0]),'functionalIncrementalPackageUsageInvalid');
  const [mode,beforePlan,beforeDir,afterPlan,source,out]=args,root=path.resolve(__dirname,'../..'),read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
  const a=read(beforePlan),b=read(afterPlan);
- const result=mode==='create'?publicSummary(createIncrementalPackage(a,beforeDir,b,source,out,root)):applyIncrementalPackage(a,beforeDir,b,source,out,root);
+ const options={};
+ if(args.length===10){
+  const {openSnapshot}=require('./inventory');
+  options.beforeSnapshots={main:openSnapshot(args[6],a.commits.main,{batchJson:true}),homebrew:openSnapshot(args[7],a.commits.homebrew,{batchJson:true})};
+  options.afterSnapshots={main:openSnapshot(args[8],b.commits.main,{batchJson:true}),homebrew:openSnapshot(args[9],b.commits.homebrew,{batchJson:true})};
+ }
+ const result=mode==='create'?publicSummary(createIncrementalPackage(a,beforeDir,b,source,out,root,options)):applyIncrementalPackage(a,beforeDir,b,source,out,root,options);
  console.log(JSON.stringify(result));
 }
 module.exports={createIncrementalPackage,applyIncrementalPackage,publicSummary};

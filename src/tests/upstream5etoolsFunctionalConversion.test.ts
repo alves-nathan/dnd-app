@@ -142,3 +142,39 @@ test('materializes a private incremental review package and reconstructs exact t
   expect(()=>applyIncrementalPackage(f.plan,base,f.plan,update,bad,root)).toThrow('functionalIncrementalPackageUnexpectedFile');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('binds typed and raw impact to both independently verified builds and rejects resealed impact tampering',()=>{
+ const {createIncrementalPackage,applyIncrementalPackage}=require('../../scripts/5etools/functional-incremental-package');
+ const {compareReviewDirectories}=require('../../scripts/5etools/functional-review-reproduction');
+ function build(changed:boolean){
+  const f=fixture(),file=f.plan.rows[0].path;
+  const raw=[{name:'a',source:'A',entries:[changed?'{@spell stable|A} {@spell Missing|A}':'{@spell stable|A}']},{name:'b',source:'B'},{name:'stable',source:'A'}];
+  const brewRaw=[null,null,null,{name:'Brew',source:'SECRET_BREW'}];
+  const {fingerprint,...body}=f.plan;
+  const rows=body.rows.map(r=>r.lane==='resolverEntity'?{...r,valueFingerprint:digest(r.origin==='main'?raw[r.index]:brewRaw[r.index])}:r);
+  const pb={...body,rows},plan={...pb,fingerprint:digest(pb)};
+  const item=makeItem(0,'a');
+  Object.assign(item.payload,{mechanics:{upstreamSpellRecord:raw[0]}});
+  f.runs[0].result.packs[0]=pack('pack-a',[item,makeItem(2,'stable')]);
+  const result=assembleReviewConversion(plan,f.runs,stageImportV3);
+  const snapshots={main:{commit:main,files:new Map([[file,blob]]),readJson:()=>({spell:raw})},homebrew:{commit:homebrew,files:new Map([[file,blob]]),readJson:()=>({spell:brewRaw})}};
+  return {plan,result,snapshots};
+ }
+ const a=build(false),b=build(true),options={beforeSnapshots:a.snapshots,afterSnapshots:b.snapshots};
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dnd-incremental-impact-')),base=path.join(dir,'base'),target=path.join(dir,'target'),update=path.join(dir,'update'),out=path.join(dir,'out'),bad=path.join(dir,'bad'),root=process.cwd();
+ try{
+  writePrivateReviewConversion(a.result,base,root);writePrivateReviewConversion(b.result,target,root);
+  expect(()=>createIncrementalPackage(a.plan,base,b.plan,target,update,root,{beforeSnapshots:a.snapshots})).toThrow('functionalIncrementalPackageRawPairRequired');
+  const contract=createIncrementalPackage(a.plan,base,b.plan,target,update,root,options);
+  expect(contract).toMatchObject({schemaVersion:'dnd-upstream-incremental-review-package.v2',impact:{rawVerification:'snapshotBound',typed:{summary:{canonicalOutputChanges:1}},raw:{summary:{changedOutputs:1,changedObservationSources:1}}}});
+  expect(()=>applyIncrementalPackage(a.plan,base,b.plan,update,out,root)).toThrow('functionalIncrementalPackageRawPairRequired');
+  const applied=applyIncrementalPackage(a.plan,base,b.plan,update,out,root,options);
+  expect(applied).toMatchObject({impactVerified:true,impact:contract.impact,manifestFingerprint:b.result.manifest.fingerprint});
+  expect(compareReviewDirectories(target,out,b.plan,{snapshots:b.snapshots}).identicalBytes).toBe(true);
+  const forged=JSON.parse(JSON.stringify(contract));forged.impact.typed.summary.canonicalOutputChanges=999;
+  const {fingerprint:old,...forgedBody}=forged;
+  fs.writeFileSync(path.join(update,'update.json'),JSON.stringify({...forgedBody,fingerprint:digest(forgedBody)}));
+  expect(()=>applyIncrementalPackage(a.plan,base,b.plan,update,bad,root,options)).toThrow('functionalIncrementalPackageImpactMismatch');
+  expect(fs.existsSync(bad)).toBe(false);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

@@ -586,3 +586,8 @@ Ver [5ETOOLS_FUNCTIONAL_DEPENDENCY_CLOSURE_BATCH.md](5ETOOLS_FUNCTIONAL_DEPENDEN
 ## Handoff 19A.5d
 
 Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md](5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md). Materialização privada de pacote incremental e reconstrução verificada. Próxima 19A.5e: impacto e ensaio de aplicação. Gate 19A aberto.
+
+
+## Handoff 19A.5e
+
+Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md](5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md). Impacto tipado obrigatório em novos pacotes v2 e raw com par de snapshots; recomputação no destino. Próxima 19A.5f: ensaio incremental real dedicado. Gate 19A aberto.
