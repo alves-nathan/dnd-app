@@ -86,7 +86,7 @@ function main(args){
   else console.log(JSON.stringify({phase}));
  };
  try{
-  const [mainDir,brewDir]=args,main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);
+  const [mainDir,brewDir]=args,main=openSnapshot(mainDir,lock.main.commit,{batchJson:true}),brew=openSnapshot(brewDir,lock.homebrew.commit,{batchJson:true});
   verifyPinnedInputs(main,brew);
   const application=execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
   observe('historicalBaseline');

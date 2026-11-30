@@ -76,3 +76,23 @@ describe('offline upstream inventory', () => {
   });
 });
 export {};
+
+test('batched immutable reads match ordinary reads, isolate mutations and tolerate small cache budgets',()=>{
+ const root=mkdtempSync(join(tmpdir(),'dnd-upstream-batch-'));
+ try{
+  const git=(...args:string[])=>execFileSync('git',['-C',root,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  git('init');git('config','user.email','fixture@example.invalid');git('config','user.name','Fixture');
+  mkdirSync(join(root,'data'));
+  const values:Record<string,unknown>={'a.json':{text:'ação\n🐉',nested:{value:1}},'b file.json':[1,2,3],'c.json':{text:'ação\n🐉',nested:{value:1}},'d.json':null,'e.json':{big:'x'.repeat(200)}};
+  for(const [name,value] of Object.entries(values))writeFileSync(join(root,'data',name),JSON.stringify(value));
+  git('add','.');git('commit','-m','fixture');
+  const ordinary=openSnapshot(root),batched=openSnapshot(root,ordinary.commit,{batchJson:true,batchFiles:3,batchBytes:128,cacheBytes:100});
+  expect([...batched.files]).toEqual([...ordinary.files]);
+  writeFileSync(join(root,'data','a.json'),'{"changed":true}');
+  for(const name of [...Object.keys(values),...Object.keys(values).reverse()])expect(batched.readJson('data/'+name)).toEqual(ordinary.readJson('data/'+name));
+  const a=batched.readJson('data/a.json');a.nested.value=99;
+  expect(batched.readJson('data/a.json')).toEqual(values['a.json']);
+  expect(batched.readJson('data/c.json')).toEqual(values['c.json']);
+  expect(()=>batched.readJson('data/missing.json')).toThrow('Missing tracked JSON');
+ }finally{rmSync(root,{recursive:true,force:true});}
+});

@@ -536,3 +536,8 @@ Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_SCALE_BATCH.md](5ETOOLS_FUNCTIONAL_HOMEBREW_SCA
 ## Handoff 19A.4u
 
 Ver [5ETOOLS_FUNCTIONAL_RAW_NAMESPACE_ROUTING.md](5ETOOLS_FUNCTIONAL_RAW_NAMESPACE_ROUTING.md). Coorte ampliada aprovada, readback raw reconhece referências explícitas Brew para fontes exclusivamente Main, sem resolver colisões/defaults. Próxima 19A.4v: aferição e identidade de fontes. Gate 19A aberto.
+
+
+## Handoff 19A.4v
+
+Ver [5ETOOLS_FUNCTIONAL_CI_READ_OPTIMIZATION.md](5ETOOLS_FUNCTIONAL_CI_READ_OPTIMIZATION.md). Leitura Git em lote e cache privado limitado; medir ganho real antes de ampliar coorte. Próxima 19A.4w: aferição e identidade de fontes. Gate 19A aberto.

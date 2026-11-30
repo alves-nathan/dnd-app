@@ -233,7 +233,7 @@ function run(args,{observe=()=>{},print=console.log}={}){
  const app=execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
  assert(app===draft.commits.application,'functionalConversionApplicationCommitMismatch');
  execFileSync('git',['-C',root,'diff','--quiet','HEAD','--'],{stdio:'ignore'});
- const main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);
+ const main=openSnapshot(mainDir,lock.main.commit,{batchJson:true}),brew=openSnapshot(brewDir,lock.homebrew.commit,{batchJson:true});
  observe('loadValidator');
  const result=convertSelectedCorpus(main,brew,buildInventory(main,brew,lock.asOf),draft,selection,loadStagingValidator(root),observe);
  observe('writeReview');

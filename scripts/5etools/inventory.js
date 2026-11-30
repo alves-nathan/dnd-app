@@ -19,19 +19,70 @@ const assertDate = value => {
 const git = (root, args) => execFileSync('git', ['-C', root, ...args], {
   encoding: 'utf8', maxBuffer: 128 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe']
 });
-function openSnapshot(root, ref = 'HEAD') {
+// Read immutable blobs in bounded batches. Cache only encoded bytes, never
+// mutable parsed objects or files on disk. No upstream code is executed.
+function batchedJsonReader(root, files, sizes, {cacheBytes=128*1024*1024,batchBytes=4*1024*1024,batchFiles=64}={}){
+  if(![cacheBytes,batchBytes,batchFiles].every(n=>Number.isSafeInteger(n)&&n>0))throw Error('Invalid snapshot batch budget');
+  const groups=new Map(),cache=new Map();let group=[],groupSize=0,used=0;
+  const finish=()=>{for(const name of group)groups.set(name,group);group=[];groupSize=0;};
+  for(const [name,hash] of files){
+    const size=sizes.get(hash);
+    if(!Number.isSafeInteger(size)||size<0)throw Error('Invalid Git blob size');
+    if(group.length&&(group.length>=batchFiles||groupSize+size>batchBytes))finish();
+    group.push(name);groupSize+=size;
+  }
+  if(group.length)finish();
+  function keep(hash,bytes){
+    if(bytes.length>cacheBytes)return;
+    if(cache.has(hash)){used-=cache.get(hash).length;cache.delete(hash);}
+    while(cache.size&&used+bytes.length>cacheBytes){
+      const key=cache.keys().next().value;used-=cache.get(key).length;cache.delete(key);
+    }
+    cache.set(hash,bytes);used+=bytes.length;
+  }
+  function fetch(hashes){
+    if(!hashes.length)return new Map();
+    const buffer=execFileSync('git',['-C',root,'cat-file','--batch'],{input:hashes.join('\n')+'\n',maxBuffer:128*1024*1024,stdio:['pipe','pipe','pipe']});
+    let at=0;const result=new Map();
+    for(const hash of hashes){
+      const end=buffer.indexOf(10,at),size=sizes.get(hash);
+      if(end<0||buffer.toString('ascii',at,end)!==hash+' blob '+size||end+1+size>=buffer.length||buffer[end+1+size]!==10)throw Error('Invalid Git batch response');
+      const bytes=Buffer.from(buffer.subarray(end+1,end+1+size));result.set(hash,bytes);at=end+2+size;
+    }
+    if(at!==buffer.length)throw Error('Unexpected Git batch bytes');
+    return result;
+  }
+  return name=>{
+    const hash=files.get(name);
+    if(!hash)throw Error('Missing tracked JSON: '+name);
+    if(cache.has(hash)){
+      const bytes=cache.get(hash);cache.delete(hash);cache.set(hash,bytes);
+      return JSON.parse(bytes.toString('utf8'));
+    }
+    // If a caller requests a tiny cache, avoid prefetching a group larger
+    // than the budget, which would evict useful entries before they are read.
+    const members=groups.get(name);
+    const hashes=[...new Set(members.map(p=>files.get(p)))].filter(h=>!cache.has(h));
+    const bytesNeeded=hashes.reduce((n,h)=>n+sizes.get(h),0);
+    const fetched=fetch(bytesNeeded>cacheBytes?[hash]:hashes),requested=fetched.get(hash);
+    for(const [h,bytes] of fetched)if(h!==hash)keep(h,bytes);
+    keep(hash,requested);
+    return JSON.parse(requested.toString('utf8'));
+  };
+}
+function openSnapshot(root, ref = 'HEAD', {batchJson=false,...budgets}={}) {
   if (typeof ref !== 'string' || ref.startsWith('-')) throw new Error('Invalid Git ref');
   const commit = git(root, ['rev-parse', '--verify', ref + '^{commit}']).trim();
-  const files = new Map();
-  for (const entry of git(root, ['ls-tree', '-r', '-z', commit]).split('\0').filter(Boolean)) {
+  const files = new Map(),sizes=new Map();
+  for (const entry of git(root, ['ls-tree', '-r', ...(batchJson?['-l']:[]), '-z', commit]).split('\0').filter(Boolean)) {
     const tab = entry.indexOf('\t');
-    const [mode, type, hash] = entry.slice(0, tab).split(' ');
+    const [mode, type, hash, size] = entry.slice(0, tab).trim().split(/\s+/);
     const name = entry.slice(tab + 1);
-    if (type === 'blob' && mode !== '120000' && name.endsWith('.json')) files.set(name, hash);
+    if (type === 'blob' && mode !== '120000' && name.endsWith('.json')) {files.set(name, hash);if(batchJson)sizes.set(hash,Number(size));}
   }
   return {
     commit, files,
-    readJson(name) {
+    readJson:batchJson?batchedJsonReader(root,files,sizes,budgets):function(name){
       if (!files.has(name)) throw new Error('Missing tracked JSON: ' + name);
       return JSON.parse(git(root, ['show', commit + ':' + name]));
     }
