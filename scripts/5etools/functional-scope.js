@@ -61,16 +61,27 @@ function prepareFunctionalSelection(draft,{mainPolicy,mainSourceIds=[],homebrewS
  const scope=selectFunctionalCorpus(draft,selection);
  return {selection,scope,requiredLegacySources:legacy?.requiredSourceIds.length??null,selectionStatus:scope.counts.pending?'partial':'allSourcesDecided',executable:false};
 }
+// Owner-approved target: all named sources in both pinned snapshots, plus
+// unresolved unattributed observations. Scope does not approve review content.
+function prepareOwnerScope(draft,legacy){
+ verify(draft);
+ const policy=require('./functional-owner-scope.json'),lock=require('./functional-inputs.json');
+ assert(policy.schemaVersion==='dnd-upstream-owner-scope.v1'&&policy.decision==='allMainAndHomebrew'&&policy.mainPolicy==='allObservedMain'&&policy.homebrewPolicy==='allObservedHomebrew'&&policy.unattributedPolicy==='preserveAndResolve'&&policy.usagePolicy==='privateLocalCatalogOnly'&&policy.reviewApproval===false&&policy.runtimeEligible===false,'functionalOwnerScopePolicyInvalid');
+ assert(['main','homebrew'].every(k=>policy.commits[k]===draft.commits[k]&&policy.commits[k]===lock[k].commit),'functionalOwnerScopeSnapshotMismatch');
+ const result=prepareFunctionalSelection(draft,{mainPolicy:policy.mainPolicy,homebrewPolicy:policy.homebrewPolicy,corpusFingerprint:draft.fingerprint,reason:'Owner selected option A: full pinned Main and Homebrew private catalog',homebrewPolicyReason:'Owner selected option A: full pinned Homebrew private catalog'},legacy);
+ assert(result.scope.sources.every(s=>s.source===null?s.decision===null:s.decision?.disposition==='include')&&result.scope.counts.excluded===0,'functionalOwnerScopeIncomplete');
+ return {...result,ownerScope:{policyFingerprint:digest(policy),corpusFingerprint:draft.fingerprint,scopeFingerprint:result.scope.fingerprint,target:'allMainAndHomebrew',unattributedPending:result.scope.counts.pending,reviewApproval:false,runtimeEligible:false}};
+}
 function run(args){
  const [draftPath,policyPath,outPath,historyPath]=args;
  assert(args.length===3||args.length===4,'Usage: node functional-scope.js CORPUS_JSON POLICY_JSON OUT_JSON [HISTORICAL_JSON]');
  const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
  const draft=read(draftPath),legacy=historyPath?reconcileFunctionalLegacySources(draft,read(historyPath)):undefined;
- const result=prepareFunctionalSelection(draft,read(policyPath),legacy);
+ const result=policyPath==='--owner-scope'?prepareOwnerScope(draft,legacy):prepareFunctionalSelection(draft,read(policyPath),legacy);
  const root=fs.realpathSync(path.resolve(__dirname,'../..')),parent=fs.realpathSync(path.dirname(path.resolve(outPath))),rel=path.relative(root,parent);
  assert(rel&&(rel==='..'||rel.startsWith('..'+path.sep)||path.isAbsolute(rel)),'functionalScopeOutputMustBeOutsideRepository');
  fs.writeFileSync(path.join(parent,path.basename(outPath)),JSON.stringify({...result,...(legacy?{legacy}: {})},null,2)+'\n',{flag:'wx',mode:0o600});
  console.log(JSON.stringify({counts:result.scope.counts,selectionStatus:result.selectionStatus,requiredLegacySources:result.requiredLegacySources,legacyPending:legacy?.pending,executable:false}));
 }
-module.exports={reconcileFunctionalLegacySources,prepareFunctionalSelection};
+module.exports={reconcileFunctionalLegacySources,prepareFunctionalSelection,prepareOwnerScope};
 if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(e.message);process.exitCode=1;}}

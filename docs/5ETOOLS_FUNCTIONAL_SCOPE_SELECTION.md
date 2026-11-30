@@ -12,3 +12,8 @@ CI full medido 704s (11m44), Quality 215s. Fetch 106s; paralelizado em mesmo run
 ## Política Homebrew em lote (19A.4r)
 
 Opcional homebrewPolicy: explicitOnly (default, demais pendentes), allObservedHomebrew (inclui demais fontes nomeadas) ou selectedHomebrewOnly (exclui demais fontes nomeadas). Para as duas políticas em lote, informar corpusFingerprint exato do corpus JSON e homebrewPolicyReason explícito do proprietário. IDs expressos em homebrewSourceIds/excludedSourceIds prevalecem. Nenhuma aprovação de review implícita; fontes nulas permanecem pendentes. Ver [5ETOOLS_FUNCTIONAL_SCOPE_BATCH_POLICY.md](5ETOOLS_FUNCTIONAL_SCOPE_BATCH_POLICY.md).
+
+
+## Escopo aprovado (19A.4s)
+
+Opção A: todo Main e Homebrew dos commits fixados. Use `node scripts/5etools/functional-scope.js CORPUS_JSON --owner-scope OUT_JSON [HISTORICAL_JSON]`. Fontes nulas permanecem obrigatórias para tratamento; nenhuma aprovação de review ou exclusão automática. Ver [5ETOOLS_FUNCTIONAL_OWNER_SCOPE.md](5ETOOLS_FUNCTIONAL_OWNER_SCOPE.md).

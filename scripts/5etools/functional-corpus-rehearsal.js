@@ -7,7 +7,7 @@ const {createHash}=require('node:crypto');
 const {openSnapshot}=require('./inventory');
 const {buildBaseline,readRuntimeProfile}=require('./coverage-baseline');
 const {buildPinnedFunctionalCorpus,verifyPinnedInputs}=require('./functional-corpus');
-const {prepareFunctionalSelection}=require('./functional-scope');
+const {prepareOwnerScope}=require('./functional-scope');
 const {loadStagingValidator,run,publicConversionSummary}=require('./functional-convert');
 const {digest}=require('./integrated-review');
 const {safeAuxiliaryCategory,auxiliaryRole}=require('./functional-reference-pack');
@@ -93,16 +93,20 @@ function main(args){
   const baseline=buildBaseline(main,brew,{asOf:lock.asOf,runtime:readRuntimeProfile(path.join(root,'assets/catalog-v4.8.0/runtime-bundle-v4.8.0.json')),validate:loadStagingValidator(root)});
   observe('corpusDraft');
   const draft=buildPinnedFunctionalCorpus(main,brew,baseline,application);
-  // Disposable review of complete pinned sources, never a real approval.
+  // Full owner-approved target; disposable review approvals remain limited to
+  // the existing regression sources. Other sources are selected, not approved.
   const codes=['9F','FFItemsGalore','cmi','ERTW','Alex152Spells','ArcaneArcherSpells','GiddySpellCopy','Hunter','WayOfTheDragon','Mothfolk','GiddyBackground','GiddyCondition','AnC','GiddyCreature','ConfluxsZombies'];
-  const selection=prepareFunctionalSelection(draft,{mainPolicy:'allObservedMain',homebrewSourceIds:codes.map(code=>JSON.stringify(['homebrew',code])),reason:'disposable Main and complete Homebrew feature and item sources review rehearsal'}).selection;
+  const owner=prepareOwnerScope(draft),selection=owner.selection;
+  const controlIds=new Set(codes.map(code=>JSON.stringify(['homebrew',code])));
   const {prepareReview,applyReview}=require('./functional-homebrew-review-workflow');
   const inventory=require('./inventory').buildInventory(main,brew,lock.asOf);
   const {worksheet,decisionsTemplate}=prepareReview(brew,inventory,draft,selection);
-  assert(worksheet.counts.reviewRequired===codes.length&&worksheet.counts.identityPending===0,'functionalRehearsalBrewFixtureMismatch');
-  assert(worksheet.candidates.every(c=>c.editionCandidate==='2014'),'functionalRehearsalBrewFixtureMismatch');
-  const decisions={...decisionsTemplate,decisions:decisionsTemplate.decisions.map(d=>({...d,approved:true,reviewer:'disposable-ci-fixture',evidence:'synthetic review gate test only',classification:'homebrew',rulesEra:'2014'}))};
+  const controls=worksheet.candidates.filter(c=>controlIds.has(c.selectionId)),controlReviewIds=new Set(controls.map(c=>c.sourceId));
+  assert(controls.length===codes.length&&controls.every(c=>c.status==='reviewRequired'&&c.editionCandidate==='2014'),'functionalRehearsalBrewFixtureMismatch');
+  assert(worksheet.counts.selected===owner.scope.sources.filter(s=>s.origin==='homebrew'&&s.source!==null).length,'functionalRehearsalOwnerScopeMismatch');
+  const decisions={...decisionsTemplate,decisions:decisionsTemplate.decisions.filter(d=>controlReviewIds.has(d.sourceId)).map(d=>({...d,approved:true,reviewer:'disposable-ci-fixture',evidence:'synthetic review gate test only',classification:'homebrew',rulesEra:'2014'}))};
   const approved=applyReview(brew,inventory,draft,selection,worksheet,decisions);
+  assert(approved.reviewSummary.approved===codes.length,'functionalRehearsalBrewFixtureMismatch');
   selection.homebrewReviewDecisions=approved.selection.homebrewReviewDecisions;
   const draftPath=path.join(temp,'draft.json'),selectionPath=path.join(temp,'selection.json'),out=path.join(temp,'review');
   fs.writeFileSync(draftPath,JSON.stringify(draft),{flag:'wx',mode:0o600});
@@ -111,6 +115,7 @@ function main(args){
   const manifest=run([mainDir,brewDir,draftPath,selectionPath,out],{observe,print:()=>{}});
   observe('readback');
   const plan=require('./functional-input-plan').buildFunctionalInputPlan(main,brew,inventory,draft,selection);
+  assert(plan.rows.every(r=>JSON.parse(r.sourceId)[1]===null?r.disposition!=='excluded':r.disposition==='included'),'functionalRehearsalOwnerScopeMismatch');
   const verified=require('./functional-review-readback').verifyReviewDirectory(out,plan,{expectedFingerprint:manifest.fingerprint,snapshots:{main,homebrew:brew}}),readback=verified.summary,summary=summarizeLedger(manifest);
   // A second conversion is deliberately limited to an explicit reproduction
   // run (or the full-audit milestone), not every incremental rehearsal.
@@ -152,7 +157,7 @@ function main(args){
   const {buildInitialCatalogContract,publicInitialCatalogSummary}=require('./functional-initial-catalog-contract');
   const candidate=buildInitialCatalogContract(plan,manifest,auxiliary,verified.dependencies);
   assert(candidate.readiness.status==='blocked'&&candidate.runtimeEligible===false&&candidate.inventory.canonicalItems===readback.items&&candidate.inventory.referenceRecords===readback.references,'functionalRehearsalInitialCatalogMismatch');
-  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',summary,readback,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},initialCatalog:publicInitialCatalogSummary(candidate),residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,neutralDisposition:neutralDisposition.summary,reproduction:reproduction?{files:reproduction.files,bytes:reproduction.bytes,identicalBytes:reproduction.identicalBytes,rawReportVerified:!!reproduction.rawDependencies,fingerprint:reproduction.fingerprint}:null,complete:false,runtimeEligible:false}));
+  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',ownerScope:{target:owner.ownerScope.target,sourceCounts:owner.scope.counts,brewReview:approved.reviewSummary},summary,readback,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},initialCatalog:publicInitialCatalogSummary(candidate),residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,neutralDisposition:neutralDisposition.summary,reproduction:reproduction?{files:reproduction.files,bytes:reproduction.bytes,identicalBytes:reproduction.identicalBytes,rawReportVerified:!!reproduction.rawDependencies,fingerprint:reproduction.fingerprint}:null,complete:false,runtimeEligible:false}));
   // Staging failures must be visible to CI, but known coverage gaps are
   // reported rather than asserting a false completion gate.
   assert(manifest.validation.status==='stagingValid'&&readback.items>0&&readback.references>0,'functionalRehearsalStagingBlocked');

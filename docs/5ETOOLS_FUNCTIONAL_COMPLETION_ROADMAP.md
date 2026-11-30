@@ -516,3 +516,8 @@ Ver [5ETOOLS_FUNCTIONAL_PRIVATE_REPRODUCTION_WORKFLOW.md](5ETOOLS_FUNCTIONAL_PRI
 ## Handoff 19A.4r
 
 Ver [5ETOOLS_FUNCTIONAL_SCOPE_BATCH_POLICY.md](5ETOOLS_FUNCTIONAL_SCOPE_BATCH_POLICY.md). Reprodução privada aprovada; política Homebrew em lote vinculada ao corpus. Próxima: decisão de escopo do proprietário e conversão dos gaps. Gate 19A aberto.
+
+
+## Handoff 19A.4s
+
+Decisão do proprietário: opção A, todo Main e Homebrew do snapshot. Ver [5ETOOLS_FUNCTIONAL_OWNER_SCOPE.md](5ETOOLS_FUNCTIONAL_OWNER_SCOPE.md). Seleção integral no ensaio, aprovação sintética restrita aos controles existentes. Próxima 19A.4t: conversão em escala e gaps reais. Gate 19A aberto.
