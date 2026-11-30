@@ -626,3 +626,8 @@ Ver [5ETOOLS_FUNCTIONAL_IDENTITY_RECONCILIATION.md](5ETOOLS_FUNCTIONAL_IDENTITY_
 ## Handoff 19A.5k
 
 Ver [5ETOOLS_FUNCTIONAL_PENDING_MATERIALIZATION.md](5ETOOLS_FUNCTIONAL_PENDING_MATERIALIZATION.md). Materialização privada de ocorrências selecionadas sem saída e vínculo de evidência de equivalência; ensaio real direcionado. Próxima 19A.5l: aferição e conversão de gaps em escala. Gate 19A aberto.
+
+
+## Handoff 19A.5l
+
+Ver [5ETOOLS_FUNCTIONAL_CLASS_SCALE_BATCH.md](5ETOOLS_FUNCTIONAL_CLASS_SCALE_BATCH.md). Zero equivalências reais; 158739 pendências materializáveis. Ampliação direcionada à maior família pendente, classes, com orçamento por edição e coortes anteriores preservadas. Próxima 19A.5m: aferição e correções de escala. Gate 19A aberto.

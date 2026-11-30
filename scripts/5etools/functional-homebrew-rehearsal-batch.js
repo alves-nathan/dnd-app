@@ -238,4 +238,42 @@ function preparePartialIndexBatch(draft,worksheet,priorIds,{maxFilesPerEra=4,max
  }
  return {selected,summary:{recoveredCandidates,byEra,blocked,additionalSources:selected.length,maxFilesPerEra,maxRootRowsPerEra},scope:'disposablePartialIndexBatchOnly',runtimeEligible:false,executable:false};
 }
-module.exports={prepareRehearsalBatch,prepareMainDependencyBatch,prepareMultiSourceBatch,prepareDependencyClosureBatch,preparePartialIndexBatch};
+// Expand the measured largest pending family without replacing previous
+// regression sources. Only independently reviewable, single-source files
+// with explicit edition and no metadata dependencies are eligible.
+function prepareClassScaleBatch(draft,worksheet,priorIds,{maxSourcesPerEra=32,maxRootRowsPerEra=2000}={}){
+ const {fingerprint,...body}=worksheet;
+ assert(worksheet.schemaVersion==='dnd-upstream-functional-review-worksheet.v1'&&worksheet.corpusFingerprint===draft.fingerprint&&digest(worksheet.commits)===digest(draft.commits)&&digest(body)===fingerprint&&worksheet.executable===false,'functionalRehearsalBatchBindingMismatch');
+ assert(Number.isSafeInteger(maxSourcesPerEra)&&maxSourcesPerEra>=0&&Number.isSafeInteger(maxRootRowsPerEra)&&maxRootRowsPerEra>=0,'functionalRehearsalBatchBudgetInvalid');
+ const prior=new Set(priorIds),sources=new Map(draft.sources.map(s=>[s.id,s])),seen=new Set(),reserved=new Set(),candidates=[];
+ const kinds=['class','subclass','classFeature','subclassFeature'];
+ const byEra={'2014':{eligible:0,eligibleClassRows:0,selected:0,rootRows:0,classRows:0,budgetBlocked:0},'2024':{eligible:0,eligibleClassRows:0,selected:0,rootRows:0,classRows:0,budgetBlocked:0}};
+ for(const c of worksheet.candidates){
+  const s=sources.get(c.selectionId);
+  assert(s?.origin==='homebrew'&&s.source!==null&&!seen.has(c.selectionId),'functionalRehearsalBatchSourceMismatch');seen.add(c.selectionId);
+  if(prior.has(c.selectionId)){if(c.path)reserved.add(c.path);continue;}
+  if(c.status!=='reviewRequired'||!Object.hasOwn(byEra,c.editionCandidate)||!c.path||!c.fileMetadataFingerprint||c.identityBasis||!Array.isArray(c.dependencies)||c.dependencies.length)continue;
+  const o=s.observations;
+  assert(Number.isSafeInteger(o.resolverRows)&&o.resolverRows>=0&&Number.isSafeInteger(o.otherRootRows)&&o.otherRootRows>=0,'functionalRehearsalBatchRowsInvalid');
+  const rootRows=o.resolverRows+o.otherRootRows;
+  let classRows=0;
+  for(const k of kinds){
+   const n=s.coverage?.[k]?.observed??0;
+   assert(Number.isSafeInteger(n)&&n>=0,'functionalRehearsalBatchRowsInvalid');classRows+=n;
+  }
+  assert(classRows<=o.resolverRows,'functionalRehearsalBatchRowsInvalid');
+  if(!classRows)continue;
+  const t=byEra[c.editionCandidate];t.eligible++;t.eligibleClassRows+=classRows;
+  candidates.push({selectionId:c.selectionId,sourceId:c.sourceId,path:c.path,rulesEra:c.editionCandidate,rootRows,classRows});
+ }
+ const selected=[];
+ // Prefer the largest real class workloads, then deterministic tie breaks.
+ for(const c of candidates.sort((a,b)=>b.classRows-a.classRows||a.rootRows-b.rootRows||cmp(a.selectionId,b.selectionId))){
+  const t=byEra[c.rulesEra];
+  if(reserved.has(c.path))continue;
+  if(t.selected>=maxSourcesPerEra||t.rootRows+c.rootRows>maxRootRowsPerEra){t.budgetBlocked++;continue;}
+  reserved.add(c.path);selected.push(c);t.selected++;t.rootRows+=c.rootRows;t.classRows+=c.classRows;
+ }
+ return {selected,summary:{byEra,additionalSources:selected.length,maxSourcesPerEra,maxRootRowsPerEra},scope:'disposableClassScaleBatchOnly',runtimeEligible:false,executable:false};
+}
+module.exports={prepareRehearsalBatch,prepareMainDependencyBatch,prepareMultiSourceBatch,prepareDependencyClosureBatch,preparePartialIndexBatch,prepareClassScaleBatch};
