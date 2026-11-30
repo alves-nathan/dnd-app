@@ -11,15 +11,29 @@ const norm=v=>typeof v==='string'?v.trim().toLowerCase():'';
 const clone=v=>JSON.parse(JSON.stringify(v));
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const fail=code=>{throw Object.assign(Error(code),{code});};
+// Publication annotations do not alter the stat block or its source identity.
+// Keep them as raw editorial evidence; do not interpret them as aliases.
+function publicationEvidence(e){
+ const fields=['reprintedAs','additionalSources','otherSources'];
+ const observed={};
+ for(const k of fields){
+  if(!Object.hasOwn(e,k))continue;
+  if(!Array.isArray(e[k]))fail('homebrewCreaturePublicationStructurePending');
+  if(e[k].length)observed[k]=clone(e[k]);
+ }
+ return Object.keys(observed).length?{status:'publicationRelationshipPending',activation:'review-required',runtimeEligible:false,observed}:null;
+}
 function creatureProjection(raw,resolved,s,meta,commit){
  const e=resolved.entity,source=sourceProjection(s,meta);
- if(['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k))||e.reprintedAs?.length||e.additionalSources?.length||e.otherSources?.length)fail('homebrewCreatureStructurePending');
+ if(['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k)))fail('homebrewCreatureStructurePending');
+ const publication=publicationEvidence(e);
  if(!['2014','2024'].includes(source.rulesEra)||e.edition!==undefined&&e.edition!==(source.rulesEra==='2014'?'classic':'one'))fail('homebrewCreatureEditionPending');
  const {item}=convertCreature(raw,resolved,source,commit,{functional:true});
  item.id=physicalCandidateId(raw);
  item.precedence={relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[],basis:'homebrewEditorialReviewPending'};
  item.provenance={...item.provenance,origin:'homebrew',repository:'TheGiddyLimit/homebrew',commit,resolverVersion:'19A.3c.9'};
- item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked','homebrewCreatureSemanticsReviewPending'])].sort(cmp),
+ item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked','homebrewCreatureSemanticsReviewPending',...(publication?['homebrewCreaturePublicationRelationshipPending']:[])])].sort(cmp),
+  ...(publication?{homebrewCreaturePublicationReview:publication}:{}),
   homebrewPolicy:{sourceId:s.id,sourceFingerprint:s.fingerprint,classification:s.classification,classificationProvisional:false,distribution:'blocked',activation:'review-required'}};
  return item;
 }
@@ -49,12 +63,15 @@ function creatureReview(item,edges,row,ctx){
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.status==='resolvedIdentity'&&e.targetId?{targetId:e.targetId}:{}),activation:'review-required'}));
  const group=groupEvidence(item,row,ctx);
  item.metadata.homebrewCreatureReview={activation:'review-required',runtimeEligible:false,links,...(group?{legendaryGroup:group}:{})};
- return ['homebrewCreatureSemanticsReviewPending',...(links.some(e=>e.status!=='resolvedIdentity')?['homebrewCreatureReferencePending']:[]),...(group&&group.status!=='selectedDefinitionReview'?['homebrewCreatureLegendaryGroupPending']:[])];
+ return ['homebrewCreatureSemanticsReviewPending',...(item.metadata.homebrewCreaturePublicationReview?['homebrewCreaturePublicationRelationshipPending']:[]),...(links.some(e=>e.status!=='resolvedIdentity')?['homebrewCreatureReferencePending']:[]),...(group&&group.status!=='selectedDefinitionReview'?['homebrewCreatureLegendaryGroupPending']:[])];
 }
 function verifyCreatureOutput(row,item,rows,commits){
  const raw=item.payload.mechanics?.upstreamCreature;
  if(item.kind!=='creatureStatBlock'||!raw||identity('monster',raw)!==item.provenance.entityKey)return false;
  if(!item.metadata.homebrewCopyReview&&digest(raw)!==row.valueFingerprint)return false;
+ let publication;try{publication=publicationEvidence(raw);}catch{return false;}
+ if(digest(publication)!==digest(item.metadata.homebrewCreaturePublicationReview??null))return false;
+ if(publication&&(!item.metadata.reviewCodes?.includes('homebrewCreaturePublicationRelationshipPending')||item.precedence.relation!=='unresolved'||item.precedence.supersedes.length||item.precedence.reprints.length||item.precedence.coexistsWith.length))return false;
  const group=item.metadata.homebrewCreatureReview?.legendaryGroup;
  if(!group)return raw.legendaryGroup===undefined;
  if(digest(group.raw)!==digest(raw.legendaryGroup)||group.activation!=='review-required')return false;

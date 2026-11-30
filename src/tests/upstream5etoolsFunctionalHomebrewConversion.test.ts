@@ -312,6 +312,30 @@ test('projects creature stat blocks with exact legendary-group evidence and pres
  expect(()=>assembleReviewConversion(plan,[changed],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
 });
 
+test('retains creature publication annotations without inferring aliases, precedence or versions',()=>{
+ const f=fixture(),base=f.body.rows[0];
+ const creature={name:'Fixture Annotated Creature',source:'FIX',size:['M'],type:'beast',alignment:['U'],ac:[13],hp:{average:11,formula:'2d8 + 2'},speed:{walk:30},str:12,dex:14,con:12,int:3,wis:10,cha:5,cr:'1/4',reprintedAs:['Other Creature|OTHER'],additionalSources:[{source:'OTHER',page:1}],otherSources:[{source:'OTHER',page:2}]};
+ const versioned={...creature,name:'Fixture Versioned Creature',_versions:[{name:'Variant'}]};
+ const malformed={...creature,name:'Fixture Malformed Publication',otherSources:'OTHER'};
+ const values=[creature,versioned,malformed];
+ f.brewData[path].monster=values;
+ const rows=[...f.body.rows,...values.map((e,index)=>({...base,kind:'monster',index,valueFingerprint:digest(e)}))];
+ const body={...f.body,rows},plan={...body,fingerprint:digest(body)};
+ const r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);
+ const result=assembleReviewConversion(plan,[r],stageImportV3);
+ const items=result.packs.flatMap((p:any)=>p.items);
+ const item=items.find((i:any)=>i.name===creature.name);
+ expect(item.payload.mechanics.upstreamCreature).toEqual(creature);
+ expect(item.metadata.homebrewCreaturePublicationReview).toEqual({status:'publicationRelationshipPending',activation:'review-required',runtimeEligible:false,observed:{reprintedAs:creature.reprintedAs,additionalSources:creature.additionalSources,otherSources:creature.otherSources}});
+ expect(item.precedence).toMatchObject({relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[]});
+ expect(result.manifest.ledger.find((v:any)=>v.coordinate===JSON.stringify(['homebrew',path,'monster',0]))).toMatchObject({status:'partialReview',diagnostics:expect.arrayContaining(['homebrewCreaturePublicationRelationshipPending'])});
+ expect(items.some((i:any)=>i.name===versioned.name||i.name===malformed.name)).toBe(false);
+ expect(r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'monster',index:1,code:'homebrewCreatureStructurePending'}),expect.objectContaining({kind:'monster',index:2,code:'homebrewCreaturePublicationStructurePending'})]));
+ const tampered=JSON.parse(JSON.stringify(r));
+ tampered.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.id===item.id).metadata.homebrewCreaturePublicationReview.observed.otherSources=[];
+ expect(()=>assembleReviewConversion(plan,[tampered],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
+});
+
 test('projects recovered unindexed roots without modifying the historical lane or upstream index',()=>{
  const f=fixture(),raw=f.brewData[path].feat.slice(0,3);
  f.brewData['_generated/index-sources.json']={};

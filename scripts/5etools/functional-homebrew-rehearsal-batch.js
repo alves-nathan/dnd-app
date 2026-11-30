@@ -285,4 +285,7 @@ function prepareClassScaleBatch(draft,worksheet,priorIds,options){
 function prepareCreatureScaleBatch(draft,worksheet,priorIds,options){
  return prepareFamilyScaleBatch(draft,worksheet,priorIds,['monster'],'Creature',options);
 }
-module.exports={prepareRehearsalBatch,prepareMainDependencyBatch,prepareMultiSourceBatch,prepareDependencyClosureBatch,preparePartialIndexBatch,prepareClassScaleBatch,prepareCreatureScaleBatch};
+function prepareItemScaleBatch(draft,worksheet,priorIds,options){
+ return prepareFamilyScaleBatch(draft,worksheet,priorIds,['item','baseitem','magicvariant'],'Item',options);
+}
+module.exports={prepareRehearsalBatch,prepareMainDependencyBatch,prepareMultiSourceBatch,prepareDependencyClosureBatch,preparePartialIndexBatch,prepareClassScaleBatch,prepareCreatureScaleBatch,prepareItemScaleBatch};

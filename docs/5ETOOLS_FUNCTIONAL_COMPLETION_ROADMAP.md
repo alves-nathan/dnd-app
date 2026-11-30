@@ -636,3 +636,8 @@ Ver [5ETOOLS_FUNCTIONAL_CLASS_SCALE_BATCH.md](5ETOOLS_FUNCTIONAL_CLASS_SCALE_BAT
 ## Handoff 19A.5m
 
 Ver [5ETOOLS_FUNCTIONAL_CREATURE_SCALE_BATCH.md](5ETOOLS_FUNCTIONAL_CREATURE_SCALE_BATCH.md). Ampliação de classes aprovada; validação por endpoints e coorte de criaturas. Próxima 19A.5n: aferição e bloqueios de projeção/escala. Gate 19A aberto.
+
+
+## Handoff 19A.5n
+
+Ver [5ETOOLS_FUNCTIONAL_ITEM_SCALE_BATCH.md](5ETOOLS_FUNCTIONAL_ITEM_SCALE_BATCH.md). Coorte criaturas aprovada; evidência editorial de publicação preservada sem alias; nova coorte de itens. Próxima 19A.5o: aferição, bloqueios comprovados e escala. Gate 19A aberto.
