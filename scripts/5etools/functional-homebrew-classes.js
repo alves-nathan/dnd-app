@@ -107,9 +107,13 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
  }
  // Validate the typed projection before exposing any class endpoint. Local
  // owner links are checked above, and joint staging rechecks the whole graph.
- const ext=provisional.map(i=>({id:i.id,kind:i.kind,...(i.kind==='condition'?{conditionId:i.payload.conditionId}:{})}));
+ // All typed class graph edges are collected during owner/progression resolution.
+ // Retain unrelated-condition context only if a later projection adds other
+ // typed fields; current projection contains no such fields. Joint staging
+ // still validates the complete graph and cross-pack references.
+ const externalById=new Map(provisional.map(i=>[i.id,{id:i.id,kind:i.kind,...(i.kind==='condition'?{conditionId:i.payload.conditionId}:{})}]));
  for(const node of [...nodes.values()]){
-  try{if(validate(packFor(node.item),{externalItems:ext.filter(i=>i.id!==node.item.id)}).ok!==true)fail('homebrewClassStagingPending');}
+  try{if(validate(packFor(node.item),{externalItems:[...node.deps].filter(id=>id!==node.item.id).map(id=>externalById.get(id)).filter(Boolean)}).ok!==true)fail('homebrewClassStagingPending');}
   catch(e){remove(node,e.code||'homebrewClassStagingPending');}
  }
  const reverse=new Map(),queue=[];

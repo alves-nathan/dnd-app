@@ -227,6 +227,25 @@ test('builds a closed qualified class graph before spell projection and blocks i
  const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)},r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);return {plan,r};};
  const {plan,r}=run(rows),result=assembleReviewConversion(plan,[r],stageImportV3),items=result.packs.flatMap((p:any)=>p.items),find=(name:string)=>items.find((i:any)=>i.name===name);
  expect(result.manifest.validation.status).toBe('stagingValid');
+ // Verify the smaller per-node context against the previous full context,
+ // using the real validator and graph fixture rather than a stub.
+ const external=items.map((i:any)=>({id:i.id,kind:i.kind}));
+ let graphChecks=0;
+ const parityValidator=(pack:any,options:any)=>{
+  const node=pack.items?.[0];
+  if(pack.items?.length===1&&node?.payload?.mechanics?.upstreamClassRecord){
+   graphChecks++;
+   const actual=stageImportV3(pack,options);
+   const previous=stageImportV3(pack,{externalItems:external.filter((i:any)=>i.id!==node.id)});
+   expect(actual.ok).toBe(previous.ok);
+   expect(actual.issues).toEqual(previous.issues);
+   expect(options.externalItems.length).toBeLessThan(external.length);
+   return actual;
+  }
+  return stageImportV3(pack,options);
+ };
+ expect(collectFunctionalHomebrew(f.main,f.brew,plan,[],parityValidator)).toEqual(r);
+ expect(graphChecks).toBe(4);
  const c=find(cls.name),first=find(feat.name),s=find(sub.name),sf=find(subfeat.name);
  expect(c.payload).toMatchObject({hitDie:8,savingThrowProficiencies:['STR','WIS'],featureIds:[first.id],progression:[{level:1,featureIds:[first.id]}]});
  expect(first.payload).toMatchObject({classId:c.id,sourceType:'classFeature',levelGained:1});

@@ -241,13 +241,12 @@ function preparePartialIndexBatch(draft,worksheet,priorIds,{maxFilesPerEra=4,max
 // Expand the measured largest pending family without replacing previous
 // regression sources. Only independently reviewable, single-source files
 // with explicit edition and no metadata dependencies are eligible.
-function prepareClassScaleBatch(draft,worksheet,priorIds,{maxSourcesPerEra=32,maxRootRowsPerEra=2000}={}){
+function prepareFamilyScaleBatch(draft,worksheet,priorIds,kinds,family,{maxSourcesPerEra=32,maxRootRowsPerEra=2000}={}){
  const {fingerprint,...body}=worksheet;
  assert(worksheet.schemaVersion==='dnd-upstream-functional-review-worksheet.v1'&&worksheet.corpusFingerprint===draft.fingerprint&&digest(worksheet.commits)===digest(draft.commits)&&digest(body)===fingerprint&&worksheet.executable===false,'functionalRehearsalBatchBindingMismatch');
  assert(Number.isSafeInteger(maxSourcesPerEra)&&maxSourcesPerEra>=0&&Number.isSafeInteger(maxRootRowsPerEra)&&maxRootRowsPerEra>=0,'functionalRehearsalBatchBudgetInvalid');
  const prior=new Set(priorIds),sources=new Map(draft.sources.map(s=>[s.id,s])),seen=new Set(),reserved=new Set(),candidates=[];
- const kinds=['class','subclass','classFeature','subclassFeature'];
- const byEra={'2014':{eligible:0,eligibleClassRows:0,selected:0,rootRows:0,classRows:0,budgetBlocked:0},'2024':{eligible:0,eligibleClassRows:0,selected:0,rootRows:0,classRows:0,budgetBlocked:0}};
+ const byEra={'2014':{eligible:0,eligibleFamilyRows:0,selected:0,rootRows:0,familyRows:0,budgetBlocked:0},'2024':{eligible:0,eligibleFamilyRows:0,selected:0,rootRows:0,familyRows:0,budgetBlocked:0}};
  for(const c of worksheet.candidates){
   const s=sources.get(c.selectionId);
   assert(s?.origin==='homebrew'&&s.source!==null&&!seen.has(c.selectionId),'functionalRehearsalBatchSourceMismatch');seen.add(c.selectionId);
@@ -256,24 +255,34 @@ function prepareClassScaleBatch(draft,worksheet,priorIds,{maxSourcesPerEra=32,ma
   const o=s.observations;
   assert(Number.isSafeInteger(o.resolverRows)&&o.resolverRows>=0&&Number.isSafeInteger(o.otherRootRows)&&o.otherRootRows>=0,'functionalRehearsalBatchRowsInvalid');
   const rootRows=o.resolverRows+o.otherRootRows;
-  let classRows=0;
+  let familyRows=0;
   for(const k of kinds){
    const n=s.coverage?.[k]?.observed??0;
-   assert(Number.isSafeInteger(n)&&n>=0,'functionalRehearsalBatchRowsInvalid');classRows+=n;
+   assert(Number.isSafeInteger(n)&&n>=0,'functionalRehearsalBatchRowsInvalid');familyRows+=n;
   }
-  assert(classRows<=o.resolverRows,'functionalRehearsalBatchRowsInvalid');
-  if(!classRows)continue;
-  const t=byEra[c.editionCandidate];t.eligible++;t.eligibleClassRows+=classRows;
-  candidates.push({selectionId:c.selectionId,sourceId:c.sourceId,path:c.path,rulesEra:c.editionCandidate,rootRows,classRows});
+  assert(familyRows<=o.resolverRows,'functionalRehearsalBatchRowsInvalid');
+  if(!familyRows)continue;
+  const t=byEra[c.editionCandidate];t.eligible++;t.eligibleFamilyRows+=familyRows;
+  candidates.push({selectionId:c.selectionId,sourceId:c.sourceId,path:c.path,rulesEra:c.editionCandidate,rootRows,familyRows});
  }
  const selected=[];
- // Prefer the largest real class workloads, then deterministic tie breaks.
- for(const c of candidates.sort((a,b)=>b.classRows-a.classRows||a.rootRows-b.rootRows||cmp(a.selectionId,b.selectionId))){
+ // Prefer the largest real family workloads, then deterministic tie breaks.
+ for(const c of candidates.sort((a,b)=>b.familyRows-a.familyRows||a.rootRows-b.rootRows||cmp(a.selectionId,b.selectionId))){
   const t=byEra[c.rulesEra];
   if(reserved.has(c.path))continue;
   if(t.selected>=maxSourcesPerEra||t.rootRows+c.rootRows>maxRootRowsPerEra){t.budgetBlocked++;continue;}
-  reserved.add(c.path);selected.push(c);t.selected++;t.rootRows+=c.rootRows;t.classRows+=c.classRows;
+  reserved.add(c.path);selected.push(c);t.selected++;t.rootRows+=c.rootRows;t.familyRows+=c.familyRows;
  }
- return {selected,summary:{byEra,additionalSources:selected.length,maxSourcesPerEra,maxRootRowsPerEra},scope:'disposableClassScaleBatchOnly',runtimeEligible:false,executable:false};
+ return {selected,summary:{byEra,additionalSources:selected.length,maxSourcesPerEra,maxRootRowsPerEra},scope:'disposable'+family+'ScaleBatchOnly',runtimeEligible:false,executable:false};
 }
-module.exports={prepareRehearsalBatch,prepareMainDependencyBatch,prepareMultiSourceBatch,prepareDependencyClosureBatch,preparePartialIndexBatch,prepareClassScaleBatch};
+// Preserve the public class cohort API and its aggregate field names.
+function prepareClassScaleBatch(draft,worksheet,priorIds,options){
+ const r=prepareFamilyScaleBatch(draft,worksheet,priorIds,['class','subclass','classFeature','subclassFeature'],'Class',options);
+ const selected=r.selected.map(({familyRows,...v})=>({...v,classRows:familyRows}));
+ const byEra=Object.fromEntries(Object.entries(r.summary.byEra).map(([era,{eligibleFamilyRows,familyRows,...v}])=>[era,{...v,eligibleClassRows:eligibleFamilyRows,classRows:familyRows}]));
+ return {...r,selected,summary:{...r.summary,byEra}};
+}
+function prepareCreatureScaleBatch(draft,worksheet,priorIds,options){
+ return prepareFamilyScaleBatch(draft,worksheet,priorIds,['monster'],'Creature',options);
+}
+module.exports={prepareRehearsalBatch,prepareMainDependencyBatch,prepareMultiSourceBatch,prepareDependencyClosureBatch,preparePartialIndexBatch,prepareClassScaleBatch,prepareCreatureScaleBatch};

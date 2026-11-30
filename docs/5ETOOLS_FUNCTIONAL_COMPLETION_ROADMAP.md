@@ -631,3 +631,8 @@ Ver [5ETOOLS_FUNCTIONAL_PENDING_MATERIALIZATION.md](5ETOOLS_FUNCTIONAL_PENDING_M
 ## Handoff 19A.5l
 
 Ver [5ETOOLS_FUNCTIONAL_CLASS_SCALE_BATCH.md](5ETOOLS_FUNCTIONAL_CLASS_SCALE_BATCH.md). Zero equivalências reais; 158739 pendências materializáveis. Ampliação direcionada à maior família pendente, classes, com orçamento por edição e coortes anteriores preservadas. Próxima 19A.5m: aferição e correções de escala. Gate 19A aberto.
+
+
+## Handoff 19A.5m
+
+Ver [5ETOOLS_FUNCTIONAL_CREATURE_SCALE_BATCH.md](5ETOOLS_FUNCTIONAL_CREATURE_SCALE_BATCH.md). Ampliação de classes aprovada; validação por endpoints e coorte de criaturas. Próxima 19A.5n: aferição e bloqueios de projeção/escala. Gate 19A aberto.
