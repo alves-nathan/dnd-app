@@ -367,10 +367,10 @@ test('includes bind complete selected collections without authorizing copies or 
   return {origin:'homebrew',kind:'feat',path,index,blob,key,id:JSON.stringify(['homebrew',key]),entity};
  };
  const a=makeRecord('Consumer',code,path,0),b=makeRecord('Target',target,targetPath,0),c=makeRecord('Second',target,targetPath,1);
- const row=(v:any)=>({origin:v.origin,kind:v.kind,path:v.path,index:v.index,blob:v.blob,lane:'resolverEntity',rootArray:true,sourceId:JSON.stringify(['homebrew',v.entity.source]),disposition:'included',homebrewReview:{path:v.path,blob:v.blob,rulesEra:'2014'}});
+ const row=(v:any): {origin:string;kind:string;path:string;index:number;blob:string;lane:string;rootArray:boolean;sourceId:string;disposition:string;homebrewReview:{path:string;blob:string;rulesEra:string;identityBasis?:'unindexedPhysicalDeclaration'}}=>({origin:v.origin,kind:v.kind,path:v.path,index:v.index,blob:v.blob,lane:'resolverEntity',rootArray:true,sourceId:JSON.stringify(['homebrew',v.entity.source]),disposition:'included',homebrewReview:{path:v.path,blob:v.blob,rulesEra:'2014'}});
  const coordinate=(v:any)=>JSON.stringify([v.origin,v.path,v.kind,v.index]);
  const records=[a,b,c],rows=new Map(records.map(v=>[coordinate(v),row(v)]));
- const declaration=(source:string)=>({code:source,index:0}),file=(p:string,source:string,dependencies:any[]=[])=>({path:p,blob,indexCodes:[source],declarations:[declaration(source)],metaIssues:[],dependencies});
+ const declaration=(source:string)=>({code:source,index:0}),file=(p:string,source:string,dependencies:any[]=[])=>({path:p,blob,indexCodes:[source],declarations:[declaration(source)],metaIssues:[] as string[],dependencies});
  const consumer=file(path,code,[{field:'includes',kind:'feat',code:target}]),provider=file(targetPath,target);
  const manifest={indexed:new Map([[code.toLowerCase(),[{code,path}]],[target.toLowerCase(),[{code:target,path:targetPath}]]]),files:new Map([[path,consumer],[targetPath,provider]])};
  const run=()=>buildDependencyScope(manifest,records,rows);

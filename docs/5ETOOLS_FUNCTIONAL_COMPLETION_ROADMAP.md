@@ -571,3 +571,8 @@ Ver [5ETOOLS_FUNCTIONAL_PHYSICAL_FALLBACK.md](5ETOOLS_FUNCTIONAL_PHYSICAL_FALLBA
 ## Handoff 19A.5b
 
 Ver [5ETOOLS_FUNCTIONAL_METADATA_DEPENDENCY_SCOPE.md](5ETOOLS_FUNCTIONAL_METADATA_DEPENDENCY_SCOPE.md). Includes com cobertura integral e dependências físicas vinculadas; otherSources preservado e bloqueado. Próxima 19A.5c: coorte e aferição. Gate 19A aberto.
+
+
+## Handoff 19A.5b.1
+
+Correção de tipos da fixture de includes e dependências físicas; produção inalterada. Ver [5ETOOLS_FUNCTIONAL_METADATA_DEPENDENCY_SCOPE.md](5ETOOLS_FUNCTIONAL_METADATA_DEPENDENCY_SCOPE.md). Próxima 19A.5c após Quality/fast.
