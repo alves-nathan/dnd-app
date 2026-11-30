@@ -68,7 +68,10 @@ function buildDependencyScope(manifest,records,rows){
     const paths=[...new Set(selected.map(r=>r.path))];
     if(paths.length===1){
      const path=paths[0],file=manifest.files.get(path),binding=approved.get(JSON.stringify([code,path]));
-     if(binding?.identityBasis==='unindexedPhysicalDeclaration'&&file?.indexCodes.length===0&&file.declarations.length===1&&file.declarations[0].code===d.code&&file.blob===binding.blob&&!file.metaIssues.length)target=path;
+     const declaration=file?.declarations.find(v=>v.index===binding?.declarationIndex&&v.code===d.code);
+     const physical=binding?.identityBasis==='unindexedPhysicalDeclaration'&&file?.indexCodes.length===0&&file.declarations.length===1&&file.declarations[0].code===d.code;
+     const partial=binding?.identityBasis==='partiallyIndexedPhysicalDeclaration'&&file?.indexCodes.length>0&&file.indexCodes.length<file.declarations.length&&declaration&&!file.indexCodes.some(v=>norm(v)===code);
+     if((physical||partial)&&file.blob===binding.blob&&!file.metaIssues.length)target=path;
     }
    }
    if(!target||!nodes.has(target)||!approved.has(JSON.stringify([code,target]))||selected.some(r=>r.path!==target||r.origin!=='homebrew')){

@@ -11,8 +11,12 @@ function inspectHomebrewSources(snapshot,inventory,commits,sourceDecisions){
  assert(snapshot.commit===commits.homebrew,'functionalHomebrewReviewStale');
  const candidates=new Map();
  const manifest=readBrewManifest(snapshot,{includeUnindexed:true}),declarations=new Map(),mainCodes=new Set(inventory.sources.filter(s=>s.origin==='main').map(s=>norm(s.code)));
- const allMainCodes=new Set(mainCodes);
- for(const selectionId of sourceDecisions.keys()){const [origin,code]=JSON.parse(selectionId);if(origin==='main'&&norm(code))allMainCodes.add(norm(code));}
+ const allMainCodes=new Set(mainCodes),brewSelectionCounts=new Map();
+ for(const selectionId of sourceDecisions.keys()){
+  const [origin,code]=JSON.parse(selectionId),normalized=norm(code);if(!normalized)continue;
+  if(origin==='main')allMainCodes.add(normalized);
+  if(origin==='homebrew')brewSelectionCounts.set(normalized,(brewSelectionCounts.get(normalized)||0)+1);
+ }
  for(const f of manifest.files.values())for(const d of f.declarations){
   const key=norm(d.code),rows=declarations.get(key)||[];rows.push({f,d});declarations.set(key,rows);
  }
@@ -24,18 +28,32 @@ function inspectHomebrewSources(snapshot,inventory,commits,sourceDecisions){
   // A physical recovery is allowed only for an exact, globally unique
   // single-source declaration absent from the generated index, with
   // matching explicit root evidence. It does not modify that index.
-  let recovered=false;
-  if(!idx.length&&decl.length===1&&f.indexCodes.length===0&&f.declarations.length===1&&d.code===exactCode&&!f.metaIssues.length&&!allMainCodes.has(code)){
-   const raw=snapshot.readJson(f.path);
-   recovered=Object.entries(raw).some(([kind,values])=>!kind.startsWith('_')&&Array.isArray(values)&&values.some(v=>(v?.source??(kind==='magicvariant'?v?.inherits?.source:null))===exactCode));
+  let identityBasis;
+  if(decl.length===1&&d.code===exactCode&&!f.metaIssues.length&&!allMainCodes.has(code)&&brewSelectionCounts.get(code)===1){
+   // A second, independently declared source can be missing from the
+   // generated index even though its file is already scanned. Require
+   // every existing index entry in that file to have an exact, globally
+   // unique declaration in the same file. Never repair a wrong path,
+   // merge case aliases, or authorize shared metadata.
+   const physical=!idx.length&&f.indexCodes.length===0&&f.declarations.length===1;
+   const partial=!idx.length&&f.indexCodes.length>0&&f.indexCodes.length<f.declarations.length&&
+    f.declarations.every(v=>(declarations.get(norm(v.code))||[]).length===1)&&
+    f.indexCodes.every(v=>{
+     const entries=manifest.indexed.get(norm(v))||[],matches=declarations.get(norm(v))||[];
+     return entries.length===1&&entries[0].path===f.path&&entries[0].code===v&&matches.length===1&&matches[0].f.path===f.path&&matches[0].d.code===v&&!allMainCodes.has(norm(v));
+    });
+   if(physical||partial){
+    const raw=snapshot.readJson(f.path);
+    if(Object.entries(raw).some(([kind,values])=>!kind.startsWith('_')&&Array.isArray(values)&&values.some(v=>(v?.source??(kind==='magicvariant'?v?.inherits?.source:null))===exactCode)))identityBasis=physical?'unindexedPhysicalDeclaration':'partiallyIndexedPhysicalDeclaration';
+   }
   }
-  if(!recovered&&(idx.length!==1||decl.length!==1))reasons.push('ambiguousOrMissingDeclaration');
-  if(mainCodes.has(code))reasons.push('mainNamespaceCollision');
-  if(!recovered&&f&&(idx[0]?.path!==f.path||idx[0]?.code!==d.code||d.code!==exactCode))reasons.push('indexDeclarationMismatch');
+  if(!identityBasis&&(idx.length!==1||decl.length!==1))reasons.push('ambiguousOrMissingDeclaration');
+  if(allMainCodes.has(code))reasons.push('mainNamespaceCollision');
+  if(!identityBasis&&f&&(idx[0]?.path!==f.path||idx[0]?.code!==d.code||d.code!==exactCode))reasons.push('indexDeclarationMismatch');
   if(f?.metaIssues.length)reasons.push('fileMetadataInvalid');
   if(reasons.length){candidates.set(selectionId,{selectionId,sourceId:id,status:'identityPending',reasons});continue;}
-  const fingerprint=digest({commits:{main:commits.main,homebrew:commits.homebrew},path:f.path,blob:f.blob,source:d.metadata,metaEdition:f.edition,licenseHints:[...f.licenseHints,...d.licenseHints],...(recovered?{identityBasis:'unindexedPhysicalDeclaration'}:{})});
-  candidates.set(selectionId,{selectionId,sourceId:id,status:'reviewRequired',path:f.path,blob:f.blob,declarationIndex:d.index,fingerprint,editionCandidate:f.editionCandidate,sourceMetadata:d.metadata,licenseHints:[...f.licenseHints,...d.licenseHints],dependencies:f.dependencies,fileDeclarationCount:f.declarations.length,fileIndexCount:f.indexCodes.length,...(recovered?{identityBasis:'unindexedPhysicalDeclaration'}:{}),
+  const fingerprint=digest({commits:{main:commits.main,homebrew:commits.homebrew},path:f.path,blob:f.blob,source:d.metadata,metaEdition:f.edition,licenseHints:[...f.licenseHints,...d.licenseHints],...(identityBasis?{identityBasis}:{})});
+  candidates.set(selectionId,{selectionId,sourceId:id,status:'reviewRequired',path:f.path,blob:f.blob,declarationIndex:d.index,fingerprint,editionCandidate:f.editionCandidate,sourceMetadata:d.metadata,licenseHints:[...f.licenseHints,...d.licenseHints],dependencies:f.dependencies,fileDeclarationCount:f.declarations.length,fileIndexCount:f.indexCodes.length,...(identityBasis?{identityBasis}:{}),
    ...(f.indexCodes.length===1&&f.declarations.length===1?{fileMetadataFingerprint:digest(snapshot.readJson(f.path)._meta)}:{})});
  }
  return candidates;

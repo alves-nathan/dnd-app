@@ -66,3 +66,37 @@ test('recovers exact unique unindexed physical declarations without modifying up
  f.data[other]=JSON.parse(JSON.stringify(f.data[path]));f.snapshot.files.set(other,'e'.repeat(40));
  expect(inspect().status).toBe('identityPending');
 });
+
+test('recovers an omitted declaration in a partially indexed file, only from exact unique physical evidence',()=>{
+ const {inspectHomebrewSources}=require('../../scripts/5etools/functional-homebrew-review');
+ const f=fixture(),extra={json:'EXTRA',full:'Extra'},selected=JSON.stringify(['homebrew','EXTRA']);
+ f.scope.set(selected,'include');
+ f.data[path]._meta.sources.push(extra);
+ f.data[path].spell.push({name:'Extra spell',source:'EXTRA'});
+ const inspect=()=>inspectHomebrewSources(f.snapshot,f.inventory,commits,f.scope).get(selected);
+ const candidate=inspect();
+ expect(candidate).toMatchObject({status:'reviewRequired',identityBasis:'partiallyIndexedPhysicalDeclaration',path,blob,declarationIndex:1,fileDeclarationCount:2,fileIndexCount:1});
+ expect(candidate.fileMetadataFingerprint).toBeUndefined();
+ expect(f.data['_generated/index-sources.json']).toEqual({FIX:path});
+ const approval={...f.approval,sourceId:sourceId('EXTRA'),fingerprint:candidate.fingerprint};
+ const bindings=buildHomebrewReviewBindings(f.snapshot,f.inventory,commits,f.scope,[approval]);
+ expect(reviewForRow({...f.row,sourceId:selected,lane:'resolverEntity'},bindings)).toMatchObject({identityBasis:'partiallyIndexedPhysicalDeclaration'});
+ expect(reviewForRow({...f.row,sourceId:selected,kind:'_meta',rootArray:false,attribution:'uniqueIndexedFile'},bindings)).toBeNull();
+ expect(buildHomebrewReviewBindings(f.snapshot,f.inventory,commits,f.scope).size).toBe(0);
+ f.scope.set(JSON.stringify(['homebrew','extra']),'include');
+ expect(inspect().status).toBe('identityPending');
+ f.scope.delete(JSON.stringify(['homebrew','extra']));
+ f.scope.set(JSON.stringify(['main','extra']),'include');
+ expect(inspect().status).toBe('identityPending');
+ f.scope.delete(JSON.stringify(['main','extra']));
+ f.data[path].spell[1].source='OTHER';
+ expect(inspect().status).toBe('identityPending');
+ f.data[path].spell[1].source='EXTRA';
+ f.data['_generated/index-sources.json'].WRONG=path;
+ expect(inspect().status).toBe('identityPending');
+ delete f.data['_generated/index-sources.json'].WRONG;
+ const other='spell/other.json';
+ f.data[other]={_meta:{sources:[extra]},spell:[{name:'Duplicate',source:'EXTRA'}]};
+ f.snapshot.files.set(other,'e'.repeat(40));
+ expect(inspect().status).toBe('identityPending');
+});
