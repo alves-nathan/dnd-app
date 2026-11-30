@@ -591,3 +591,8 @@ Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md](5ETOOLS_FUNCTIONAL_INCREMENTAL_P
 ## Handoff 19A.5e
 
 Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md](5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md). Impacto tipado obrigatório em novos pacotes v2 e raw com par de snapshots; recomputação no destino. Próxima 19A.5f: ensaio incremental real dedicado. Gate 19A aberto.
+
+
+## Handoff 19A.5e.1
+
+Correção de fixture Main no ensaio incremental raw; projeção upstreamSpell conforme conversor real. Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md](5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md). Próxima 19A.5f após Quality/fast.

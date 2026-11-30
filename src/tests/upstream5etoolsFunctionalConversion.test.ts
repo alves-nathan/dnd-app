@@ -154,7 +154,9 @@ test('binds typed and raw impact to both independently verified builds and rejec
   const rows=body.rows.map(r=>r.lane==='resolverEntity'?{...r,valueFingerprint:digest(r.origin==='main'?raw[r.index]:brewRaw[r.index])}:r);
   const pb={...body,rows},plan={...pb,fingerprint:digest(pb)};
   const item=makeItem(0,'a');
-  Object.assign(item.payload,{mechanics:{upstreamSpellRecord:raw[0]}});
+  // Main spells preserve the parsed entries under upstreamSpell, the
+  // canonical field consumed by inlineEdges (not the Brew raw-copy field).
+  Object.assign(item.payload,{mechanics:{upstreamSpell:{entries:raw[0].entries}}});
   f.runs[0].result.packs[0]=pack('pack-a',[item,makeItem(2,'stable')]);
   const result=assembleReviewConversion(plan,f.runs,stageImportV3);
   const snapshots={main:{commit:main,files:new Map([[file,blob]]),readJson:()=>({spell:raw})},homebrew:{commit:homebrew,files:new Map([[file,blob]]),readJson:()=>({spell:brewRaw})}};
@@ -166,7 +168,7 @@ test('binds typed and raw impact to both independently verified builds and rejec
   writePrivateReviewConversion(a.result,base,root);writePrivateReviewConversion(b.result,target,root);
   expect(()=>createIncrementalPackage(a.plan,base,b.plan,target,update,root,{beforeSnapshots:a.snapshots})).toThrow('functionalIncrementalPackageRawPairRequired');
   const contract=createIncrementalPackage(a.plan,base,b.plan,target,update,root,options);
-  expect(contract).toMatchObject({schemaVersion:'dnd-upstream-incremental-review-package.v2',impact:{rawVerification:'snapshotBound',typed:{summary:{canonicalOutputChanges:1}},raw:{summary:{changedOutputs:1,changedObservationSources:1}}}});
+  expect(contract).toMatchObject({schemaVersion:'dnd-upstream-incremental-review-package.v2',impact:{rawVerification:'snapshotBound',typed:{summary:{canonicalOutputChanges:1}},raw:{summary:{changedOutputs:1,changedObservationSources:1,observationLocations:{added:1,unchanged:1}}}}});
   expect(()=>applyIncrementalPackage(a.plan,base,b.plan,update,out,root)).toThrow('functionalIncrementalPackageRawPairRequired');
   const applied=applyIncrementalPackage(a.plan,base,b.plan,update,out,root,options);
   expect(applied).toMatchObject({impactVerified:true,impact:contract.impact,manifestFingerprint:b.result.manifest.fingerprint});
