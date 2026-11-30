@@ -641,3 +641,8 @@ Ver [5ETOOLS_FUNCTIONAL_CREATURE_SCALE_BATCH.md](5ETOOLS_FUNCTIONAL_CREATURE_SCA
 ## Handoff 19A.5n
 
 Ver [5ETOOLS_FUNCTIONAL_ITEM_SCALE_BATCH.md](5ETOOLS_FUNCTIONAL_ITEM_SCALE_BATCH.md). Coorte criaturas aprovada; evidência editorial de publicação preservada sem alias; nova coorte de itens. Próxima 19A.5o: aferição, bloqueios comprovados e escala. Gate 19A aberto.
+
+
+## Handoff 19A.5o
+
+Ver [5ETOOLS_FUNCTIONAL_FEATURE_SPELL_SCALE_BATCH.md](5ETOOLS_FUNCTIONAL_FEATURE_SPELL_SCALE_BATCH.md). Correção editorial de criaturas comprovada; expansão conjunta de features e magias sob orçamento compartilhado. Próxima 19A.5p: aferição e bloqueios de acesso/owner. Gate 19A aberto.

@@ -288,4 +288,21 @@ function prepareCreatureScaleBatch(draft,worksheet,priorIds,options){
 function prepareItemScaleBatch(draft,worksheet,priorIds,options){
  return prepareFamilyScaleBatch(draft,worksheet,priorIds,['item','baseitem','magicvariant'],'Item',options);
 }
-module.exports={prepareRehearsalBatch,prepareMainDependencyBatch,prepareMultiSourceBatch,prepareDependencyClosureBatch,preparePartialIndexBatch,prepareClassScaleBatch,prepareCreatureScaleBatch,prepareItemScaleBatch};
+// Split the next scale workload across two families without doubling the
+// previous milestone's root budget. Reserve complete files between families.
+function prepareFeatureSpellScaleBatch(draft,worksheet,priorIds,{maxSourcesPerEra=32,maxRootRowsPerEra=2000}={}){
+ assert(Number.isSafeInteger(maxSourcesPerEra)&&maxSourcesPerEra>=0&&Number.isSafeInteger(maxRootRowsPerEra)&&maxRootRowsPerEra>=0,'functionalRehearsalBatchBudgetInvalid');
+ const featureOptions={maxSourcesPerEra:Math.ceil(maxSourcesPerEra/2),maxRootRowsPerEra:Math.ceil(maxRootRowsPerEra/2)};
+ const spellOptions={maxSourcesPerEra:Math.floor(maxSourcesPerEra/2),maxRootRowsPerEra:Math.floor(maxRootRowsPerEra/2)};
+ const prior=new Set(priorIds);
+ const features=prepareFamilyScaleBatch(draft,worksheet,prior,['feat','optionalfeature'],'Feature',featureOptions);
+ const spells=prepareFamilyScaleBatch(draft,worksheet,new Set([...prior,...features.selected.map(c=>c.selectionId)]),['spell'],'Spell',spellOptions);
+ const selected=[...features.selected,...spells.selected];
+ const byEra=Object.fromEntries(['2014','2024'].map(era=>{
+  const f=features.summary.byEra[era],s=spells.summary.byEra[era];
+  return [era,{selected:f.selected+s.selected,rootRows:f.rootRows+s.rootRows,featureRows:f.familyRows,spellRows:s.familyRows}];
+ }));
+ assert(new Set(selected.map(c=>c.selectionId)).size===selected.length&&new Set(selected.map(c=>c.path)).size===selected.length&&Object.values(byEra).every(t=>t.selected<=maxSourcesPerEra&&t.rootRows<=maxRootRowsPerEra),'functionalRehearsalBatchBudgetInvalid');
+ return {selected,summary:{byEra,features:features.summary,spells:spells.summary,additionalSources:selected.length,maxSourcesPerEra,maxRootRowsPerEra},scope:'disposableFeatureSpellScaleBatchOnly',runtimeEligible:false,executable:false};
+}
+module.exports={prepareRehearsalBatch,prepareMainDependencyBatch,prepareMultiSourceBatch,prepareDependencyClosureBatch,preparePartialIndexBatch,prepareClassScaleBatch,prepareCreatureScaleBatch,prepareItemScaleBatch,prepareFeatureSpellScaleBatch};

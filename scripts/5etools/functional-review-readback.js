@@ -124,7 +124,7 @@ function run(args){
  assert(args.length===6||args.length===7,'functionalReadbackUsageInvalid');
  const [mainDir,brewDir,draftPath,selectionPath,dir,out,pendingFile]=args,root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json');
  const read=p=>JSON.parse(fs.readFileSync(p,'utf8')),draft=read(draftPath),doc=read(selectionPath);
- const main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);verifyPinnedInputs(main,brew);
+ const main=openSnapshot(mainDir,lock.main.commit,{batchJson:true}),brew=openSnapshot(brewDir,lock.homebrew.commit,{batchJson:true});verifyPinnedInputs(main,brew);
  assert(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===draft.commits.application,'functionalReadbackApplicationCommitMismatch');
  execFileSync('git',['-C',root,'diff','--quiet','HEAD','--'],{stdio:'ignore'});
  const inventory=buildInventory(main,brew,lock.asOf),selection=doc.selection??doc;
