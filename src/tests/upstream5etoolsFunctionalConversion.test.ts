@@ -122,7 +122,7 @@ test('materializes a private incremental review package and reconstructs exact t
  try{
   writePrivateReviewConversion(before,base,root);writePrivateReviewConversion(after,target,root);
   const contract=createIncrementalPackage(f.plan,base,f.plan,target,update,root);
-  expect(contract.summary).toEqual({reuse:1,payload:1,removed:1,targetFiles:2});
+  expect(contract.summary).toEqual({reuse:1,rebind:0,payload:1,removed:1,targetFiles:2});
   expect(contract).toMatchObject({runtimeEligible:false,executable:false,semanticClosure:'notEstablished'});
   expect(fs.readdirSync(update)).toHaveLength(3);
   expect(JSON.stringify(publicSummary(contract))).not.toContain('replacement');
@@ -168,7 +168,7 @@ test('binds typed and raw impact to both independently verified builds and rejec
   writePrivateReviewConversion(a.result,base,root);writePrivateReviewConversion(b.result,target,root);
   expect(()=>createIncrementalPackage(a.plan,base,b.plan,target,update,root,{beforeSnapshots:a.snapshots})).toThrow('functionalIncrementalPackageRawPairRequired');
   const contract=createIncrementalPackage(a.plan,base,b.plan,target,update,root,options);
-  expect(contract).toMatchObject({schemaVersion:'dnd-upstream-incremental-review-package.v2',impact:{rawVerification:'snapshotBound',typed:{summary:{canonicalOutputChanges:1}},raw:{summary:{changedOutputs:1,changedObservationSources:1,observationLocations:{added:1,unchanged:1}}}}});
+  expect(contract).toMatchObject({schemaVersion:'dnd-upstream-incremental-review-package.v3',impact:{rawVerification:'snapshotBound',typed:{summary:{canonicalOutputChanges:1}},raw:{summary:{changedOutputs:1,changedObservationSources:1,observationLocations:{added:1,unchanged:1}}}}});
   expect(()=>applyIncrementalPackage(a.plan,base,b.plan,update,out,root)).toThrow('functionalIncrementalPackageRawPairRequired');
   const applied=applyIncrementalPackage(a.plan,base,b.plan,update,out,root,options);
   expect(applied).toMatchObject({impactVerified:true,impact:contract.impact,manifestFingerprint:b.result.manifest.fingerprint});

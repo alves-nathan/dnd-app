@@ -436,3 +436,28 @@ test('retains recovered unindexed mechanics as non-executable pending reference 
  expect(referenceUsage({...base,kind:'spell',homebrewReview:undefined})).toBeNull();
  expect(referenceUsage({...base,kind:'spell',attribution:'uniqueIndexedFile'})).toBeNull();
 });
+
+test('incremental v3 reconstructs unchanged reference records with new plan bindings and carries changed content only',()=>{
+ const {createIncrementalPackage,applyIncrementalPackage}=require('../../scripts/5etools/functional-incremental-package');
+ const {compareReviewDirectories}=require('../../scripts/5etools/functional-review-reproduction');
+ const a=fixture(),before=assembleReviewConversion(a.plan,[],stageImportV3,buildReferencePacks(a.plan,a.inputs));
+ const changed=a.inputs.map(input=>input.descriptor.kind==='disease'?{descriptor:{...input.descriptor,valueFingerprint:digest({name:'Changed disease'})},value:{name:'Changed disease'}}:input);
+ const descriptors=new Map(changed.map(input=>[JSON.stringify([input.descriptor.origin,input.descriptor.path,input.descriptor.kind,input.descriptor.index]),input.descriptor]));
+ const {fingerprint,...oldBody}=a.plan,body={...oldBody,bindings:{...oldBody.bindings,scope:'new-scope'},rows:oldBody.rows.map(row=>descriptors.get(JSON.stringify([row.origin,row.path,row.kind,row.index]))??row)};
+ const plan={...body,fingerprint:digest(body)},after=assembleReviewConversion(plan,[],stageImportV3,buildReferencePacks(plan,changed));
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dnd-reference-rebind-')),base=path.join(dir,'base'),target=path.join(dir,'target'),update=path.join(dir,'update'),out=path.join(dir,'out'),bad=path.join(dir,'bad'),root=process.cwd();
+ try{
+  writePrivateReviewConversion(before,base,root);writePrivateReviewConversion(after,target,root);
+  const c=createIncrementalPackage(a.plan,base,plan,target,update,root);
+  expect(c).toMatchObject({schemaVersion:'dnd-upstream-incremental-review-package.v3',summary:{reuse:0,rebind:3,payload:1,removed:0,targetFiles:4}});
+  expect(fs.readdirSync(update)).toHaveLength(3);
+  expect(applyIncrementalPackage(a.plan,base,plan,update,out,root)).toMatchObject({impactVerified:true,manifestFingerprint:after.manifest.fingerprint});
+  expect(compareReviewDirectories(target,out,plan).identicalBytes).toBe(true);
+  const altered=JSON.parse(JSON.stringify(c)),entry=altered.files.find((f:any)=>f.operation==='rebind');
+  entry.operation='payload';altered.summary.rebind--;altered.summary.payload++;
+  const {fingerprint:old,...forged}=altered;
+  fs.writeFileSync(path.join(update,'update.json'),JSON.stringify({...forged,fingerprint:digest(forged)}));
+  expect(()=>applyIncrementalPackage(a.plan,base,plan,update,bad,root)).toThrow('functionalIncrementalPackageBindingMismatch');
+  expect(fs.existsSync(bad)).toBe(false);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
