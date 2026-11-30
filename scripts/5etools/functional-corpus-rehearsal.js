@@ -121,7 +121,7 @@ function main(args){
    const {spawnSync}=require('node:child_process');
    const child=spawnSync(process.execPath,[path.join(__dirname,'functional-convert.js'),mainDir,brewDir,draftPath,selectionPath,second],{stdio:'ignore'});
    assert(!child.error&&child.status===2,'functionalReproductionSecondConversionFailed');
-   reproduction=require('./functional-review-reproduction').compareReviewDirectories(out,second,plan);
+   reproduction=require('./functional-review-reproduction').compareReviewDirectories(out,second,plan,{snapshots:{main,homebrew:brew}});
   }
   observe('auxiliaryDisposition');
   const {prepareAuxiliaryDisposition,applyAuxiliaryDisposition}=require('./functional-auxiliary-disposition');
@@ -152,7 +152,7 @@ function main(args){
   const {buildInitialCatalogContract,publicInitialCatalogSummary}=require('./functional-initial-catalog-contract');
   const candidate=buildInitialCatalogContract(plan,manifest,auxiliary,verified.dependencies);
   assert(candidate.readiness.status==='blocked'&&candidate.runtimeEligible===false&&candidate.inventory.canonicalItems===readback.items&&candidate.inventory.referenceRecords===readback.references,'functionalRehearsalInitialCatalogMismatch');
-  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',summary,readback,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},initialCatalog:publicInitialCatalogSummary(candidate),residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,neutralDisposition:neutralDisposition.summary,reproduction:reproduction?{files:reproduction.files,bytes:reproduction.bytes,identicalBytes:reproduction.identicalBytes,fingerprint:reproduction.fingerprint}:null,complete:false,runtimeEligible:false}));
+  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',summary,readback,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},initialCatalog:publicInitialCatalogSummary(candidate),residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,neutralDisposition:neutralDisposition.summary,reproduction:reproduction?{files:reproduction.files,bytes:reproduction.bytes,identicalBytes:reproduction.identicalBytes,rawReportVerified:!!reproduction.rawDependencies,fingerprint:reproduction.fingerprint}:null,complete:false,runtimeEligible:false}));
   // Staging failures must be visible to CI, but known coverage gaps are
   // reported rather than asserting a false completion gate.
   assert(manifest.validation.status==='stagingValid'&&readback.items>0&&readback.references>0,'functionalRehearsalStagingBlocked');

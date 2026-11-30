@@ -127,7 +127,7 @@ function run(args){
  const scopeQueue=require('./functional-scope-review-queue').buildScopeReviewQueue(plan,r.manifest);
  const attribution=require('./functional-attribution-worksheet').buildAttributionWorksheet(plan,r.manifest);
  const neutralSupport=require('./functional-neutral-support-evidence').buildNeutralSupportEvidence(plan,r.manifest,{main,homebrew:brew},attribution);
- require('./functional-homebrew-review-workflow').privateOutput(out,root,{pending:r.report,typedDependencies:r.dependencies,rawDependencies:r.rawDependencies,residual,scopeQueue,attribution,neutralSupport});
+ require('./functional-homebrew-review-workflow').privateOutput(out,root,{inputPlan:plan,pending:r.report,typedDependencies:r.dependencies,rawDependencies:r.rawDependencies,residual,scopeQueue,attribution,neutralSupport});
  console.log(JSON.stringify({...r.summary,residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary}));
 }
 module.exports={verifyReviewDirectory,buildPendingReport};

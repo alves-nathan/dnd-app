@@ -506,3 +506,8 @@ Ver [5ETOOLS_FUNCTIONAL_NEUTRAL_SUPPORT_EVIDENCE.md](5ETOOLS_FUNCTIONAL_NEUTRAL_
 ## Handoff 19A.4p
 
 Ver [5ETOOLS_FUNCTIONAL_NEUTRAL_SUPPORT_DISPOSITION.md](5ETOOLS_FUNCTIONAL_NEUTRAL_SUPPORT_DISPOSITION.md). Disposição explícita do suporte neutro vinculada ao snapshot; próxima 19A.4q: decisões locais e reprodução. Gate 19A aberto.
+
+
+## Handoff 19A.4q
+
+Ver [5ETOOLS_FUNCTIONAL_PRIVATE_REPRODUCTION_WORKFLOW.md](5ETOOLS_FUNCTIONAL_PRIVATE_REPRODUCTION_WORKFLOW.md). Reprodução com raw report e CLI privado; marker dedicado, full inclui reprodução. Próxima 19A.4r: confirmar execução dupla e decisões de escopo. Gate 19A aberto.
