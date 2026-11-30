@@ -121,8 +121,8 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots}={}){
  return {manifest:m,report,dependencies,...(rawDependencies?{rawDependencies}:{}),summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,pending:report.summary,typedDependencies:dependencies.summary,...(rawDependencies?{rawDependencies:rawDependencies.summary}:{}),referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
 }
 function run(args){
- assert(args.length===6,'functionalReadbackUsageInvalid');
- const [mainDir,brewDir,draftPath,selectionPath,dir,out]=args,root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json');
+ assert(args.length===6||args.length===7,'functionalReadbackUsageInvalid');
+ const [mainDir,brewDir,draftPath,selectionPath,dir,out,pendingFile]=args,root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json');
  const read=p=>JSON.parse(fs.readFileSync(p,'utf8')),draft=read(draftPath),doc=read(selectionPath);
  const main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);verifyPinnedInputs(main,brew);
  assert(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===draft.commits.application,'functionalReadbackApplicationCommitMismatch');
@@ -136,8 +136,10 @@ function run(args){
  const neutralSupport=require('./functional-neutral-support-evidence').buildNeutralSupportEvidence(plan,r.manifest,{main,homebrew:brew},attribution);
  const {worksheet}=require('./functional-homebrew-review-workflow').prepareReview(brew,inventory,draft,selection);
  const identityReconciliation=require('./functional-identity-reconciliation').buildIdentityReconciliation(plan,r.manifest,{main,homebrew:brew},worksheet);
- require('./functional-homebrew-review-workflow').privateOutput(out,root,{inputPlan:plan,pending:r.report,typedDependencies:r.dependencies,rawDependencies:r.rawDependencies,residual,scopeQueue,attribution,neutralSupport,identityReconciliation});
- console.log(JSON.stringify({...r.summary,residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,identityReconciliation:identityReconciliation.summary}));
+ const pendingMaterialization=pendingFile?require('./functional-pending-materialization').writePrivatePending(pendingFile,root,plan,r.manifest,{main,homebrew:brew},identityReconciliation):undefined;
+ if(pendingMaterialization)assert(pendingMaterialization.rows===r.report.summary.unpreservedRows,'functionalPendingMaterializationCoverageMismatch');
+ require('./functional-homebrew-review-workflow').privateOutput(out,root,{pendingMaterialization,inputPlan:plan,pending:r.report,typedDependencies:r.dependencies,rawDependencies:r.rawDependencies,residual,scopeQueue,attribution,neutralSupport,identityReconciliation});
+ console.log(JSON.stringify({...r.summary,residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,identityReconciliation:identityReconciliation.summary,pendingMaterialization}));
 }
 module.exports={verifyReviewDirectory,buildPendingReport};
 if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalReadbackFailed');process.exitCode=1;}}

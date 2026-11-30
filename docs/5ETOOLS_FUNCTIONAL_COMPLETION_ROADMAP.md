@@ -621,3 +621,8 @@ Ver [5ETOOLS_FUNCTIONAL_PARTIAL_INDEX_BATCH.md](5ETOOLS_FUNCTIONAL_PARTIAL_INDEX
 ## Handoff 19A.5j
 
 Ver [5ETOOLS_FUNCTIONAL_IDENTITY_RECONCILIATION.md](5ETOOLS_FUNCTIONAL_IDENTITY_RECONCILIATION.md). Coorte parcial sem candidatos reais; reconciliação de ocorrências Main/Brew por identidade e igualdade raw, sem alias. Próxima 19A.5k: tratamento explícito e cobertura pendente em escala. Gate 19A aberto.
+
+
+## Handoff 19A.5k
+
+Ver [5ETOOLS_FUNCTIONAL_PENDING_MATERIALIZATION.md](5ETOOLS_FUNCTIONAL_PENDING_MATERIALIZATION.md). Materialização privada de ocorrências selecionadas sem saída e vínculo de evidência de equivalência; ensaio real direcionado. Próxima 19A.5l: aferição e conversão de gaps em escala. Gate 19A aberto.
