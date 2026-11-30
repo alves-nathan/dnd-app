@@ -104,9 +104,12 @@ function main(args){
   const controls=worksheet.candidates.filter(c=>controlIds.has(c.selectionId)),controlReviewIds=new Set(controls.map(c=>c.sourceId));
   assert(controls.length===codes.length&&controls.every(c=>c.status==='reviewRequired'&&c.editionCandidate==='2014'),'functionalRehearsalBrewFixtureMismatch');
   assert(worksheet.counts.selected===owner.scope.sources.filter(s=>s.origin==='homebrew'&&s.source!==null).length,'functionalRehearsalOwnerScopeMismatch');
-  const decisions={...decisionsTemplate,decisions:decisionsTemplate.decisions.filter(d=>controlReviewIds.has(d.sourceId)).map(d=>({...d,approved:true,reviewer:'disposable-ci-fixture',evidence:'synthetic review gate test only',classification:'homebrew',rulesEra:'2014'}))};
+  const batch=require('./functional-homebrew-rehearsal-batch').prepareRehearsalBatch(draft,worksheet,controlIds);
+  const eras=new Map([...controls.map(c=>[c.sourceId,'2014']),...batch.selected.map(c=>[c.sourceId,c.rulesEra])]);
+  assert(eras.size===codes.length+batch.selected.length&&batch.selected.length>0,'functionalRehearsalBrewBatchMismatch');
+  const decisions={...decisionsTemplate,decisions:decisionsTemplate.decisions.filter(d=>eras.has(d.sourceId)).map(d=>({...d,approved:true,reviewer:'disposable-ci-fixture',evidence:'synthetic review gate test only; declared edition candidate',classification:'homebrew',rulesEra:eras.get(d.sourceId)}))};
   const approved=applyReview(brew,inventory,draft,selection,worksheet,decisions);
-  assert(approved.reviewSummary.approved===codes.length,'functionalRehearsalBrewFixtureMismatch');
+  assert(approved.reviewSummary.approved===eras.size,'functionalRehearsalBrewFixtureMismatch');
   selection.homebrewReviewDecisions=approved.selection.homebrewReviewDecisions;
   const draftPath=path.join(temp,'draft.json'),selectionPath=path.join(temp,'selection.json'),out=path.join(temp,'review');
   fs.writeFileSync(draftPath,JSON.stringify(draft),{flag:'wx',mode:0o600});
@@ -157,7 +160,7 @@ function main(args){
   const {buildInitialCatalogContract,publicInitialCatalogSummary}=require('./functional-initial-catalog-contract');
   const candidate=buildInitialCatalogContract(plan,manifest,auxiliary,verified.dependencies);
   assert(candidate.readiness.status==='blocked'&&candidate.runtimeEligible===false&&candidate.inventory.canonicalItems===readback.items&&candidate.inventory.referenceRecords===readback.references,'functionalRehearsalInitialCatalogMismatch');
-  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',ownerScope:{target:owner.ownerScope.target,sourceCounts:owner.scope.counts,brewReview:approved.reviewSummary},summary,readback,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},initialCatalog:publicInitialCatalogSummary(candidate),residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,neutralDisposition:neutralDisposition.summary,reproduction:reproduction?{files:reproduction.files,bytes:reproduction.bytes,identicalBytes:reproduction.identicalBytes,rawReportVerified:!!reproduction.rawDependencies,fingerprint:reproduction.fingerprint}:null,complete:false,runtimeEligible:false}));
+  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',ownerScope:{target:owner.ownerScope.target,sourceCounts:owner.scope.counts,brewReview:approved.reviewSummary,batch:batch.summary},summary,readback,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},initialCatalog:publicInitialCatalogSummary(candidate),residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,neutralDisposition:neutralDisposition.summary,reproduction:reproduction?{files:reproduction.files,bytes:reproduction.bytes,identicalBytes:reproduction.identicalBytes,rawReportVerified:!!reproduction.rawDependencies,fingerprint:reproduction.fingerprint}:null,complete:false,runtimeEligible:false}));
   // Staging failures must be visible to CI, but known coverage gaps are
   // reported rather than asserting a false completion gate.
   assert(manifest.validation.status==='stagingValid'&&readback.items>0&&readback.references>0,'functionalRehearsalStagingBlocked');

@@ -41,3 +41,21 @@ test('identity gaps remain visible and cannot be approved, output is exclusive a
   expect(()=>privateOutput(path.join(process.cwd(),'review-forbidden.json'),process.cwd(),worksheet)).toThrow('functionalReviewOutputMustBeOutsideRepository');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('selects bounded source cohorts independently by explicit edition and retains identity gaps',()=>{
+ const {prepareRehearsalBatch}=require('../../scripts/5etools/functional-homebrew-rehearsal-batch');
+ const {digest}=require('../../scripts/5etools/integrated-review');
+ const commits={main:'a',homebrew:'b',application:'c'};
+ const names=['A','B','C','D','E','F','G','H'];
+ const id=(name:string)=>JSON.stringify(['homebrew',name]);
+ const draft={fingerprint:'fixture',commits,sources:names.map(name=>({id:id(name),origin:'homebrew',source:name,observations:{resolverRows:name==='C'?9:2,otherRootRows:1}}))};
+ const candidate=(name:string,editionCandidate:string,extra:Record<string,unknown>={})=>({selectionId:id(name),sourceId:'fixture:'+name,path:name+'.json',status:'reviewRequired',editionCandidate,fileMetadataFingerprint:'meta',dependencies:[],...extra});
+ const body=JSON.parse(JSON.stringify({schemaVersion:'dnd-upstream-functional-review-worksheet.v1',commits,corpusFingerprint:draft.fingerprint,executable:false,candidates:[candidate('A','2014'),candidate('B','2024'),candidate('C','2014'),candidate('D','unknown'),candidate('E','2014',{dependencies:[{}]}),candidate('F','2014',{status:'identityPending',reasons:['mainNamespaceCollision']}),candidate('G','2014'),candidate('H','2024',{fileMetadataFingerprint:undefined})]}));
+ const w={...body,fingerprint:digest(body)},budget={maxSourcesPerEra:1,maxRootRowsPerEra:3};
+ const result=prepareRehearsalBatch(draft,w,new Set([id('A')]),budget);
+ expect(result.selected.map((c:any)=>[c.selectionId,c.rulesEra])).toEqual([[id('B'),'2024'],[id('G'),'2014']]);
+ expect(result.summary).toMatchObject({additionalSources:2,identityReasons:{mainNamespaceCollision:1},byEra:{'2014':{selected:1,rootRows:3},'2024':{selected:1,rootRows:3}}});
+ expect(result).toMatchObject({scope:'disposableConversionBatchOnly',runtimeEligible:false,executable:false});
+ expect(prepareRehearsalBatch(draft,w,new Set([id('A')]),budget)).toEqual(result);
+ expect(()=>prepareRehearsalBatch(draft,{...w,corpusFingerprint:'stale'},new Set(),budget)).toThrow('functionalRehearsalBatchBindingMismatch');
+});
