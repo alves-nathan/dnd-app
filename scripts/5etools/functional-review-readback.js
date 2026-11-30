@@ -127,14 +127,17 @@ function run(args){
  const main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);verifyPinnedInputs(main,brew);
  assert(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===draft.commits.application,'functionalReadbackApplicationCommitMismatch');
  execFileSync('git',['-C',root,'diff','--quiet','HEAD','--'],{stdio:'ignore'});
- const plan=buildFunctionalInputPlan(main,brew,buildInventory(main,brew,lock.asOf),draft,doc.selection??doc);
+ const inventory=buildInventory(main,brew,lock.asOf),selection=doc.selection??doc;
+ const plan=buildFunctionalInputPlan(main,brew,inventory,draft,selection);
  const r=verifyReviewDirectory(dir,plan,{snapshots:{main,homebrew:brew}});
  const residual=require('./functional-residual-inventory').buildResidualInventory(r.manifest);
  const scopeQueue=require('./functional-scope-review-queue').buildScopeReviewQueue(plan,r.manifest);
  const attribution=require('./functional-attribution-worksheet').buildAttributionWorksheet(plan,r.manifest);
  const neutralSupport=require('./functional-neutral-support-evidence').buildNeutralSupportEvidence(plan,r.manifest,{main,homebrew:brew},attribution);
- require('./functional-homebrew-review-workflow').privateOutput(out,root,{inputPlan:plan,pending:r.report,typedDependencies:r.dependencies,rawDependencies:r.rawDependencies,residual,scopeQueue,attribution,neutralSupport});
- console.log(JSON.stringify({...r.summary,residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary}));
+ const {worksheet}=require('./functional-homebrew-review-workflow').prepareReview(brew,inventory,draft,selection);
+ const identityReconciliation=require('./functional-identity-reconciliation').buildIdentityReconciliation(plan,r.manifest,{main,homebrew:brew},worksheet);
+ require('./functional-homebrew-review-workflow').privateOutput(out,root,{inputPlan:plan,pending:r.report,typedDependencies:r.dependencies,rawDependencies:r.rawDependencies,residual,scopeQueue,attribution,neutralSupport,identityReconciliation});
+ console.log(JSON.stringify({...r.summary,residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,identityReconciliation:identityReconciliation.summary}));
 }
 module.exports={verifyReviewDirectory,buildPendingReport};
 if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalReadbackFailed');process.exitCode=1;}}

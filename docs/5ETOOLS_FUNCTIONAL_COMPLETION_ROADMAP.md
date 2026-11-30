@@ -616,3 +616,8 @@ Ver [5ETOOLS_FUNCTIONAL_PARTIAL_INDEX_IDENTITY.md](5ETOOLS_FUNCTIONAL_PARTIAL_IN
 ## Handoff 19A.5i
 
 Ver [5ETOOLS_FUNCTIONAL_PARTIAL_INDEX_BATCH.md](5ETOOLS_FUNCTIONAL_PARTIAL_INDEX_BATCH.md). Coorte completa por arquivo parcialmente indexado; ensaio direcionado para aferir 19A.5h/5i. Próxima 19A.5j: aferição e identidades residuais. Gate 19A aberto.
+
+
+## Handoff 19A.5j
+
+Ver [5ETOOLS_FUNCTIONAL_IDENTITY_RECONCILIATION.md](5ETOOLS_FUNCTIONAL_IDENTITY_RECONCILIATION.md). Coorte parcial sem candidatos reais; reconciliação de ocorrências Main/Brew por identidade e igualdade raw, sem alias. Próxima 19A.5k: tratamento explícito e cobertura pendente em escala. Gate 19A aberto.
