@@ -104,7 +104,13 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots}={}){
   assert(p.id===f.packId&&Array.isArray(p.records)&&p.records.length===f.records,'functionalReadbackPackInvalid');references.push(p);
  }
  if(m.referenceValidation==='inputBound'){
-  const actual=validateReferencePacks(plan,references);
+  assert(m.physicalFallback===undefined||m.physicalFallback==='inputBound','functionalReadbackPhysicalFallbackInvalid');
+  const fallbackCoordinates=m.physicalFallback==='inputBound'?require('./functional-homebrew-physical-route').physicalFallbackCoordinates(plan,new Set(m.ledger.filter(l=>l.outputs.length).map(l=>l.coordinate))):undefined;
+  if(fallbackCoordinates)for(const k of fallbackCoordinates){
+   const l=ledger.get(k);
+   assert(l?.status==='homebrewPending'&&l.referenceOutput?.usage==='mechanicalReferencePending'&&!l.outputs.length,'functionalReadbackPhysicalFallbackInvalid');
+  }
+  const actual=validateReferencePacks(plan,references,{fallbackCoordinates});
   assert(actual.size===expectedRefs.size,'functionalReadbackReferenceMismatch');
   for(const [key,o] of actual){const match=expectedRefs.get(o.id);assert(match&&match.key===key&&digest(match.o)===digest(o),'functionalReadbackReferenceMismatch');}
  }else assert(m.referenceValidation==='notRun'&&!references.length&&!expectedRefs.size,'functionalReadbackReferenceMismatch');

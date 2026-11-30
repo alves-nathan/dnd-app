@@ -561,3 +561,8 @@ Ver [5ETOOLS_FUNCTIONAL_PHYSICAL_HOMEBREW_CONVERSION.md](5ETOOLS_FUNCTIONAL_PHYS
 ## Handoff 19A.4z
 
 Ver [5ETOOLS_FUNCTIONAL_MULTI_SOURCE_BATCH.md](5ETOOLS_FUNCTIONAL_MULTI_SOURCE_BATCH.md). 115 itens físicos adicionais; ampliação de coorte por arquivo multi-source completo. Próxima 19A.5a: includes e evidência de bloqueios físicos. Gate 19A aberto.
+
+
+## Handoff 19A.5a
+
+Ver [5ETOOLS_FUNCTIONAL_PHYSICAL_FALLBACK.md](5ETOOLS_FUNCTIONAL_PHYSICAL_FALLBACK.md). Preservação privada de raízes físicas bloqueadas, mantendo homebrewPending; ensaio real conjunto da coorte multi-source. Próxima 19A.5b: aferição, includes/otherSources e pacote incremental. Gate 19A aberto.

@@ -74,7 +74,7 @@ function auxiliaryRole(category){
   default:return 'unclassifiedReview';
  }
 }
-function referenceUsage(r){
+function referenceUsage(r,fallbackCoordinates){
  if(r.disposition!=='included')return null;
  if(r.origin==='homebrew'){
   // Only approved, explicitly attributed root records in the exact indexed
@@ -91,7 +91,7 @@ function referenceUsage(r){
    return null;
   }
   if(r.lane==='unscannedEntity'&&b.identityBasis==='unindexedPhysicalDeclaration'){
-   if(require('./functional-homebrew-physical-route').isRecoveredCanonicalRoot(r))return null;
+   if(require('./functional-homebrew-physical-route').isRecoveredCanonicalRoot(r))return fallbackCoordinates?.has(coordinate(r))?'mechanicalReferencePending':null;
    if(definitions.has(r.kind))return 'definitionSupport';
    if(consultation.has(r.kind))return 'consultation';
    // Preserve mechanics as pending reference evidence, not auxiliary discard.
@@ -132,17 +132,17 @@ function verifyPlan(plan){
  const {fingerprint,...body}=plan;
  assert(plan.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&plan.scope==='privateConversionInputs'&&plan.executable===false&&digest(body)===fingerprint,'functionalReferencePlanInvalid');
 }
-function recordFor(r,value,commit){
- const usage=referenceUsage(r);
+function recordFor(r,value,commit,fallbackCoordinates){
+ const usage=referenceUsage(r,fallbackCoordinates);
  assert(usage&&digest(value)===r.valueFingerprint,'functionalReferenceInputMismatch');
  const source=JSON.parse(r.sourceId);
  assert(Array.isArray(source)&&source.length===2&&source[0]===r.origin&&nonempty(source[1])&&sourceKey(r)===r.sourceId,'functionalReferenceSourceInvalid');
  assert(nonempty(r.path)&&!r.path.startsWith('/')&&!r.path.includes('\\')&&r.path.split('/').every(x=>x&&x!=='.'&&x!=='..')&&nonempty(r.kind)&&(r.rootArray===true&&Number.isSafeInteger(r.index)&&r.index>=0||usage==='auxiliaryPending'&&r.rootArray===false&&r.index===null),'functionalReferenceCoordinateInvalid');
- const provenance={origin:r.origin,commit,blob:r.blob,path:r.path,kind:r.kind,index:r.index,attribution:r.attribution??'unrecorded',inputFingerprint:r.valueFingerprint,...(r.origin==='homebrew'?{homebrewReview:clone(r.homebrewReview)}:{}),...(usage==='auxiliaryPending'?{lane:r.lane,rootArray:r.rootArray,auxiliaryCategory:auxiliaryCategory(r),auxiliaryRole:auxiliaryRole(auxiliaryCategory(r))}:{})};
+ const provenance={origin:r.origin,commit,blob:r.blob,path:r.path,kind:r.kind,index:r.index,attribution:r.attribution??'unrecorded',inputFingerprint:r.valueFingerprint,...(fallbackCoordinates?.has(coordinate(r))?{physicalConversionFallback:true}:{}),...(r.origin==='homebrew'?{homebrewReview:clone(r.homebrewReview)}:{}),...(usage==='auxiliaryPending'?{lane:r.lane,rootArray:r.rootArray,auxiliaryCategory:auxiliaryCategory(r),auxiliaryRole:auxiliaryRole(auxiliaryCategory(r))}:{})};
  return {id:'upstream:reference:'+digest([r.sourceId,coordinate(r)]),sourceId:r.sourceId,kind:r.kind,usage,title:titleOf(r,value),provenance,content:clone(value),activation:'review-required',mechanicallyExecutable:false};
 }
 function packId(sourceId,usage){return 'upstream:reference-pack:'+digest([sourceId,usage]);}
-function buildReferencePacks(plan,inputs){
+function buildReferencePacks(plan,inputs,{fallbackCoordinates}={}){
  verifyPlan(plan);
  const expected=new Map(),seen=new Set(),groups=new Map();
  for(const r of plan.rows){
@@ -151,8 +151,8 @@ function buildReferencePacks(plan,inputs){
  for(const {descriptor:r,value} of inputs){
   const k=coordinate(r),original=expected.get(k);
   assert(original&&original.disposition==='included'&&!seen.has(k)&&digest(original)===digest(r)&&digest(value)===r.valueFingerprint,'functionalReferenceInputMismatch');seen.add(k);
-  const usage=referenceUsage(r);if(!usage)continue;
-  const item=recordFor(r,value,plan.commits[r.origin]),key=JSON.stringify([r.sourceId,usage]);
+  const usage=referenceUsage(r,fallbackCoordinates);if(!usage)continue;
+  const item=recordFor(r,value,plan.commits[r.origin],fallbackCoordinates),key=JSON.stringify([r.sourceId,usage]);
   const g=groups.get(key)||{sourceId:r.sourceId,usage,records:[]};g.records.push(item);groups.set(key,g);
  }
  assert(seen.size===plan.rows.filter(r=>r.disposition==='included').length,'functionalReferenceSelectionIncomplete');
@@ -163,9 +163,9 @@ function buildReferencePacks(plan,inputs){
 }
 // Validate every output against its exact input descriptor, not merely the
 // self-declared pack checksum. Reconstruct record metadata from its raw value.
-function validateReferencePacks(plan,packs){
+function validateReferencePacks(plan,packs,{fallbackCoordinates}={}){
  verifyPlan(plan);
- const expected=new Map(plan.rows.filter(r=>referenceUsage(r)).map(r=>[coordinate(r),r]));
+ const expected=new Map(plan.rows.filter(r=>referenceUsage(r,fallbackCoordinates)).map(r=>[coordinate(r),r]));
  const seen=new Set(),ids=new Set(),packIds=new Set(),outputs=new Map();
  for(const pack of packs){
   const {fingerprint,...body}=pack;
@@ -173,7 +173,7 @@ function validateReferencePacks(plan,packs){
   packIds.add(pack.id);
   for(const item of pack.records){
    const k=coordinate(item.provenance),r=expected.get(k);
-   assert(r&&!seen.has(k)&&!ids.has(item.id)&&item.sourceId===pack.sourceId&&item.usage===pack.usage&&digest(item)===digest(recordFor(r,item.content,plan.commits[r.origin])),'functionalReferenceRecordInvalid');
+   assert(r&&!seen.has(k)&&!ids.has(item.id)&&item.sourceId===pack.sourceId&&item.usage===pack.usage&&digest(item)===digest(recordFor(r,item.content,plan.commits[r.origin],fallbackCoordinates)),'functionalReferenceRecordInvalid');
    seen.add(k);ids.add(item.id);
    outputs.set(k,{id:item.id,packId:pack.id,fingerprint:digest(item),usage:item.usage,...(item.usage==='auxiliaryPending'?{auxiliaryCategory:item.provenance.auxiliaryCategory,auxiliaryRole:item.provenance.auxiliaryRole}:{})});
   }
@@ -183,8 +183,8 @@ function validateReferencePacks(plan,packs){
 }
 // Pure offline consultation boundary. Only validated records, source and kind
 // filters, no HTML interpretation, no implicit runtime or grant activation.
-function createReferenceIndex(plan,packs){
- validateReferencePacks(plan,packs);
+function createReferenceIndex(plan,packs,options){
+ validateReferencePacks(plan,packs,options);
  const records=packs.flatMap(p=>p.records),byId=new Map(records.map(r=>[r.id,r]));
  const searchable=records.map(r=>({r,key:[r.title,r.kind,r.sourceId].join(' ').toLowerCase()}));
  return {

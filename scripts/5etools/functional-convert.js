@@ -53,7 +53,7 @@ function collectMainRuns(main,plan){
 }
 // Results from real converters are not trusted until their exact provenance
 // is joined to the input plan. Filtering never mutates the original packs.
-function assembleReviewConversion(plan,runs,validate,referencePacks=null){
+function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preservePhysicalFallback=false}={}){
  assert(plan?.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&plan.scope==='privateConversionInputs'&&plan.executable===false&&typeof validate==='function','functionalConversionInputsInvalid');
  const {fingerprint,...body}=plan;
  assert(digest(body)===fingerprint,'functionalConversionPlanInvalid');
@@ -134,7 +134,9 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null){
    }
   }
  }
- const referenceOutputs=referencePacks===null?new Map():validateReferencePacks(plan,referencePacks);
+ const fallbackCoordinates=preservePhysicalFallback?require('./functional-homebrew-physical-route').physicalFallbackCoordinates(plan,new Set(outputs.keys())):undefined;
+ assert(!preservePhysicalFallback||referencePacks!==null,'functionalPhysicalFallbackReferenceMissing');
+ const referenceOutputs=referencePacks===null?new Map():validateReferencePacks(plan,referencePacks,{fallbackCoordinates});
  const references=referencePacks??[];
  const ledger=[],pendingByOwner=Object.create(null);let auxiliaryEvidenceRecords=0;
  const counts={selected:0,excluded:0,sourcePending:0,sharedSupportPending:0,convertedReview:0,partialReview:0,conversionPending:0,homebrewPending:0,auxiliaryPending:0,validationBlocked:0,consultationReview:0,definitionSupportReview:0,mechanicalReferencePending:0,emittedItems:all.length,exportedItems:valid?all.length:0,referenceRecords:referenceOutputs.size};
@@ -149,7 +151,7 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null){
     switch(reference.usage){
      case 'consultation':status='consultationReview';break;
      case 'definitionSupport':status='definitionSupportReview';break;
-     case 'mechanicalReferencePending':status='mechanicalReferencePending';break;
+     case 'mechanicalReferencePending':status=fallbackCoordinates?.has(key)?'homebrewPending':'mechanicalReferencePending';break;
      case 'auxiliaryPending':status='auxiliaryPending';break;
      default:throw Error('functionalConversionReferenceUsageInvalid');
     }
@@ -167,7 +169,7 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null){
  const files=exported.map(pack=>({file:'pack-'+sha(pack.id)+'.v3.json',packId:pack.id,items:pack.items.length,sha256:sha(bytes(pack))}));
  const referenceFiles=references.map(pack=>({file:'reference-'+sha(pack.id)+'.json',packId:pack.id,records:pack.records.length,sha256:sha(bytes(pack))}));
  const coverage=require('./functional-coverage-report').buildCoverage(plan,ledger,counts);
- const manifest=seal({schemaVersion:'dnd-upstream-functional-conversion.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,corpus:plan.bindings.corpus,scope:plan.bindings.scope},converterStages:sorted(stages),counts,pendingReview:{auxiliaryEvidenceRecords,byOwner:pendingByOwner,complete:false},validation:{status:all.length?(valid?'stagingValid':'stagingBlocked'):'noOutputs',codes:validationCodes},files,referenceFiles,referenceValidation:referencePacks===null?'notRun':'inputBound',coverage,ledger,scope:'privateReviewPacksOnly',bootstrapRequired:true,activation:'review-required',runtimeEligible:false,complete:false,executable:false});
+ const manifest=seal({schemaVersion:'dnd-upstream-functional-conversion.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,corpus:plan.bindings.corpus,scope:plan.bindings.scope},converterStages:sorted(stages),counts,pendingReview:{auxiliaryEvidenceRecords,byOwner:pendingByOwner,complete:false},validation:{status:all.length?(valid?'stagingValid':'stagingBlocked'):'noOutputs',codes:validationCodes},files,referenceFiles,referenceValidation:referencePacks===null?'notRun':'inputBound',...(preservePhysicalFallback?{physicalFallback:'inputBound'}:{}),coverage,ledger,scope:'privateReviewPacksOnly',bootstrapRequired:true,activation:'review-required',runtimeEligible:false,complete:false,executable:false});
  return {manifest,packs:exported,referencePacks:references};
 }
 function convertSelectedCorpus(main,homebrew,inventory,draft,selection,validate,observe=()=>{}){
@@ -176,14 +178,20 @@ function convertSelectedCorpus(main,homebrew,inventory,draft,selection,validate,
  const plan=buildFunctionalInputPlan(main,homebrew,inventory,draft,selection);
  // Read the exact selected input values to verify the operational boundary.
  // The existing converters still need the immutable full Main snapshot for copy resolution.
- observe('referenceConversion');
- const references=buildReferencePacks(plan,readSelectedFunctionalInputs(main,homebrew,inventory,draft,selection,plan));
  observe('mechanicalConversion');
  const runs=collectMainRuns(main,plan);
  if(plan.rows.some(r=>r.origin==='homebrew'&&r.disposition==='included'&&(r.lane==='resolverEntity'||require('./functional-homebrew-physical-route').isRecoveredCanonicalRoot(r))))runs.push(require('./functional-homebrew-converter').collectFunctionalHomebrew(main,homebrew,plan,runs,validate));
  observe('mechanicalRuns',runs);
+ const emitted=new Set();
+ for(const run of runs)if(run.origin==='homebrew')for(const pack of run.result.packs)for(const item of pack.items){
+  const p=item.provenance,kind=JSON.parse(p.entityKey)[0];
+  emitted.add(coord('homebrew',p.path,kind,p.index));
+ }
+ const fallbackCoordinates=require('./functional-homebrew-physical-route').physicalFallbackCoordinates(plan,emitted);
+ observe('referenceConversion');
+ const references=buildReferencePacks(plan,readSelectedFunctionalInputs(main,homebrew,inventory,draft,selection,plan),{fallbackCoordinates});
  observe('jointStaging');
- return assembleReviewConversion(plan,runs,validate,references);
+ return assembleReviewConversion(plan,runs,validate,references,{preservePhysicalFallback:true});
 }
 function publicConversionSummary(m){
  return {schemaVersion:m.schemaVersion,commits:m.commits,counts:m.counts,pendingReview:m.pendingReview,coverage:m.coverage?{observed:m.coverage.observed,selected:m.coverage.selected,byFamily:m.coverage.byFamily}:undefined,validation:m.validation.status,packCount:m.files.length,referencePackCount:m.referenceFiles?.length??0,fingerprint:m.fingerprint,complete:false,runtimeEligible:false};

@@ -316,3 +316,44 @@ test('projects recovered unindexed roots without modifying the historical lane o
  const blocked=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);
  expect(blocked.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({index:0,code:'homebrewIdentityPending'})]));
 });
+
+test('preserves blocked recovered canonical roots as pending private references without hiding conversion failure',()=>{
+ const f=fixture(),raw=f.brewData[path].feat.slice(0,3);
+ f.brewData['_generated/index-sources.json']={};
+ f.brewData[path]._meta.sources=[{json:'FIX',full:'Fixture'}];
+ f.brewData[path].feat=raw;
+ f.brewData[path]._meta.includes={feat:['OTHER']};
+ const rows=f.body.rows.slice(0,3).map(row=>({...row,lane:'unscannedEntity',homebrewReview:{...row.homebrewReview,identityBasis:'unindexedPhysicalDeclaration'}}));
+ const body={...f.body,rows},plan={...body,fingerprint:digest(body)};
+ const run=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);
+ expect(run.result.packs).toEqual([]);
+ expect(run.result.diagnostics.filter((d:any)=>d.code==='homebrewFileDependencyPending')).toHaveLength(3);
+ const {physicalFallbackCoordinates}=require('../../scripts/5etools/functional-homebrew-physical-route');
+ const {buildReferencePacks,createReferenceIndex}=require('../../scripts/5etools/functional-reference-pack');
+ const {writePrivateReviewConversion}=require('../../scripts/5etools/functional-convert');
+ const {verifyReviewDirectory}=require('../../scripts/5etools/functional-review-readback');
+ const fallbackCoordinates=physicalFallbackCoordinates(plan,new Set());
+ const inputs=rows.map((descriptor,index)=>({descriptor,value:raw[index]}));
+ const references=buildReferencePacks(plan,inputs,{fallbackCoordinates});
+ const result=assembleReviewConversion(plan,[run],stageImportV3,references,{preservePhysicalFallback:true});
+ expect(result.manifest).toMatchObject({physicalFallback:'inputBound',counts:{homebrewPending:3,mechanicalReferencePending:0,referenceRecords:3,exportedItems:0},runtimeEligible:false});
+ expect(result.manifest.ledger.every((l:any)=>l.status==='homebrewPending'&&l.referenceOutput.usage==='mechanicalReferencePending'&&!l.outputs.length)).toBe(true);
+ const index=createReferenceIndex(plan,references,{fallbackCoordinates});
+ const found=index.search({usage:'mechanicalReferencePending'});
+ expect(found.total).toBe(3);
+ expect(index.get(found.results[0].id)).toMatchObject({mechanicallyExecutable:false,provenance:{physicalConversionFallback:true}});
+ expect(()=>assembleReviewConversion(plan,[run],stageImportV3,[],{preservePhysicalFallback:true})).toThrow('functionalReferenceCoverageMismatch');
+ const fs=require('node:fs'),os=require('node:os'),p=require('node:path'),dir=fs.mkdtempSync(p.join(os.tmpdir(),'dnd-physical-fallback-'));
+ try{
+  const out=p.join(dir,'review');
+  writePrivateReviewConversion(result,out,process.cwd());
+  const readback=verifyReviewDirectory(out,plan);
+  expect(readback.summary).toMatchObject({items:0,references:3,pending:{pendingRows:3,unpreservedRows:0}});
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+ // Once the blocking declaration is removed, canonical output replaces
+ // fallback evidence rather than creating duplicate mechanical records.
+ delete f.brewData[path]._meta.includes;
+ const ready=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);
+ expect(ready.result.counts.emitted).toBe(3);
+ expect(()=>assembleReviewConversion(plan,[ready],stageImportV3,references,{preservePhysicalFallback:true})).toThrow('functionalReferenceRecordInvalid');
+});
