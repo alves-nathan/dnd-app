@@ -92,3 +92,24 @@ test('reviews multi-source files as complete bounded groups without assigning sh
  expect(prepareMultiSourceBatch(draft,w,new Set(),{...budget,maxRootRowsPerEra:5}).selected).toEqual([]);
  expect(()=>prepareMultiSourceBatch(draft,{...w,corpusFingerprint:'stale'},new Set(),budget)).toThrow('functionalRehearsalBatchBindingMismatch');
 });
+
+test('selects bounded transitive dependency closure atomically and rejects cycles, missing kinds and edition conflicts',()=>{
+ const {prepareDependencyClosureBatch}=require('../../scripts/5etools/functional-homebrew-rehearsal-batch');
+ const commits={main:'a',homebrew:'b',application:'c'},id=(name:string)=>JSON.stringify(['homebrew',name]);
+ const names=['A','B','C','D','E','F','G','H','I'];
+ const draft={fingerprint:'fixture',commits,sources:names.map(name=>({id:id(name),origin:'homebrew',source:name,observations:{resolverRows:2,otherRootRows:1},coverage:{feat:{observed:2}}}))};
+ const dep=(code:string,kind='feat',field='dependencies')=>({code,kind,field});
+ const candidate=(name:string,dependencies:unknown[],era='2014')=>({selectionId:id(name),sourceId:'fixture:'+name,path:name+'.json',blob:'blob:'+name,status:'reviewRequired',editionCandidate:era,fileDeclarationCount:1,fileIndexCount:1,dependencies});
+ const body={schemaVersion:'dnd-upstream-functional-review-worksheet.v1',commits,corpusFingerprint:draft.fingerprint,executable:false,candidates:[candidate('A',[dep('B')]),candidate('B',[dep('C','feat','includes')]),candidate('C',[]),candidate('D',[dep('E')]),candidate('E',[dep('D')]),candidate('F',[dep('C','spell')]),candidate('G',[dep('H')]),candidate('H',[],'2024'),candidate('I',[dep('C','feat','otherSources')])]};
+ const w={...body,fingerprint:digest(body)},budget={maxFilesPerEra:3,maxRootRowsPerEra:9};
+ const result=prepareDependencyClosureBatch(draft,w,new Set(),budget);
+ expect(result.selected.map((c:any)=>c.selectionId)).toEqual(['C','B','A'].map(id));
+ expect(result.summary).toMatchObject({additionalSources:3,byEra:{'2014':{selectedConsumers:1,additionalFiles:3,additionalSources:3,rootRows:9}}});
+ expect(result).toMatchObject({scope:'disposableDependencyClosureBatchOnly',runtimeEligible:false,executable:false});
+ expect(prepareDependencyClosureBatch(draft,w,new Set(),budget)).toEqual(result);
+ const limited=prepareDependencyClosureBatch(draft,w,new Set(),{maxFilesPerEra:1,maxRootRowsPerEra:3});
+ expect(limited.selected).toEqual([]);
+ const prior=prepareDependencyClosureBatch(draft,w,new Set([id('C')]),{maxFilesPerEra:2,maxRootRowsPerEra:6});
+ expect(prior.selected.map((c:any)=>c.selectionId)).toEqual(['B','A'].map(id));
+ expect(()=>prepareDependencyClosureBatch(draft,{...w,corpusFingerprint:'stale'},new Set(),budget)).toThrow('functionalRehearsalBatchBindingMismatch');
+});

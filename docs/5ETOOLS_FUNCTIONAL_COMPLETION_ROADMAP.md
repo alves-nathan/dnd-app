@@ -576,3 +576,8 @@ Ver [5ETOOLS_FUNCTIONAL_METADATA_DEPENDENCY_SCOPE.md](5ETOOLS_FUNCTIONAL_METADAT
 ## Handoff 19A.5b.1
 
 Correção de tipos da fixture de includes e dependências físicas; produção inalterada. Ver [5ETOOLS_FUNCTIONAL_METADATA_DEPENDENCY_SCOPE.md](5ETOOLS_FUNCTIONAL_METADATA_DEPENDENCY_SCOPE.md). Próxima 19A.5c após Quality/fast.
+
+
+## Handoff 19A.5c
+
+Ver [5ETOOLS_FUNCTIONAL_DEPENDENCY_CLOSURE_BATCH.md](5ETOOLS_FUNCTIONAL_DEPENDENCY_CLOSURE_BATCH.md). Coorte transitivamente fechada por arquivo, com orçamento e preservação de controles; ensaio direcionado 19A.5b/5c. Próxima 19A.5d: aferição e materialização de pacote incremental. Gate 19A aberto.

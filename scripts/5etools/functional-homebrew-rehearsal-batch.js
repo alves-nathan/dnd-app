@@ -113,4 +113,84 @@ function prepareMultiSourceBatch(draft,worksheet,priorIds,{maxFilesPerEra=4,maxR
  }
  return {selected,summary:{byEra,additionalSources:selected.length,maxFilesPerEra,maxRootRowsPerEra},scope:'disposableMultiSourceBatchOnly',runtimeEligible:false,executable:false};
 }
-module.exports={prepareRehearsalBatch,prepareMainDependencyBatch,prepareMultiSourceBatch};
+// Select dependency-closed file groups as a single bounded unit. This is
+// CI review evidence, not a grant, metadata merge, or runtime closure.
+function prepareDependencyClosureBatch(draft,worksheet,priorIds,{maxFilesPerEra=6,maxRootRowsPerEra=500}={}){
+ const {fingerprint,...body}=worksheet;
+ assert(worksheet.schemaVersion==='dnd-upstream-functional-review-worksheet.v1'&&worksheet.corpusFingerprint===draft.fingerprint&&digest(worksheet.commits)===digest(draft.commits)&&digest(body)===fingerprint&&worksheet.executable===false,'functionalRehearsalBatchBindingMismatch');
+ assert(Number.isSafeInteger(maxFilesPerEra)&&maxFilesPerEra>=0&&Number.isSafeInteger(maxRootRowsPerEra)&&maxRootRowsPerEra>=0,'functionalRehearsalBatchBudgetInvalid');
+ const norm=v=>typeof v==='string'?v.trim().toLowerCase():'';
+ const sources=new Map(draft.sources.map(s=>[s.id,s])),registry=new Map(),groups=new Map(),candidates=new Map(),seen=new Set(),prior=new Set(priorIds);
+ for(const s of draft.sources){
+  const code=norm(s.source);if(!code)continue;
+  const list=registry.get(code)||[];list.push(s);registry.set(code,list);
+ }
+ for(const c of worksheet.candidates){
+  const s=sources.get(c.selectionId);
+  assert(s?.origin==='homebrew'&&s.source!==null&&!seen.has(c.selectionId),'functionalRehearsalBatchSourceMismatch');seen.add(c.selectionId);
+  if(c.status!=='reviewRequired'||!c.path||!['2014','2024'].includes(c.editionCandidate))continue;
+  candidates.set(c.selectionId,c);
+  const group=groups.get(c.path)||[];group.push(c);groups.set(c.path,group);
+ }
+ const valid=new Map();
+ for(const [path,list] of groups){
+  const first=list[0],era=first.editionCandidate,count=first.fileDeclarationCount,physical=first.identityBasis==='unindexedPhysicalDeclaration';
+  if(count!==list.length||list.some(c=>c.blob!==first.blob||c.editionCandidate!==era||c.fileDeclarationCount!==count||
+      c.fileIndexCount!==(physical?0:count)||c.identityBasis!==first.identityBasis||!Array.isArray(c.dependencies)||digest(c.dependencies)!==digest(first.dependencies)))continue;
+  if(physical&&count!==1)continue;
+  let rootRows=0;
+  for(const c of list){
+   const o=sources.get(c.selectionId).observations;
+   assert(Number.isSafeInteger(o.resolverRows)&&o.resolverRows>=0&&Number.isSafeInteger(o.otherRootRows)&&o.otherRootRows>=0,'functionalRehearsalBatchRowsInvalid');
+   if(!prior.has(c.selectionId))rootRows+=o.resolverRows+o.otherRootRows;
+  }
+  valid.set(path,{path,era,list,rootRows,dependencies:first.dependencies});
+ }
+ // The exact declared source and kind must exist. Historical coverage is
+ // intentionally conservative for unindexed provider kinds; such edges
+ // need later physical-kind evidence, not an inferred match.
+ function targets(g){
+  const result=new Set();
+  for(const d of g.dependencies){
+   if(!['dependencies','includes'].includes(d.field)||typeof d.kind!=='string')return null;
+   const matches=registry.get(norm(d.code))||[];
+   if(matches.length!==1||matches[0].source!==d.code||!(matches[0].coverage?.[d.kind]?.observed>0))return null;
+   const s=matches[0];
+   if(s.origin==='main')continue;
+   const c=candidates.get(s.id),provider=c&&valid.get(c.path);
+   if(!provider||provider.era!==g.era)return null;
+   if(provider.path!==g.path)result.add(provider.path);
+  }
+  return [...result].sort(cmp);
+ }
+ const selected=new Map(),byEra={'2014':{eligibleConsumers:0,selectedConsumers:0,additionalFiles:0,additionalSources:0,rootRows:0},'2024':{eligibleConsumers:0,selectedConsumers:0,additionalFiles:0,additionalSources:0,rootRows:0}},blocked={unresolvedOrCycle:0,budget:0};
+ function closure(root){
+  const visiting=new Set(),done=new Set(),ordered=[];
+  function visit(path){
+   if(done.has(path))return true;
+   if(visiting.has(path)||visiting.size>=32)return false;
+   const g=valid.get(path),deps=targets(g);
+   if(!deps)return false;
+   visiting.add(path);
+   for(const p of deps)if(!visit(p))return false;
+   visiting.delete(path);done.add(path);ordered.push(g);return true;
+  }
+  return visit(root.path)?ordered:null;
+ }
+ for(const g of [...valid.values()].sort((a,b)=>cmp(a.path,b.path))){
+  if(!g.dependencies.length||g.list.every(c=>prior.has(c.selectionId)||selected.has(c.selectionId)))continue;
+  const closed=closure(g);
+  if(!closed){blocked.unresolvedOrCycle++;continue;}
+  const t=byEra[g.era];t.eligibleConsumers++;
+  const fresh=closed.filter(f=>f.list.some(c=>!prior.has(c.selectionId)&&!selected.has(c.selectionId)));
+  const newRows=fresh.reduce((n,f)=>n+f.list.filter(c=>!prior.has(c.selectionId)&&!selected.has(c.selectionId)).reduce((m,c)=>{const o=sources.get(c.selectionId).observations;return m+o.resolverRows+o.otherRootRows;},0),0);
+  if(t.additionalFiles+fresh.length>maxFilesPerEra||t.rootRows+newRows>maxRootRowsPerEra){blocked.budget++;continue;}
+  t.selectedConsumers++;t.additionalFiles+=fresh.length;t.rootRows+=newRows;
+  for(const f of fresh)for(const c of f.list.sort((a,b)=>cmp(a.selectionId,b.selectionId))){
+   if(prior.has(c.selectionId)||selected.has(c.selectionId))continue;
+   selected.set(c.selectionId,{selectionId:c.selectionId,sourceId:c.sourceId,path:f.path,rulesEra:f.era});t.additionalSources++;
+  }
+ }
+ return {selected:[...selected.values()],summary:{byEra,blocked,additionalSources:selected.size,maxFilesPerEra,maxRootRowsPerEra},scope:'disposableDependencyClosureBatchOnly',runtimeEligible:false,executable:false};
+}
+module.exports={prepareRehearsalBatch,prepareMainDependencyBatch,prepareMultiSourceBatch,prepareDependencyClosureBatch};
