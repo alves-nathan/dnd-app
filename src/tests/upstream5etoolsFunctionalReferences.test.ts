@@ -402,3 +402,26 @@ test('preserves exact source-neutral Main support without changing selection or 
  value.pb=3;
  expect(()=>buildNeutralSupportEvidence(next,result.manifest,snapshots)).toThrow('functionalNeutralSupportInputMismatch');
 });
+
+test('requires explicit bound disposition for neutral support and never retires mechanical support as technical evidence',()=>{
+ const {prepareNeutralDisposition,applyNeutralDisposition}=require('../../scripts/5etools/functional-neutral-support-disposition');
+ const {plan,inputs}=fixture(),cr={_cr:'1',pb:2},sample={converterId:'fixture',format:'text',edition:'2024',text:'fixture'},file='data/msbcr.json',sampleFile='data/converter.json',blob='e'.repeat(40),sampleBlob='f'.repeat(40);
+ const base={...plan.rows[0],origin:'main',index:0,rootArray:true,lane:'otherCollection',sourceId:JSON.stringify(['main',null]),attribution:'unattributed',disposition:'sourcePending'};
+ const rows=[{...base,path:file,blob,kind:'cr',valueFingerprint:digest(cr)},{...base,path:sampleFile,blob:sampleBlob,kind:'converterSample',valueFingerprint:digest(sample)}];
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...rows]},next={...extended,fingerprint:digest(extended)};
+ const result=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs));
+ const snapshots={main:{commit:next.commits.main,files:new Map([[file,blob],[sampleFile,sampleBlob]]),readJson:(p:string)=>p===file?{cr:[cr]}:{converterSample:[sample]}}};
+ const {worksheet,decisionsTemplate}=prepareNeutralDisposition(next,result.manifest,snapshots);
+ const apply=(doc:any)=>applyNeutralDisposition(next,result.manifest,snapshots,worksheet,doc);
+ expect(apply(decisionsTemplate).summary).toMatchObject({observedPending:3,preserved:2,unclassified:1,undecidedRows:2,technicalEvidenceRows:0,requiredWorkRows:0});
+ const mechanical=worksheet.candidates.find((g:any)=>g.role==='mechanicalSupport'),technical=worksheet.candidates.find((g:any)=>g.role==='technicalEvidence');
+ const choose=(group:any,disposition:string)=>({...decisionsTemplate,decisions:[{groupId:group.groupId,rowFingerprint:group.rowFingerprint,disposition,reviewer:'fixture',reason:'explicit test only'}]});
+ expect(()=>apply(choose(mechanical,'retainTechnicalEvidence'))).toThrow('functionalNeutralDispositionNotAuthorized');
+ const report=apply(choose(technical,'retainTechnicalEvidence'));
+ expect(report.summary).toMatchObject({undecidedRows:1,technicalEvidenceRows:1,requiredWorkRows:0});
+ expect(report).toMatchObject({ownership:'notEstablished',semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false});
+ expect(apply(choose(mechanical,'requireMechanicalSupport')).summary.requiredWorkRows).toBe(1);
+ expect(()=>apply({...decisionsTemplate,worksheetFingerprint:'stale'})).toThrow('functionalNeutralDispositionDecisionsInvalid');
+ expect(result.manifest.counts.sourcePending).toBe(2);
+ expect(apply(choose(technical,'retainTechnicalEvidence'))).toEqual(report);
+});

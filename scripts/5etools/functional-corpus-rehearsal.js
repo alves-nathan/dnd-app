@@ -140,11 +140,19 @@ function main(args){
   assert(attribution.summary.rows===(scopeQueue.summary.byAction.identifySource||0)+(scopeQueue.summary.byAction.supportAttribution||0),'functionalRehearsalAttributionMismatch');
   const neutralSupport=require('./functional-neutral-support-evidence').buildNeutralSupportEvidence(plan,manifest,{main,homebrew:brew},attribution);
   assert(neutralSupport.summary.observedPending===attribution.summary.rows,'functionalRehearsalNeutralSupportMismatch');
+  const {prepareNeutralDisposition,applyNeutralDisposition}=require('./functional-neutral-support-disposition');
+  const {worksheet:neutralWorksheet,decisionsTemplate:neutralTemplate}=prepareNeutralDisposition(plan,manifest,{main,homebrew:brew},neutralSupport);
+  const neutralUnapproved=applyNeutralDisposition(plan,manifest,{main,homebrew:brew},neutralWorksheet,neutralTemplate);
+  const technical=neutralWorksheet.candidates.find(g=>g.role==='technicalEvidence');
+  assert(technical&&neutralUnapproved.summary.undecidedRows===neutralSupport.summary.preserved,'functionalRehearsalNeutralDispositionMismatch');
+  const neutralSynthetic={...neutralTemplate,decisions:neutralTemplate.decisions.map(d=>d.groupId===technical.groupId?{...d,disposition:'retainTechnicalEvidence',reviewer:'disposable-ci-fixture',reason:'synthetic retention test only'}:d)};
+  const neutralDisposition=applyNeutralDisposition(plan,manifest,{main,homebrew:brew},neutralWorksheet,neutralSynthetic);
+  assert(neutralDisposition.summary.technicalEvidenceRows===technical.rows.length&&neutralDisposition.runtimeEligible===false,'functionalRehearsalNeutralDispositionMismatch');
   observe('initialCatalogContract');
   const {buildInitialCatalogContract,publicInitialCatalogSummary}=require('./functional-initial-catalog-contract');
   const candidate=buildInitialCatalogContract(plan,manifest,auxiliary,verified.dependencies);
   assert(candidate.readiness.status==='blocked'&&candidate.runtimeEligible===false&&candidate.inventory.canonicalItems===readback.items&&candidate.inventory.referenceRecords===readback.references,'functionalRehearsalInitialCatalogMismatch');
-  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',summary,readback,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},initialCatalog:publicInitialCatalogSummary(candidate),residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,reproduction:reproduction?{files:reproduction.files,bytes:reproduction.bytes,identicalBytes:reproduction.identicalBytes,fingerprint:reproduction.fingerprint}:null,complete:false,runtimeEligible:false}));
+  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',summary,readback,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},initialCatalog:publicInitialCatalogSummary(candidate),residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,neutralDisposition:neutralDisposition.summary,reproduction:reproduction?{files:reproduction.files,bytes:reproduction.bytes,identicalBytes:reproduction.identicalBytes,fingerprint:reproduction.fingerprint}:null,complete:false,runtimeEligible:false}));
   // Staging failures must be visible to CI, but known coverage gaps are
   // reported rather than asserting a false completion gate.
   assert(manifest.validation.status==='stagingValid'&&readback.items>0&&readback.references>0,'functionalRehearsalStagingBlocked');
