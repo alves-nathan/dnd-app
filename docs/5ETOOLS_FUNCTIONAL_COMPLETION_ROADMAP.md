@@ -511,3 +511,8 @@ Ver [5ETOOLS_FUNCTIONAL_NEUTRAL_SUPPORT_DISPOSITION.md](5ETOOLS_FUNCTIONAL_NEUTR
 ## Handoff 19A.4q
 
 Ver [5ETOOLS_FUNCTIONAL_PRIVATE_REPRODUCTION_WORKFLOW.md](5ETOOLS_FUNCTIONAL_PRIVATE_REPRODUCTION_WORKFLOW.md). Reprodução com raw report e CLI privado; marker dedicado, full inclui reprodução. Próxima 19A.4r: confirmar execução dupla e decisões de escopo. Gate 19A aberto.
+
+
+## Handoff 19A.4r
+
+Ver [5ETOOLS_FUNCTIONAL_SCOPE_BATCH_POLICY.md](5ETOOLS_FUNCTIONAL_SCOPE_BATCH_POLICY.md). Reprodução privada aprovada; política Homebrew em lote vinculada ao corpus. Próxima: decisão de escopo do proprietário e conversão dos gaps. Gate 19A aberto.

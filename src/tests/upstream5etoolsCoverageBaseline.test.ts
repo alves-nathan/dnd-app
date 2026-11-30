@@ -136,6 +136,22 @@ describe('functional scope batch selection and legacy obligations',()=>{
   expect(prepareFunctionalSelection(d,{mainPolicy:'explicitOnly',mainSourceIds:[JSON.stringify(['main','XPHB'])],reason:'fixture'}).scope.counts).toEqual({included:1,excluded:0,pending:2});
   expect(digest(d)).toBe(before);
  });
+ test('requires explicit snapshot-bound batch policy for the remaining named Homebrew sources',()=>{
+  const draft=build(),{fingerprint,...body}=draft,extra={...draft.sources.find((s:any)=>s.origin==='homebrew'),id:JSON.stringify(['homebrew','EXTRA']),source:'EXTRA'},unknown={...extra,id:JSON.stringify(['homebrew',null]),source:null};
+  const next={...body,sources:[...body.sources,extra,unknown]},d={...next,fingerprint:digest(next)};
+  const brew=JSON.stringify(['homebrew','SECRET_BREW']),base={mainPolicy:'allObservedMain',reason:'fixture',homebrewPolicyReason:'fixture explicit batch',corpusFingerprint:d.fingerprint};
+  const all=prepareFunctionalSelection(d,{...base,homebrewPolicy:'allObservedHomebrew'});
+  expect(all.scope.counts).toEqual({included:4,excluded:0,pending:1});
+  expect(all.selection.decisions.find((x:any)=>x.sourceId===extra.id)).toMatchObject({disposition:'include',reason:base.homebrewPolicyReason});
+  const chosen=prepareFunctionalSelection(d,{...base,homebrewPolicy:'selectedHomebrewOnly',homebrewSourceIds:[brew]});
+  expect(chosen.scope.counts).toEqual({included:3,excluded:1,pending:1});
+  expect(chosen.selection.decisions.find((x:any)=>x.sourceId===extra.id)).toMatchObject({disposition:'exclude',reason:base.homebrewPolicyReason});
+  expect(chosen.selection.decisions.some((x:any)=>x.sourceId===unknown.id)).toBe(false);
+  expect(chosen.selection.homebrewReviewDecisions).toBeUndefined();
+  expect(()=>prepareFunctionalSelection(d,{...base,homebrewPolicy:'allObservedHomebrew',corpusFingerprint:'stale'})).toThrow('functionalBatchHomebrewPolicyBindingMismatch');
+  expect(()=>prepareFunctionalSelection(d,{...base,homebrewPolicy:'selectedHomebrewOnly',homebrewPolicyReason:''})).toThrow('functionalBatchHomebrewPolicyBindingMismatch');
+  expect(prepareFunctionalSelection(d,{...base,homebrewPolicy:'allObservedHomebrew',excludedSourceIds:[extra.id]}).scope.counts).toEqual({included:3,excluded:1,pending:1});
+ });
  test('preserves unmapped historical sources and prevents excluding required Main sources',()=>{
   const d=build(),required=JSON.stringify(['main','XPHB']);
   const row=(domain:string,sourceId:string|null,count:number,codes:string[])=>({domain,sourceId,count,codes,status:codes.length?'mainPublicationCandidate':'sourceMappingPending',migrationState:'preservePending',equivalence:'notEstablished'});

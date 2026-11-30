@@ -32,9 +32,13 @@ function reconcileFunctionalLegacySources(draft,history){
 }
 // Explicit batch selection is bound to a digest of the exact source set.
 // No wildcard for future snapshots; unknown sources remain pending.
-function prepareFunctionalSelection(draft,{mainPolicy,mainSourceIds=[],homebrewSourceIds=[],excludedSourceIds=[],reason}={},legacy){
+function prepareFunctionalSelection(draft,{mainPolicy,mainSourceIds=[],homebrewSourceIds=[],excludedSourceIds=[],reason,homebrewPolicy='explicitOnly',corpusFingerprint,homebrewPolicyReason}={},legacy){
  verify(draft);
  assert(['allObservedMain','explicitOnly'].includes(mainPolicy)&&Array.isArray(mainSourceIds)&&Array.isArray(homebrewSourceIds)&&Array.isArray(excludedSourceIds)&&text(reason),'functionalBatchSelectionInvalid');
+ assert(['explicitOnly','allObservedHomebrew','selectedHomebrewOnly'].includes(homebrewPolicy),'functionalBatchHomebrewPolicyInvalid');
+ // Bulk decisions must be explicitly tied to this exact draft. New upstream
+ // snapshots never inherit a blanket decision.
+ if(homebrewPolicy!=='explicitOnly')assert(corpusFingerprint===draft.fingerprint&&text(homebrewPolicyReason),'functionalBatchHomebrewPolicyBindingMismatch');
  const known=new Map(draft.sources.map(s=>[s.id,s]));
  const include=new Set(),exclude=new Set();
  for(const id of mainSourceIds){const s=known.get(id);assert(s?.origin==='main'&&s.source!==null&&!include.has(id),'functionalBatchMainInvalid');include.add(id);}
@@ -46,7 +50,13 @@ function prepareFunctionalSelection(draft,{mainPolicy,mainSourceIds=[],homebrewS
   assert(legacy.schemaVersion==='dnd-upstream-functional-legacy-source-review.v1'&&legacy.corpusFingerprint===draft.fingerprint&&digest(body)===fingerprint&&Array.isArray(legacy.requiredSourceIds),'functionalLegacyReviewInvalid');
   for(const id of legacy.requiredSourceIds){assert(known.has(id)&&!exclude.has(id),'functionalRequiredLegacySourceExcluded');include.add(id);}
  }
- const decisions=[...include].map(sourceId=>({sourceId,disposition:'include',reason})).concat([...exclude].map(sourceId=>({sourceId,disposition:'exclude',reason}))).sort((a,b)=>a.sourceId<b.sourceId?-1:a.sourceId>b.sourceId?1:0);
+ const bulk=new Set();
+ if(homebrewPolicy!=='explicitOnly')for(const s of draft.sources){
+  if(s.origin!=='homebrew'||s.source===null||include.has(s.id)||exclude.has(s.id))continue;
+  (homebrewPolicy==='allObservedHomebrew'?include:exclude).add(s.id);bulk.add(s.id);
+ }
+ const decision=(sourceId,disposition)=>({sourceId,disposition,reason:bulk.has(sourceId)?homebrewPolicyReason:reason});
+ const decisions=[...include].map(sourceId=>decision(sourceId,'include')).concat([...exclude].map(sourceId=>decision(sourceId,'exclude'))).sort((a,b)=>a.sourceId<b.sourceId?-1:a.sourceId>b.sourceId?1:0);
  const selection={schemaVersion:'dnd-upstream-functional-source-selection.v1',corpusFingerprint:draft.fingerprint,decisions};
  const scope=selectFunctionalCorpus(draft,selection);
  return {selection,scope,requiredLegacySources:legacy?.requiredSourceIds.length??null,selectionStatus:scope.counts.pending?'partial':'allSourcesDecided',executable:false};
