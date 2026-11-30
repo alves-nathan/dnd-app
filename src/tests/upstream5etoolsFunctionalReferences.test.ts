@@ -425,3 +425,13 @@ test('requires explicit bound disposition for neutral support and never retires 
  expect(result.manifest.counts.sourcePending).toBe(2);
  expect(apply(choose(technical,'retainTechnicalEvidence'))).toEqual(report);
 });
+
+test('retains recovered unindexed mechanics as non-executable pending reference evidence',()=>{
+ const {referenceUsage}=require('../../scripts/5etools/functional-reference-pack');
+ const base={origin:'homebrew',sourceId:JSON.stringify(['homebrew','FIX']),path:'spell/fixture.json',blob:'d'.repeat(40),rootArray:true,index:0,lane:'unscannedEntity',attribution:'explicitRecord',disposition:'included',homebrewReview:{path:'spell/fixture.json',blob:'d'.repeat(40),activation:'review-required',distribution:'blocked',classification:'homebrew',identityBasis:'unindexedPhysicalDeclaration'}};
+ expect(referenceUsage({...base,kind:'spell'})).toBe('mechanicalReferencePending');
+ expect(referenceUsage({...base,kind:'table'})).toBe('consultation');
+ expect(referenceUsage({...base,kind:'itemProperty'})).toBe('definitionSupport');
+ expect(referenceUsage({...base,kind:'spell',homebrewReview:undefined})).toBeNull();
+ expect(referenceUsage({...base,kind:'spell',attribution:'uniqueIndexedFile'})).toBeNull();
+});

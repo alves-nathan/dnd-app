@@ -546,3 +546,8 @@ Ver [5ETOOLS_FUNCTIONAL_CI_READ_OPTIMIZATION.md](5ETOOLS_FUNCTIONAL_CI_READ_OPTI
 ## Handoff 19A.4w
 
 Ver [5ETOOLS_FUNCTIONAL_MAIN_DEPENDENCY_BATCH.md](5ETOOLS_FUNCTIONAL_MAIN_DEPENDENCY_BATCH.md). CI reduzido para 9m35s, contagens equivalentes; coorte adicional com dependências explícitas Main. Próxima 19A.4x: aferição e identidade física. Gate 19A aberto.
+
+
+## Handoff 19A.4x
+
+Ver [5ETOOLS_FUNCTIONAL_UNINDEXED_HOMEBREW_IDENTITY.md](5ETOOLS_FUNCTIONAL_UNINDEXED_HOMEBREW_IDENTITY.md). Recuperação de declarações físicas únicas e preservação de raízes não indexadas como referência de review. Próxima 19A.4y: aferição e caminho canônico. Gate 19A aberto.

@@ -43,3 +43,26 @@ test('binds only exact nonarray metadata of a single indexed declaration',()=>{
  f.data['_generated/index-sources.json'].OTHER=path;
  expect(reviewForRow({...meta,valueFingerprint:digest(f.data[path]._meta)},run())).toBeNull();
 });
+
+test('recovers exact unique unindexed physical declarations without modifying upstream index or autoapproval',()=>{
+ const {inspectHomebrewSources}=require('../../scripts/5etools/functional-homebrew-review');
+ const f=fixture();delete f.data['_generated/index-sources.json'].FIX;
+ const inspect=()=>inspectHomebrewSources(f.snapshot,f.inventory,commits,f.scope).get(f.selected);
+ const candidate=inspect();
+ expect(candidate).toMatchObject({status:'reviewRequired',identityBasis:'unindexedPhysicalDeclaration',path,blob,editionCandidate:'2024'});
+ expect(candidate.fileMetadataFingerprint).toBeUndefined();
+ expect(f.data['_generated/index-sources.json']).toEqual({});
+ expect(buildHomebrewReviewBindings(f.snapshot,f.inventory,commits,f.scope).size).toBe(0);
+ expect(()=>buildHomebrewReviewBindings(f.snapshot,f.inventory,commits,f.scope,[f.approval])).toThrow('functionalHomebrewReviewStale');
+ const b=buildHomebrewReviewBindings(f.snapshot,f.inventory,commits,f.scope,[{...f.approval,fingerprint:candidate.fingerprint}]);
+ expect(reviewForRow(f.row,b)).toMatchObject({identityBasis:'unindexedPhysicalDeclaration',activation:'review-required'});
+ f.data[path].spell[0].source='OTHER';
+ expect(inspect().status).toBe('identityPending');
+ f.data[path].spell[0].source='FIX';
+ f.scope.set(JSON.stringify(['main','fix']),'include');
+ expect(inspect().status).toBe('identityPending');
+ f.scope.delete(JSON.stringify(['main','fix']));
+ const other='spell/other.json';
+ f.data[other]=JSON.parse(JSON.stringify(f.data[path]));f.snapshot.files.set(other,'e'.repeat(40));
+ expect(inspect().status).toBe('identityPending');
+});

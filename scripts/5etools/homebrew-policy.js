@@ -17,7 +17,7 @@ const physicalCandidateId=r=>'upstream:homebrew:'+r.kind+':'+digest(r.key);
 const scopeFor=id=>'homebrew-source:'+id;
 const result=(status,extra={})=>({status,...extra,activation:'review-required'});
 function push(map,k,v){const a=map.get(k)||[];a.push(v);map.set(k,a);}
-function readBrewManifest(snapshot){
+function readBrewManifest(snapshot,{includeUnindexed=false}={}){
   const index=snapshot.readJson('_generated/index-sources.json');
   if(!rec(index))throw Error('invalidHomebrewSourceIndex');
   const indexed=new Map(),files=new Map(),issues=dict();
@@ -26,6 +26,10 @@ function readBrewManifest(snapshot){
     push(indexed,norm(code),{code,path});
     if(!files.has(path))files.set(path,{path,blob:snapshot.files.get(path),indexCodes:[],declarations:[],dependencies:[],internalCopies:[],metaIssues:[],properties:[],licenseHints:[]});
     files.get(path).indexCodes.push(code);
+  }
+  if(includeUnindexed)for(const [path,blob] of snapshot.files){
+    // Tracked content directories only; do not interpret package or generated metadata as sources.
+    if(!files.has(path)&&validPath(path)&&/^[^_/][^/]*\/.+\.json$/.test(path))files.set(path,{path,blob,indexCodes:[],declarations:[],dependencies:[],internalCopies:[],metaIssues:[],properties:[],licenseHints:[]});
   }
   for(const f of files.values()){
     let j;try{j=snapshot.readJson(f.path);}catch{f.metaIssues.push('unreadableFile');continue;}

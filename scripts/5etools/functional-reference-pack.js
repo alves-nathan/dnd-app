@@ -90,6 +90,12 @@ function referenceUsage(r){
    if(consultation.has(r.kind))return 'consultation';
    return null;
   }
+  if(r.lane==='unscannedEntity'&&b.identityBasis==='unindexedPhysicalDeclaration'){
+   if(definitions.has(r.kind))return 'definitionSupport';
+   if(consultation.has(r.kind))return 'consultation';
+   // Preserve mechanics as pending reference evidence, not auxiliary discard.
+   return 'mechanicalReferencePending';
+  }
   if(r.lane==='otherCollection'&&fluff.has(r.kind))return 'consultation';
   if(['otherCollection','unscannedEntity'].includes(r.lane))return 'auxiliaryPending';
   return null;
