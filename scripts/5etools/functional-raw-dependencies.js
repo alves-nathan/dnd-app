@@ -66,13 +66,42 @@ function collectVersionEndpoints(plan,manifest,roots,items){
  }
  return {endpoints,pendingParentIdentity};
 }
+// Explicit Main-only source codes may be referenced by Brew, as in the
+// qualified conversion index. Never infer a default, or resolve a collision.
+// The registry includes unselected roots; lack of a Brew emission is not
+// evidence that a code is Main-only.
+function createRawNamespaceIndex(plan,index){
+ const norm=v=>typeof v==='string'?v.trim().toLowerCase():'';
+ const codes={main:new Set(),homebrew:new Set()};
+ for(const r of plan.rows){
+  if(typeof r.sourceId==='string'){
+   const [origin,source]=JSON.parse(r.sourceId);
+   assert(origin===r.origin&&Object.hasOwn(codes,origin),'functionalRawNamespaceSourceMismatch');
+   if(norm(source))codes[origin].add(norm(source));
+  }
+  for(const v of r.versions??[]){
+   if(typeof v.sourceId!=='string')continue;
+   const [origin,source]=JSON.parse(v.sourceId);
+   assert(origin===r.origin&&Object.hasOwn(codes,origin),'functionalRawNamespaceSourceMismatch');
+   if(norm(source))codes[origin].add(norm(source));
+  }
+ }
+ return {byId:index.byId,lookup(origin,kinds,target){
+  if(origin!=='homebrew')return index.lookup(origin,kinds,target);
+  const code=norm(target?.source);
+  if(code&&codes.main.has(code)&&codes.homebrew.has(code))return {status:'namespaceCollisionPending',namespaceBasis:'sourceCodeInBothOrigins'};
+  const local=index.lookup(origin,kinds,target);
+  if(local.status!=='missingUpstreamIdentity'||!code||!codes.main.has(code)||codes.homebrew.has(code))return local;
+  return {...index.lookup('main',kinds,target),targetOrigin:'main',namespaceBasis:'explicitMainOnlySource'};
+ }};
+}
 function buildRawDependencyReport(plan,manifest,packs,snapshots,referencePacks=[]){
  const {fingerprint:pf,...pb}=plan,{fingerprint:mf,...mb}=manifest;
  assert(plan.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&plan.executable===false&&digest(pb)===pf&&manifest.schemaVersion==='dnd-upstream-functional-conversion.v1'&&manifest.runtimeEligible===false&&digest(mb)===mf&&manifest.bindings.inputPlan===pf&&digest(manifest.commits)===digest(plan.commits),'functionalRawDependencyBindingMismatch');
  // Validate canonical IDs and fingerprints before using them as endpoints.
  const typed=require('./functional-typed-dependencies').buildTypedDependencyReport(manifest,packs);
  const items=packs.flatMap(p=>p.items),roots=selectedRootRecords(plan,snapshots),referenceEndpoints=collectReferenceEndpoints(plan,manifest,roots,referencePacks);
- const versions=collectVersionEndpoints(plan,manifest,roots,items),index=createReferenceIndex([...roots.records,...versions.endpoints.values()],items,{referenceEndpoints,versionEndpoints:versions.endpoints});
+ const versions=collectVersionEndpoints(plan,manifest,roots,items),index=createRawNamespaceIndex(plan,createReferenceIndex([...roots.records,...versions.endpoints.values()],items,{referenceEndpoints,versionEndpoints:versions.endpoints}));
  const edges=[],byStatus=Object.create(null),byFamily=Object.create(null);
  for(const item of items){
   const add=(family,e)=>{
@@ -88,8 +117,8 @@ function buildRawDependencyReport(plan,manifest,packs,snapshots,referencePacks=[
   for(const e of spellLists(item,index))add('structuredSpell',e);
  }
  edges.sort((a,b)=>cmp(a.fromId,b.fromId)||cmp(a.family,b.family)||cmp(a.path,b.path)||(a.start??-1)-(b.start??-1)||cmp(a.relation??'',b.relation??''));
- const summary={items:items.length,selectedRoots:roots.selectedRoots,indexedRoots:roots.records.length,invalidIdentity:roots.invalidIdentity,referenceEndpoints:referenceEndpoints.length,versionEndpoints:versions.endpoints.size,versionParentIdentityPending:versions.pendingParentIdentity,resolvedVersionIdentity:edges.filter(e=>e.status==='resolvedIdentity'&&versions.endpoints.has(e.targetId)).length,defaultVersionIdentityCandidate:edges.filter(e=>e.status==='defaultIdentityCandidate'&&versions.endpoints.has(e.targetId)).length,resolvedReferenceIdentity:edges.filter(e=>e.status==='resolvedReferenceIdentity').length,defaultReferenceIdentityCandidate:edges.filter(e=>e.status==='defaultReferenceIdentityCandidate').length,edges:edges.length,byStatus,byFamily,crossEra:edges.filter(e=>e.crossEra).length,resolvedIdentity:edges.filter(e=>e.status==='resolvedIdentity').length};
+ const summary={items:items.length,selectedRoots:roots.selectedRoots,indexedRoots:roots.records.length,invalidIdentity:roots.invalidIdentity,referenceEndpoints:referenceEndpoints.length,versionEndpoints:versions.endpoints.size,versionParentIdentityPending:versions.pendingParentIdentity,resolvedVersionIdentity:edges.filter(e=>e.status==='resolvedIdentity'&&versions.endpoints.has(e.targetId)).length,defaultVersionIdentityCandidate:edges.filter(e=>e.status==='defaultIdentityCandidate'&&versions.endpoints.has(e.targetId)).length,resolvedReferenceIdentity:edges.filter(e=>e.status==='resolvedReferenceIdentity').length,defaultReferenceIdentityCandidate:edges.filter(e=>e.status==='defaultReferenceIdentityCandidate').length,edges:edges.length,byStatus,byFamily,explicitMainNamespaceEdges:edges.filter(e=>e.namespaceBasis==='explicitMainOnlySource').length,explicitMainNamespaceResolved:edges.filter(e=>e.namespaceBasis==='explicitMainOnlySource'&&['resolvedIdentity','resolvedReferenceIdentity'].includes(e.status)).length,crossEra:edges.filter(e=>e.crossEra).length,resolvedIdentity:edges.filter(e=>e.status==='resolvedIdentity').length};
  const body={schemaVersion:'dnd-upstream-functional-raw-dependencies.v1',commits:plan.commits,inputPlan:pf,manifest:mf,typedDependencies:typed.fingerprint,scope:'selectedRootVersionCanonicalAndReferenceEndpointReview',summary,edges,semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};
 }
-module.exports={buildRawDependencyReport,selectedRootRecords};
+module.exports={buildRawDependencyReport,selectedRootRecords,createRawNamespaceIndex};

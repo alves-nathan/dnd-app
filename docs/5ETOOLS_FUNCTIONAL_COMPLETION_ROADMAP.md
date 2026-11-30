@@ -531,3 +531,8 @@ Corrigida fixture de fonte nula Main com origin coerente. Ensaio real do escopo 
 ## Handoff 19A.4t
 
 Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_SCALE_BATCH.md](5ETOOLS_FUNCTIONAL_HOMEBREW_SCALE_BATCH.md). Coortes limitadas por edição para expandir conversão real do escopo integral, sem aprovações reais. Próxima 19A.4u: aferição e correção dos bloqueios. Gate 19A aberto.
+
+
+## Handoff 19A.4u
+
+Ver [5ETOOLS_FUNCTIONAL_RAW_NAMESPACE_ROUTING.md](5ETOOLS_FUNCTIONAL_RAW_NAMESPACE_ROUTING.md). Coorte ampliada aprovada, readback raw reconhece referências explícitas Brew para fontes exclusivamente Main, sem resolver colisões/defaults. Próxima 19A.4v: aferição e identidade de fontes. Gate 19A aberto.

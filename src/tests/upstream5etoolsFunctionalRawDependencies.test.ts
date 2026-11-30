@@ -86,3 +86,38 @@ test('indexes an explicitly unnamed Main subrace using the existing functional i
  const result=selectedRootRecords(plan,snapshots);
  expect(result).toMatchObject({selectedRoots:2,invalidIdentity:1,records:[{key:identity('subrace',values[0],{allowUnnamedSubrace:true})}]});
 });
+
+test('raw namespace routing uses explicit Main-only codes, never falls back across collisions or unknown codes',()=>{
+ const {createRawNamespaceIndex}=require('../../scripts/5etools/functional-raw-dependencies');
+ const row=(origin:string,source:string,disposition='included')=>({origin,sourceId:JSON.stringify([origin,source]),disposition});
+ const plan={rows:[row('main','PHB'),row('main','COLLISION'),row('homebrew','collision','sourcePending'),row('homebrew','BREW'),{...row('main','PARENT'),versions:[{sourceId:JSON.stringify(['main','VERSION'])}]}]};
+ const calls:string[]=[];
+ const index=createRawNamespaceIndex(plan,{byId:new Map(),lookup:(origin:string,_kinds:string[],target:{source:string})=>{
+  calls.push(origin+':'+target.source);
+  return origin==='main'?{status:'resolvedIdentity',targetId:'main-fixture',targetEra:'2014'}:{status:'missingUpstreamIdentity'};
+ }});
+ const lookup=(source:string)=>index.lookup('homebrew',['spell'],{name:'Fixture',source});
+ expect(lookup('PHB')).toMatchObject({status:'resolvedIdentity',targetOrigin:'main',namespaceBasis:'explicitMainOnlySource'});
+ expect(lookup('VERSION')).toMatchObject({status:'resolvedIdentity',targetOrigin:'main'});
+ expect(lookup('COLLISION')).toMatchObject({status:'namespaceCollisionPending'});
+ expect(lookup('BREW')).toEqual({status:'missingUpstreamIdentity'});
+ expect(lookup('UNSEEN')).toEqual({status:'missingUpstreamIdentity'});
+ expect(calls).toEqual(['homebrew:PHB','main:PHB','homebrew:VERSION','main:VERSION','homebrew:BREW','homebrew:UNSEEN']);
+ expect(index.lookup('main',['spell'],{name:'Fixture',source:'COLLISION'})).toMatchObject({status:'resolvedIdentity'});
+});
+test('raw readback resolves explicit Main references from Brew while retaining omitted source and collision gates',()=>{
+ const {plan,manifest,packs,snapshots}=fixture();
+ const file='brew.json',blob='e'.repeat(40),raw={name:'Brew',source:'BREW',entries:['{@spell Two|PHB} {@spell Two} {@spell Two|COLLIDE}']};
+ const brewRow={...plan.rows[0],origin:'homebrew',path:file,blob,sourceId:JSON.stringify(['homebrew','BREW']),valueFingerprint:digest(raw)};
+ const rows=[...plan.rows.map((r:any)=>({...r,sourceId:JSON.stringify(['main','PHB'])})),brewRow,{...brewRow,index:1,disposition:'sourcePending',sourceId:JSON.stringify(['homebrew','COLLIDE'])},{...plan.rows[0],index:3,disposition:'sourcePending',sourceId:JSON.stringify(['main','COLLIDE'])}];
+ const {fingerprint:pf,...pb}=plan,pbody={...pb,rows},next={...pbody,fingerprint:digest(pbody)};
+ const item={...packs[0].items[0],id:'brew-spell',provenance:{origin:'homebrew',entityKey:identity('spell',raw),path:file,index:0,blob},payload:{mechanics:{upstreamSpell:raw}}};
+ const pack={...packs[0],items:[...packs[0].items,item]};
+ const {fingerprint:mf,...mb}=manifest,m={...mb,bindings:{inputPlan:next.fingerprint},counts:{exportedItems:3},files:[{packId:pack.id,items:3}],ledger:[...mb.ledger,{status:'convertedReview',outputs:[{id:item.id,packId:pack.id,fingerprint:digest(item)}]}]};
+ const report=buildRawDependencyReport(next,{...m,fingerprint:digest(m)},[pack],{...snapshots,homebrew:{commit:plan.commits.homebrew,files:new Map([[file,blob]]),readJson:()=>({spell:[raw]})}});
+ const edges=report.edges.filter((e:any)=>e.fromId===item.id);
+ expect(edges.map((e:any)=>e.status)).toEqual(['resolvedIdentity','namespaceDefaultPending','namespaceCollisionPending']);
+ expect(edges[0]).toMatchObject({targetId:'spell-1',targetOrigin:'main',activation:'review-required'});
+ expect(report.summary).toMatchObject({explicitMainNamespaceEdges:1,explicitMainNamespaceResolved:1});
+ expect(report).toMatchObject({semanticClosure:'notEstablished',runtimeEligible:false,executable:false});
+});
