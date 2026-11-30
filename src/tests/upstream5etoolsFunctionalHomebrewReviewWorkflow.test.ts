@@ -113,3 +113,18 @@ test('selects bounded transitive dependency closure atomically and rejects cycle
  expect(prior.selected.map((c:any)=>c.selectionId)).toEqual(['B','A'].map(id));
  expect(()=>prepareDependencyClosureBatch(draft,{...w,corpusFingerprint:'stale'},new Set(),budget)).toThrow('functionalRehearsalBatchBindingMismatch');
 });
+
+test('selects complete partially indexed file groups without repeating previous approvals',()=>{
+ const {preparePartialIndexBatch}=require('../../scripts/5etools/functional-homebrew-rehearsal-batch');
+ const commits={main:'a',homebrew:'b',application:'c'},id=(name:string)=>JSON.stringify(['homebrew',name]);
+ const names=['A','B','C','D','E','F','G','H','I'];
+ const draft={fingerprint:'fixture',commits,sources:names.map(name=>({id:id(name),origin:'homebrew',source:name,observations:{resolverRows:2,otherRootRows:1}}))};
+ const c=(name:string,path:string,index:number,recovered=false,extra:Record<string,unknown>={})=>({selectionId:id(name),sourceId:'fixture:'+name,path,blob:'blob:'+path,status:'reviewRequired',editionCandidate:'2014',fileDeclarationCount:2,fileIndexCount:1,declarationIndex:index,dependencies:[],...(recovered?{identityBasis:'partiallyIndexedPhysicalDeclaration'}:{}),...extra});
+ const body={schemaVersion:'dnd-upstream-functional-review-worksheet.v1',commits,corpusFingerprint:draft.fingerprint,executable:false,candidates:[c('A','a',0),c('B','a',1,true),c('C','b',0,true,{fileDeclarationCount:3}),c('D','b',1,false,{fileDeclarationCount:3}),c('E','c',0),c('F','c',1,true,{dependencies:[{}]}),c('G','d',0,false,{editionCandidate:'2024'}),c('H','d',1,true,{editionCandidate:'2024'}),c('I','e',0,true)]};
+ const w={...body,fingerprint:digest(body)},budget={maxFilesPerEra:1,maxRootRowsPerEra:6};
+ const result=preparePartialIndexBatch(draft,w,new Set([id('A')]),budget);
+ expect(result.selected.map((v:any)=>v.selectionId)).toEqual(['B','G','H'].map(id));
+ expect(result.summary).toMatchObject({additionalSources:3,byEra:{'2014':{selectedFiles:1,selectedSources:1,recoveredSources:1,rootRows:3},'2024':{selectedFiles:1,selectedSources:2,recoveredSources:1,rootRows:6}},blocked:{incompleteOrInconsistent:2,dependencies:1}});
+ expect(preparePartialIndexBatch(draft,w,new Set(),{...budget,maxRootRowsPerEra:5}).selected).toEqual([]);
+ expect(()=>preparePartialIndexBatch(draft,{...w,corpusFingerprint:'stale'},new Set(),budget)).toThrow('functionalRehearsalBatchBindingMismatch');
+});

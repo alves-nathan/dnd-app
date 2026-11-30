@@ -611,3 +611,8 @@ Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md](5ETOOLS_FUNCTIONAL_INCREMENTAL_P
 ## Handoff 19A.5h
 
 Ver [5ETOOLS_FUNCTIONAL_PARTIAL_INDEX_IDENTITY.md](5ETOOLS_FUNCTIONAL_PARTIAL_INDEX_IDENTITY.md). Recuperação explícita de declaração omitida em arquivo parcialmente indexado; próxima 19A.5i coorte e aferição real. Gate 19A aberto.
+
+
+## Handoff 19A.5i
+
+Ver [5ETOOLS_FUNCTIONAL_PARTIAL_INDEX_BATCH.md](5ETOOLS_FUNCTIONAL_PARTIAL_INDEX_BATCH.md). Coorte completa por arquivo parcialmente indexado; ensaio direcionado para aferir 19A.5h/5i. Próxima 19A.5j: aferição e identidades residuais. Gate 19A aberto.

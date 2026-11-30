@@ -1,0 +1,7 @@
+# 19A.5i — coorte de arquivos parcialmente indexados
+
+Base a968a63d077e383f0e7bbf63cdc2622f33d65948; Quality 46466787052 e fast 46466770538 aprovados, duplicado 46466787211 skipped. Último corpus real 68 fontes sintéticas, 18906 itens, 16024 referências, 131 identidades pendentes.
+
+preparePartialIndexBatch preserva todas as coortes anteriores, acrescenta declarações faltantes somente se todas as declarações do arquivo estiverem identificadas de forma única, no mesmo blob/edição, contagem de entradas indexadas + recuperadas igual à de declarações, índices de declaração completos, sem dependências de metadata ainda não tratadas. Fonte já aprovada na coorte anterior não é repetida nem consome orçamento. Limite independente 4 arquivos e 250 raízes novas por edição; seleção determinística e atômica por arquivo. Contadores de candidatos, recusas, fontes recuperadas e aprovadas sinteticamente no log, sem conteúdo privado. Teste de grupo completo, incompleto, dependência, orçamento, controle prévio e fingerprint. Ensaio direcionado [functional-corpus-audit] aferirá 19A.5h/5i, sem full audit ou ensaio incremental de dois builds. Não presume redução efetiva de identidades; nenhuma aprovação real. Testes locais não executados.
+
+Próxima 19A.5j: avaliar resultados e tratar grupos de identidade ainda bloqueados por declaração ausente/duplicada e colisões de namespace sem inventar fontes; avaliar preservação e classificação semântica de registros não atribuídos. Gate 19A aberto. Sem merge main/emulador/DRM/payload público.

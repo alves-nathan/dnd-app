@@ -193,4 +193,49 @@ function prepareDependencyClosureBatch(draft,worksheet,priorIds,{maxFilesPerEra=
  }
  return {selected:[...selected.values()],summary:{byEra,blocked,additionalSources:selected.size,maxFilesPerEra,maxRootRowsPerEra},scope:'disposableDependencyClosureBatchOnly',runtimeEligible:false,executable:false};
 }
-module.exports={prepareRehearsalBatch,prepareMainDependencyBatch,prepareMultiSourceBatch,prepareDependencyClosureBatch};
+// Preserve prior cohorts, but add missing declarations only when the whole
+// partially indexed file is eligible. No inferred approval of dependencies.
+function preparePartialIndexBatch(draft,worksheet,priorIds,{maxFilesPerEra=4,maxRootRowsPerEra=250}={}){
+ const {fingerprint,...body}=worksheet;
+ assert(worksheet.schemaVersion==='dnd-upstream-functional-review-worksheet.v1'&&worksheet.corpusFingerprint===draft.fingerprint&&digest(worksheet.commits)===digest(draft.commits)&&digest(body)===fingerprint&&worksheet.executable===false,'functionalRehearsalBatchBindingMismatch');
+ assert(Number.isSafeInteger(maxFilesPerEra)&&maxFilesPerEra>=0&&Number.isSafeInteger(maxRootRowsPerEra)&&maxRootRowsPerEra>=0,'functionalRehearsalBatchBudgetInvalid');
+ const sources=new Map(draft.sources.map(s=>[s.id,s])),prior=new Set(priorIds),seen=new Set(),groups=new Map();
+ const byEra={'2014':{eligibleFiles:0,selectedFiles:0,selectedSources:0,recoveredSources:0,rootRows:0},'2024':{eligibleFiles:0,selectedFiles:0,selectedSources:0,recoveredSources:0,rootRows:0}};
+ const blocked={incompleteOrInconsistent:0,dependencies:0,edition:0,budget:0};
+ for(const c of worksheet.candidates){
+  const s=sources.get(c.selectionId);
+  assert(s?.origin==='homebrew'&&s.source!==null&&!seen.has(c.selectionId),'functionalRehearsalBatchSourceMismatch');seen.add(c.selectionId);
+  if(c.status!=='reviewRequired'||!c.path)continue;
+  const group=groups.get(c.path)||[];group.push(c);groups.set(c.path,group);
+ }
+ const selected=[];let recoveredCandidates=0;
+ for(const [path,group] of [...groups].sort(([a],[b])=>cmp(a,b))){
+  const recovered=group.filter(c=>c.identityBasis==='partiallyIndexedPhysicalDeclaration');
+  if(!recovered.length)continue;
+  recoveredCandidates+=recovered.length;
+  const first=group[0],count=first.fileDeclarationCount,indexed=first.fileIndexCount,era=first.editionCandidate;
+  if(!Number.isSafeInteger(indexed)||indexed<1||indexed>=count||count!==group.length||recovered.length!==count-indexed||
+     new Set(group.map(c=>c.declarationIndex)).size!==count||
+     group.some(c=>!Number.isSafeInteger(c.declarationIndex)||c.declarationIndex<0||c.declarationIndex>=count||c.fileDeclarationCount!==count||c.fileIndexCount!==indexed||c.blob!==first.blob||c.editionCandidate!==era||c.fileMetadataFingerprint||c.identityBasis&&c.identityBasis!=='partiallyIndexedPhysicalDeclaration')){
+   blocked.incompleteOrInconsistent++;continue;
+  }
+  if(!Object.hasOwn(byEra,era)){blocked.edition++;continue;}
+  if(group.some(c=>!Array.isArray(c.dependencies)||c.dependencies.length)){blocked.dependencies++;continue;}
+  const fresh=group.filter(c=>!prior.has(c.selectionId));
+  if(!fresh.length)continue;
+  let rows=0,resolverRows=0;
+  for(const c of fresh){
+   const o=sources.get(c.selectionId).observations;
+   assert(Number.isSafeInteger(o.resolverRows)&&o.resolverRows>=0&&Number.isSafeInteger(o.otherRootRows)&&o.otherRootRows>=0,'functionalRehearsalBatchRowsInvalid');
+   rows+=o.resolverRows+o.otherRootRows;resolverRows+=o.resolverRows;
+  }
+  if(!resolverRows){blocked.incompleteOrInconsistent++;continue;}
+  const stats=byEra[era];stats.eligibleFiles++;
+  if(stats.selectedFiles>=maxFilesPerEra||stats.rootRows+rows>maxRootRowsPerEra){blocked.budget++;continue;}
+  stats.selectedFiles++;stats.selectedSources+=fresh.length;stats.rootRows+=rows;
+  stats.recoveredSources+=fresh.filter(c=>c.identityBasis==='partiallyIndexedPhysicalDeclaration').length;
+  for(const c of fresh.sort((a,b)=>cmp(a.selectionId,b.selectionId)))selected.push({selectionId:c.selectionId,sourceId:c.sourceId,path,rulesEra:era});
+ }
+ return {selected,summary:{recoveredCandidates,byEra,blocked,additionalSources:selected.length,maxFilesPerEra,maxRootRowsPerEra},scope:'disposablePartialIndexBatchOnly',runtimeEligible:false,executable:false};
+}
+module.exports={prepareRehearsalBatch,prepareMainDependencyBatch,prepareMultiSourceBatch,prepareDependencyClosureBatch,preparePartialIndexBatch};
