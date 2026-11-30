@@ -25,3 +25,11 @@ Próxima 19A.5f: ensaio incremental real dedicado (sem repetir full audit), veri
 ## 19A.5e.1 — correção da fixture de impacto raw
 
 Quality 46455053936 e fast audit 46455040305 falharam no mesmo teste de integração: changedObservationSources esperado 1, recebido 0. Fixture Main usava mechanics.upstreamSpellRecord (campo de evidência Brew), não mechanics.upstreamSpell, o campo de projeção Main lido por inlineEdges. Corrigida a fixture para espelhar spell-converter.js, mantendo a asserção original e adicionando verificação de uma localização nova e uma inalterada. Sem alteração de produção ou redução de cobertura. Testes locais não executados. Quality/fast apenas; próxima 19A.5f após aprovação.
+
+## 19A.5f — ensaio incremental real dedicado
+
+Base ce1509b95bc96d239e3560b90591dc918776894f. Quality 46456205267 e fast audit 46456190657 aprovados, duplicado 46456205125 skipped. Fast 49s; Quality 163s.
+
+Marker [incremental-rehearsal] ativa fluxo dedicado (sem full audit, sem reprodução dupla da mesma seleção). Os dois builds usam snapshots Main/Brew fixados e escopo A integral idêntico; apenas a coorte de dependência adicionada em 19A.5c é retirada do build-base e mantida no destino. As decisões são sintéticas e descartáveis. Não simula uma mudança de commit upstream, portanto essa cobertura permanece futura. Planos reconstruídos separadamente, dois CLI de conversão reais, create/apply do pacote V2 com os dois pares de snapshots, comparação byte a byte contra build-alvo independente e hashes de todos os arquivos da base. Exige payload e reutilização não vazios, aumento de itens e impacto tipado/raw verificado. Processos filhos separados para limitar heap acumulado. Log apenas contagens, tempos por fase, tamanhos e resumos de impacto; nenhum payload ou arquivo publicado. Diretórios privados temporários removidos no finally. Timeout 45min apenas no marker dedicado; demais pushes 25min. O ensaio substitui o readback/auxiliar/reprodução regular nessa execução, pois o contrato incremental executa readback completo dos dois builds e reconstrução. Testes locais não executados; resultado real e custo ainda dependem do CI.
+
+Próxima 19A.5g: aferir resultados e otimizar custo se necessário, avaliar fechamento de 19A com lacunas de identidade, materialização e readiness explicitamente abertas. Não ativar catálogo ou iniciar cutover. 

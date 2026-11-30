@@ -180,3 +180,21 @@ test('binds typed and raw impact to both independently verified builds and rejec
   expect(fs.existsSync(bad)).toBe(false);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('incremental rehearsal compares exact file sets and bytes independently of package metadata',()=>{
+ const {equalReviewBytes}=require('../../scripts/5etools/functional-incremental-rehearsal');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dnd-incremental-byte-')),a=path.join(dir,'a'),b=path.join(dir,'b');
+ try{
+  fs.mkdirSync(a);fs.mkdirSync(b);
+  const file='pack-'+'a'.repeat(64)+'.v3.json';
+  for(const p of [a,b]){
+   fs.writeFileSync(path.join(p,'manifest.json'),'{}');
+   fs.writeFileSync(path.join(p,file),'[]');
+  }
+  expect(equalReviewBytes(a,b)).toEqual({files:2,bytes:4,identicalBytes:true});
+  fs.appendFileSync(path.join(b,file),' ');
+  expect(()=>equalReviewBytes(a,b)).toThrow('functionalIncrementalRehearsalByteMismatch');
+  fs.unlinkSync(path.join(b,file));
+  expect(()=>equalReviewBytes(a,b)).toThrow('functionalIncrementalRehearsalFileSetMismatch');
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

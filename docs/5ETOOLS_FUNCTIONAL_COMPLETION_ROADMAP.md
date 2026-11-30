@@ -596,3 +596,8 @@ Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md](5ETOOLS_FUNCTIONAL_INCREMENTAL_P
 ## Handoff 19A.5e.1
 
 Correção de fixture Main no ensaio incremental raw; projeção upstreamSpell conforme conversor real. Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md](5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md). Próxima 19A.5f após Quality/fast.
+
+
+## Handoff 19A.5f
+
+Ver [5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md](5ETOOLS_FUNCTIONAL_INCREMENTAL_PACKAGE.md). Ensaio incremental dedicado com dois builds reais e impacto snapshot-bound, mesma base upstream e coortes distintas. Próxima 19A.5g: aferição e fechamento do contrato incremental. Gate 19A aberto.

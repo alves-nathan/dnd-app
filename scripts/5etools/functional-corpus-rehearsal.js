@@ -128,6 +128,13 @@ function main(args){
   const draftPath=path.join(temp,'draft.json'),selectionPath=path.join(temp,'selection.json'),out=path.join(temp,'review');
   fs.writeFileSync(draftPath,JSON.stringify(draft),{flag:'wx',mode:0o600});
   fs.writeFileSync(selectionPath,JSON.stringify(selection),{flag:'wx',mode:0o600});
+  // A dedicated incremental milestone replaces, rather than duplicates,
+  // the normal corpus readback/reproduction/auxiliary rehearsal.
+  if(process.env.DND_INCREMENTAL_REHEARSAL==='1'){
+   const incremental=require('./functional-incremental-rehearsal').rehearseIncremental({main,brew,inventory,draft,selection,closureBatch,mainDir,brewDir,draftPath,selectionPath,temp,observe});
+   console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewIncrementalReviewOnly',ownerScope:{target:owner.ownerScope.target,sourceCounts:owner.scope.counts,brewReview:approved.reviewSummary,dependencyClosureBatch:closureBatch.summary},summary:summarizeLedger(incremental.manifest),incremental:incremental.summary,complete:false,runtimeEligible:false}));
+   return;
+  }
   observe('cli');
   const manifest=run([mainDir,brewDir,draftPath,selectionPath,out],{observe,print:()=>{}});
   observe('readback');
