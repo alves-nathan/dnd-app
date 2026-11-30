@@ -541,3 +541,8 @@ Ver [5ETOOLS_FUNCTIONAL_RAW_NAMESPACE_ROUTING.md](5ETOOLS_FUNCTIONAL_RAW_NAMESPA
 ## Handoff 19A.4v
 
 Ver [5ETOOLS_FUNCTIONAL_CI_READ_OPTIMIZATION.md](5ETOOLS_FUNCTIONAL_CI_READ_OPTIMIZATION.md). Leitura Git em lote e cache privado limitado; medir ganho real antes de ampliar coorte. Próxima 19A.4w: aferição e identidade de fontes. Gate 19A aberto.
+
+
+## Handoff 19A.4w
+
+Ver [5ETOOLS_FUNCTIONAL_MAIN_DEPENDENCY_BATCH.md](5ETOOLS_FUNCTIONAL_MAIN_DEPENDENCY_BATCH.md). CI reduzido para 9m35s, contagens equivalentes; coorte adicional com dependências explícitas Main. Próxima 19A.4x: aferição e identidade física. Gate 19A aberto.

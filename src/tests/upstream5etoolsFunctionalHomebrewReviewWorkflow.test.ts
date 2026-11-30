@@ -59,3 +59,20 @@ test('selects bounded source cohorts independently by explicit edition and retai
  expect(prepareRehearsalBatch(draft,w,new Set([id('A')]),budget)).toEqual(result);
  expect(()=>prepareRehearsalBatch(draft,{...w,corpusFingerprint:'stale'},new Set(),budget)).toThrow('functionalRehearsalBatchBindingMismatch');
 });
+
+test('expands a separate bounded cohort only for explicit dependencies with unambiguous Main kind coverage',()=>{
+ const {prepareMainDependencyBatch}=require('../../scripts/5etools/functional-homebrew-rehearsal-batch');
+ const commits={main:'a',homebrew:'b',application:'c'},id=(name:string)=>JSON.stringify(['homebrew',name]);
+ const names=['A','B','C','D','E','F','G','H','COLLIDE'];
+ const draft={fingerprint:'fixture',commits,sources:[...names.map(name=>({id:id(name),origin:'homebrew',source:name,observations:{resolverRows:2,otherRootRows:1}})),{id:JSON.stringify(['main','PHB']),origin:'main',source:'PHB',coverage:{spell:{observed:4}}},{id:JSON.stringify(['main','COLLIDE']),origin:'main',source:'COLLIDE',coverage:{spell:{observed:1}}}]};
+ const dep=(code:string,kind='spell',field='dependencies')=>({code,kind,field});
+ const candidate=(name:string,editionCandidate:string,dependencies:unknown[])=>({selectionId:id(name),sourceId:'fixture:'+name,path:name+'.json',status:'reviewRequired',editionCandidate,fileMetadataFingerprint:'meta',dependencies});
+ const body={schemaVersion:'dnd-upstream-functional-review-worksheet.v1',commits,corpusFingerprint:draft.fingerprint,executable:false,candidates:[candidate('A','2014',[dep('PHB')]),candidate('B','2024',[dep('PHB')]),candidate('C','2014',[dep('PHB')]),candidate('D','2014',[dep('COLLIDE')]),candidate('E','2014',[dep('PHB','monster')]),candidate('F','2014',[dep('PHB','spell','includes')]),candidate('G','2014',[dep('MISSING')]),candidate('H','2014',[])]};
+ const w={...body,fingerprint:digest(body)},prior=new Set([id('A')]),budget={maxSourcesPerEra:1,maxRootRowsPerEra:3};
+ const result=prepareMainDependencyBatch(draft,w,prior,budget);
+ expect(result.selected.map((c:any)=>[c.selectionId,c.rulesEra])).toEqual([[id('B'),'2024'],[id('C'),'2014']]);
+ expect(result.summary).toMatchObject({additionalSources:2,byEra:{'2014':{eligible:1,selected:1,rootRows:3},'2024':{eligible:1,selected:1,rootRows:3}}});
+ expect(result).toMatchObject({scope:'disposableMainDependencyBatchOnly',runtimeEligible:false,executable:false});
+ expect(prepareMainDependencyBatch(draft,w,prior,budget)).toEqual(result);
+ expect(()=>prepareMainDependencyBatch(draft,{...w,corpusFingerprint:'stale'},prior,budget)).toThrow('functionalRehearsalBatchBindingMismatch');
+});
