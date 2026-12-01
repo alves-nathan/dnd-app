@@ -175,7 +175,7 @@ describe('functional scope batch selection and legacy obligations',()=>{
 });
 
 describe('functional conversion inputs',()=>{
- const {buildFunctionalInputPlan,readSelectedFunctionalInputs,publicInputPlanSummary}=require('../../scripts/5etools/functional-input-plan');
+ const {buildFunctionalInputPlan,readSelectedFunctionalInputs,buildVerifiedReferencePacks,publicInputPlanSummary}=require('../../scripts/5etools/functional-input-plan');
  const {digest}=require('../../scripts/5etools/integrated-review');
  const fixture=()=>{
   const data:Record<string,unknown>={'data/races.json':{race:[{name:'Fixture',source:'A',_versions:[{name:'Variant'}]}],other:[{name:'Unclassified'}]},'data/book/book-a.json':{data:[{name:'Chapter',entries:['private text']}]},'data/shared.json':{definitions:{x:1}}};
@@ -198,6 +198,28 @@ describe('functional conversion inputs',()=>{
   expect(JSON.stringify(publicInputPlanSummary(p))).not.toContain('Private brew');
   expect(JSON.stringify(publicInputPlanSummary(p))).not.toContain('private text');
   expect(JSON.stringify(p)).not.toContain('private text');
+ });
+ test('assembles references in one verified enumeration with byte parity and complete denominator checks',()=>{
+  const {main,homebrew,inventory,draft,selection,data}=fixture();
+  const {buildReferencePacks}=require('../../scripts/5etools/functional-reference-pack');
+  const plan=buildFunctionalInputPlan(main,homebrew,inventory,draft,selection);
+  const previous=buildReferencePacks(plan,readSelectedFunctionalInputs(main,homebrew,inventory,draft,selection,plan));
+  let reads=0;
+  const read=main.readJson;
+  main.readJson=(p:string)=>{reads++;return read(p);};
+  const current=buildVerifiedReferencePacks(main,homebrew,inventory,draft,selection,plan);
+  expect(JSON.stringify(current)).toBe(JSON.stringify(previous));
+  expect(reads).toBe(Object.keys(data).length);
+  // An unselected support value still changes the reconstructed plan,
+  // although it cannot produce a reference pack.
+  data['data/shared.json']={definitions:{x:2}};
+  expect(()=>buildVerifiedReferencePacks(main,homebrew,inventory,draft,selection,plan)).toThrow('functionalInputPlanMismatch');
+  data['data/shared.json']={definitions:{x:1}};
+  const {fingerprint,...body}=plan;
+  const forged={...body,rows:body.rows.map((r:any)=>r.disposition==='sharedSupportPending'?{...r,attribution:'forged'}:r)};
+  expect(()=>buildVerifiedReferencePacks(main,homebrew,inventory,draft,selection,{...forged,fingerprint:digest(forged)})).toThrow('functionalInputPlanMismatch');
+  data['data/book/book-a.json']={data:[{name:'changed'}]};
+  expect(()=>buildVerifiedReferencePacks(main,homebrew,inventory,draft,selection,plan)).toThrow('functionalReferenceInputMismatch');
  });
  test('rejects stale plans, mismatched snapshots and changed raw values',()=>{
   const {main,homebrew,inventory,draft,selection,data}=fixture(),p=buildFunctionalInputPlan(main,homebrew,inventory,draft,selection);

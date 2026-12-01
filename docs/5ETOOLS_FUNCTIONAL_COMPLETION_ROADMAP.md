@@ -651,3 +651,8 @@ Ver [5ETOOLS_FUNCTIONAL_FEATURE_SPELL_SCALE_BATCH.md](5ETOOLS_FUNCTIONAL_FEATURE
 ## Handoff 19A.5p
 
 Ver [5ETOOLS_FUNCTIONAL_SPELL_MISSING_CLASS.md](5ETOOLS_FUNCTIONAL_SPELL_MISSING_CLASS.md). Retenção V3-only de magias com declarações qualificadas de classe ausente; sem concessão de acesso, coorte inalterada. Próxima 19A.5q: aferição e custo CI, owner de optionalfeature ainda pendente. Gate 19A aberto.
+
+
+## Handoff 19A.5q
+
+Ver [5ETOOLS_FUNCTIONAL_REFERENCE_SINGLE_PASS.md](5ETOOLS_FUNCTIONAL_REFERENCE_SINGLE_PASS.md). Magia recuperada, auditoria 8m53s. Conversão de referências em passagem única com verificação integral, sem alterar coortes. Próxima 19A.5r: aferição e vínculos explícitos de optionalfeature. Gate 19A aberto.

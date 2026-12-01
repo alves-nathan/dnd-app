@@ -88,22 +88,52 @@ function* enumerate(main,homebrew,inventory,sourceDecisions,homebrewReviews){
   }
  }
 }
-function buildFunctionalInputPlan(main,homebrew,inventory,draft,selection){
- const {scope,sourceDecisions,homebrewReviews}=verifyInputs(main,homebrew,inventory,draft,selection);
+function createPlanAccumulator(draft,scope){
  const totals={main:{resolverRows:0,otherRootRows:0,nonArrayValues:0,...counts()},homebrew:{resolverRows:0,otherRootRows:0,nonArrayValues:0,...counts()}};
  const rows=[],lanes={};
- for(const {descriptor:r} of enumerate(main,homebrew,inventory,sourceDecisions,homebrewReviews)){
+ function add(r){
   const t=totals[r.origin];
   t[r.rootArray?(r.lane==='resolverEntity'?'resolverRows':'otherRootRows'):'nonArrayValues']++;
   t[r.disposition]++;
   const l=lanes[r.lane]??=counts();l[r.disposition]++;
   rows.push(r);
  }
+ function finish(){
  for(const origin of ['main','homebrew']){
   const t=totals[origin],d=draft.totals[origin];
   assert(t.resolverRows===d.resolverRows&&t.otherRootRows===d.otherRootRows&&t.included+t.excluded+t.sourcePending+t.sharedSupportPending===t.resolverRows+t.otherRootRows+t.nonArrayValues,'functionalInputDenominatorMismatch');
  }
  return seal({schemaVersion:'dnd-upstream-functional-input-plan.v1',commits:draft.commits,bindings:{corpus:draft.fingerprint,scope:scope.fingerprint,inventory:draft.bindings.inventory},totals,lanes,rows,scope:'privateConversionInputs',bootstrapRequired:true,executable:false});
+ }
+ return {add,finish};
+}
+function buildFunctionalInputPlan(main,homebrew,inventory,draft,selection){
+ const {scope,sourceDecisions,homebrewReviews}=verifyInputs(main,homebrew,inventory,draft,selection);
+ const accumulator=createPlanAccumulator(draft,scope);
+ for(const {descriptor} of enumerate(main,homebrew,inventory,sourceDecisions,homebrewReviews))accumulator.add(descriptor);
+ return accumulator.finish();
+}
+// Transactional in-memory reference assembly: re-enumerate every raw row,
+// including excluded and unattributed rows, exactly once. Reference pack
+// assembly independently validates each selected descriptor/value and
+// consumes the entire iterator before returning any pack. The final plan
+// comparison is mandatory; no callback, file or partial result is exposed.
+function buildVerifiedReferencePacks(main,homebrew,inventory,draft,selection,plan,options){
+ const {scope,sourceDecisions,homebrewReviews}=verifyInputs(main,homebrew,inventory,draft,selection);
+ const accumulator=createPlanAccumulator(draft,scope);
+ let complete=false;
+ function* inputs(){
+  for(const row of enumerate(main,homebrew,inventory,sourceDecisions,homebrewReviews)){
+   accumulator.add(row.descriptor);
+   if(row.descriptor.disposition==='included')yield row;
+  }
+  const rebuilt=accumulator.finish();
+  assert(digest(rebuilt)===digest(plan),'functionalInputPlanMismatch');
+  complete=true;
+ }
+ const packs=require('./functional-reference-pack').buildReferencePacks(plan,inputs(),options);
+ assert(complete,'functionalInputPlanMismatch');
+ return packs;
 }
 // Read actual immutable input values for the next converter. Rebuild the plan
 // before exposing any value; keep nested payload intact, including _versions.
@@ -121,4 +151,4 @@ function* readSelectedFunctionalInputs(main,homebrew,inventory,draft,selection,p
 function publicInputPlanSummary(plan){
  return {schemaVersion:plan.schemaVersion,commits:plan.commits,bindings:plan.bindings,totals:plan.totals,lanes:plan.lanes,fingerprint:plan.fingerprint,scope:plan.scope,bootstrapRequired:true,executable:false};
 }
-module.exports={buildFunctionalInputPlan,readSelectedFunctionalInputs,publicInputPlanSummary};
+module.exports={buildFunctionalInputPlan,readSelectedFunctionalInputs,buildVerifiedReferencePacks,publicInputPlanSummary};

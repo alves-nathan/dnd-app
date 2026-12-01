@@ -7,9 +7,9 @@ const {execFileSync}=require('node:child_process');
 const {digest}=require('./integrated-review');
 const {openSnapshot,buildInventory}=require('./inventory');
 const {verifyPinnedInputs}=require('./functional-corpus');
-const {buildFunctionalInputPlan,readSelectedFunctionalInputs}=require('./functional-input-plan');
+const {buildFunctionalInputPlan,buildVerifiedReferencePacks}=require('./functional-input-plan');
 const {converters}=require('./pilot-coverage');
-const {buildReferencePacks,validateReferencePacks}=require('./functional-reference-pack');
+const {validateReferencePacks}=require('./functional-reference-pack');
 const {versionAuthorization,verifyVersionOutput}=require('./functional-version-scope');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
@@ -189,7 +189,7 @@ function convertSelectedCorpus(main,homebrew,inventory,draft,selection,validate,
  }
  const fallbackCoordinates=require('./functional-homebrew-physical-route').physicalFallbackCoordinates(plan,emitted);
  observe('referenceConversion');
- const references=buildReferencePacks(plan,readSelectedFunctionalInputs(main,homebrew,inventory,draft,selection,plan),{fallbackCoordinates});
+ const references=buildVerifiedReferencePacks(main,homebrew,inventory,draft,selection,plan,{fallbackCoordinates});
  observe('jointStaging');
  return assembleReviewConversion(plan,runs,validate,references,{preservePhysicalFallback:true});
 }
