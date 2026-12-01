@@ -686,3 +686,8 @@ TS7053 em fixture de consulta corrigido por tupla literal. Auditoria real aprova
 ## Handoff 19A.5v
 
 Ver [5ETOOLS_FUNCTIONAL_UNATTRIBUTED_EVIDENCE.md](5ETOOLS_FUNCTIONAL_UNATTRIBUTED_EVIDENCE.md). Corpus selecionado integralmente representado/consultável em revisão; preservação privada das 5778 ocorrências sem atribuição, sem alterar seleção. Próxima 19A.5w: aferição e overhead de reconstruções. Gate 19A aberto.
+
+
+## Handoff 19A.5w
+
+Ver [5ETOOLS_FUNCTIONAL_OBSERVED_COVERAGE.md](5ETOOLS_FUNCTIONAL_OBSERVED_COVERAGE.md). 5778 evidências confirmadas; contrato observado sem promoção e sessão de disposição neutra sem reconstruções redundantes. Próxima 19A.5x: aferição e plano de fechamento/persistência. Gate 19A aberto.

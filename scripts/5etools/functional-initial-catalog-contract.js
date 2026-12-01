@@ -46,7 +46,39 @@ function consultationCoverage(plan,manifest,evidence){
  summary.remainingSelectedRows=summary.selectedRows-summary.reviewAccessibleRows;
  return {...summary,scope:'privateReviewEvidenceOnly',pendingConsultation:evidence?'snapshotVerifiedIndex':'notEstablished',runtimeEligible:false};
 }
-function buildInitialCatalogContract(plan,manifest,disposition,dependencies,pendingConsultation){
+// Verify the observed denominator independently of the selected consultation
+// count. Unattributed evidence is never promoted into selected or usable data.
+function observedCoverage(plan,manifest,consultation,evidence){
+ const ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),expected=new Map();
+ const summary={observedRows:plan.rows.length,selectedRows:consultation.selectedRows,selectedReviewAccessibleRows:consultation.reviewAccessibleRows,excludedRows:0,namedSourcePendingRows:0,unattributedPendingRows:0,verifiedUnattributedEvidenceRows:0,privatelyAccountedRows:0,remainingObservedRows:0};
+ for(const r of plan.rows){
+  const k=JSON.stringify([r.origin,r.path,r.kind,r.index]),l=ledger.get(k);
+  if(r.disposition==='included')continue;
+  assert(l&&l.status===r.disposition&&l.sourceId===r.sourceId&&!l.outputs.length&&!l.referenceOutput,'functionalInitialCatalogObservedCoverageMismatch');
+  if(r.disposition==='excluded'){summary.excludedRows++;continue;}
+  assert(['sourcePending','sharedSupportPending'].includes(r.disposition),'functionalInitialCatalogObservedCoverageMismatch');
+  if(r.sourceId===JSON.stringify([r.origin,null]))expected.set(k,r);
+  else {assert(r.disposition==='sourcePending','functionalInitialCatalogObservedCoverageMismatch');summary.namedSourcePendingRows++;}
+ }
+ summary.unattributedPendingRows=expected.size;
+ assert(summary.selectedRows+summary.excludedRows+summary.namedSourcePendingRows+summary.unattributedPendingRows===summary.observedRows&&summary.excludedRows===manifest.counts.excluded&&summary.namedSourcePendingRows+summary.unattributedPendingRows===manifest.counts.sourcePending+manifest.counts.sharedSupportPending,'functionalInitialCatalogObservedCoverageMismatch');
+ if(evidence!==undefined){
+  const {fingerprint,...body}=evidence;
+  assert(evidence.schemaVersion==='dnd-upstream-unattributed-private-evidence.v1'&&digest(body)===fingerprint&&digest(evidence.commits)===digest(plan.commits)&&evidence.bindings?.inputPlan===plan.fingerprint&&evidence.bindings?.manifest===manifest.fingerprint&&evidence.scope==='privateAttributionEvidenceOnly'&&evidence.ownership==='notEstablished'&&evidence.complete===false&&evidence.runtimeEligible===false&&evidence.executable===false&&Array.isArray(evidence.records)&&evidence.records.length===expected.size&&evidence.summary?.rows===expected.size&&evidence.summary.namedPending===summary.namedSourcePendingRows,'functionalInitialCatalogUnattributedEvidenceMismatch');
+  const seen=new Set(),byStatus=Object.create(null),byOrigin=Object.create(null);
+  for(const v of evidence.records){
+   const r=expected.get(v.coordinate);
+   assert(r&&!seen.has(v.coordinate)&&v.origin===r.origin&&v.path===r.path&&v.kind===r.kind&&v.index===r.index&&v.blob===r.blob&&v.sourceId===r.sourceId&&v.inputFingerprint===r.valueFingerprint&&v.status===r.disposition&&v.attribution===r.attribution&&v.ownership==='notEstablished'&&v.selected===false&&v.approval===false&&v.runtimeEligible===false&&v.executable===false&&Object.hasOwn(v,'value')&&digest(v.value)===r.valueFingerprint,'functionalInitialCatalogUnattributedEvidenceMismatch');
+   seen.add(v.coordinate);byStatus[v.status]=(byStatus[v.status]||0)+1;byOrigin[v.origin]=(byOrigin[v.origin]||0)+1;
+  }
+  assert(seen.size===expected.size&&digest(byStatus)===digest(evidence.summary.byStatus)&&digest(byOrigin)===digest(evidence.summary.byOrigin),'functionalInitialCatalogUnattributedEvidenceMismatch');
+  summary.verifiedUnattributedEvidenceRows=seen.size;
+ }
+ summary.privatelyAccountedRows=summary.selectedReviewAccessibleRows+summary.verifiedUnattributedEvidenceRows;
+ summary.remainingObservedRows=summary.observedRows-summary.privatelyAccountedRows;
+ return {...summary,scope:'privateObservedEvidenceOnly',ownership:'notEstablished',runtimeEligible:false};
+}
+function buildInitialCatalogContract(plan,manifest,disposition,dependencies,pendingConsultation,unattributedEvidence){
  const {fingerprint:pf,...pb}=plan,{fingerprint:mf,...mb}=manifest;
  assert(plan.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&plan.executable===false&&digest(pb)===pf&&manifest.schemaVersion==='dnd-upstream-functional-conversion.v1'&&manifest.scope==='privateReviewPacksOnly'&&manifest.complete===false&&manifest.runtimeEligible===false&&manifest.executable===false&&digest(mb)===mf&&manifest.bindings.inputPlan===pf&&digest(manifest.commits)===digest(plan.commits),'functionalInitialCatalogBindingMismatch');
  assert(digest(buildCoverage(plan,manifest.ledger,manifest.counts))===digest(manifest.coverage),'functionalInitialCatalogCoverageMismatch');
@@ -58,6 +90,7 @@ function buildInitialCatalogContract(plan,manifest,disposition,dependencies,pend
   assert(digest(applied)===digest(disposition),'functionalInitialCatalogDispositionInvalid');
  }else applied=applyAuxiliaryDisposition(manifest,worksheet,decisionsTemplate);
  const consultation=consultationCoverage(plan,manifest,pendingConsultation);
+ const observedEvidence=observedCoverage(plan,manifest,consultation,unattributedEvidence);
  const {counts:c}=manifest,blocks=[];
  const block=(code,count)=>{if(count>0)blocks.push({code,count});};
  block('sourceDecisionsPending',c.sourcePending);
@@ -85,13 +118,13 @@ function buildInitialCatalogContract(plan,manifest,disposition,dependencies,pend
   ...manifest.referenceFiles.map(f=>({file:f.file,packId:f.packId,sha256:f.sha256,records:f.records,role:'referenceReview'}))
  ].sort((a,b)=>cmp(a.file,b.file));
  assert(new Set(packFiles.map(f=>f.file)).size===packFiles.length&&new Set(packFiles.map(f=>f.packId)).size===packFiles.length&&packFiles.filter(f=>f.role==='canonicalReview').reduce((n,f)=>n+f.records,0)===c.exportedItems&&packFiles.filter(f=>f.role==='referenceReview').reduce((n,f)=>n+f.records,0)===c.referenceRecords,'functionalInitialCatalogFileMismatch');
- return seal({schemaVersion:'dnd-upstream-initial-catalog-contract.v1',contractRevision:'canonical-v3.1',commits:plan.commits,bindings:{inputPlan:pf,conversionManifest:mf,auxiliaryDisposition:applied.fingerprint,...(dependencies?{typedDependencies:dependencies.fingerprint}:{}),...(pendingConsultation?{pendingConsultation:pendingConsultation.fingerprint}:{}),scope:plan.bindings.scope,corpus:plan.bindings.corpus},
-  inventory:{observed:manifest.ledger.length,selected:c.selected,canonicalItems:c.exportedItems,referenceRecords:c.referenceRecords,consultation,auxiliary:applied.summary,...(dependencies?{typedDependencies:dependencies.summary}:{}),files:packFiles},
+ return seal({schemaVersion:'dnd-upstream-initial-catalog-contract.v1',contractRevision:'canonical-v3.1',commits:plan.commits,bindings:{inputPlan:pf,conversionManifest:mf,auxiliaryDisposition:applied.fingerprint,...(dependencies?{typedDependencies:dependencies.fingerprint}:{}),...(pendingConsultation?{pendingConsultation:pendingConsultation.fingerprint}:{}),...(unattributedEvidence?{unattributedEvidence:unattributedEvidence.fingerprint}:{}),scope:plan.bindings.scope,corpus:plan.bindings.corpus},
+  inventory:{observed:manifest.ledger.length,selected:c.selected,canonicalItems:c.exportedItems,referenceRecords:c.referenceRecords,consultation,observedEvidence,auxiliary:applied.summary,...(dependencies?{typedDependencies:dependencies.summary}:{}),files:packFiles},
   requirements:{localPrivateBuild:true,networkOnFirstLaunch:false,manualImportOnFirstLaunch:false,idempotentBootstrap:true,preserveLocalChanges:true,failClosed:true},
   readiness:{status:'blocked',blockers:blocks,gates},complete:false,runtimeEligible:false,executable:false,activation:'review-required'});
 }
 function publicInitialCatalogSummary(c){
- return {schemaVersion:c.schemaVersion,commits:c.commits,fingerprint:c.fingerprint,inventory:{observed:c.inventory.observed,selected:c.inventory.selected,canonicalItems:c.inventory.canonicalItems,referenceRecords:c.inventory.referenceRecords,fileCount:c.inventory.files.length,consultation:c.inventory.consultation,...(c.inventory.typedDependencies?{typedDependencies:c.inventory.typedDependencies}:{})},readiness:c.readiness,complete:false,runtimeEligible:false,executable:false};
+ return {schemaVersion:c.schemaVersion,commits:c.commits,fingerprint:c.fingerprint,inventory:{observed:c.inventory.observed,selected:c.inventory.selected,canonicalItems:c.inventory.canonicalItems,referenceRecords:c.inventory.referenceRecords,fileCount:c.inventory.files.length,consultation:c.inventory.consultation,observedEvidence:c.inventory.observedEvidence,...(c.inventory.typedDependencies?{typedDependencies:c.inventory.typedDependencies}:{})},readiness:c.readiness,complete:false,runtimeEligible:false,executable:false};
 }
 function run(args){
  assert(args.length>=6&&args.length<=8,'functionalInitialCatalogUsageInvalid');
@@ -102,9 +135,9 @@ function run(args){
  execFileSync('git',['-C',root,'diff','--quiet','HEAD','--'],{stdio:'ignore'});
  const plan=buildFunctionalInputPlan(main,brew,buildInventory(main,brew,lock.asOf),draft,doc.selection??doc);
  const {manifest,dependencies}=verifyReviewDirectory(dir,plan);
- const consultation=consultationPath?read(consultationPath).pendingConsultation:undefined;
+ const sidecar=consultationPath?read(consultationPath):undefined,consultation=sidecar?.pendingConsultation;
  if(consultationPath)assert(consultation,'functionalInitialCatalogConsultationEvidenceMismatch');
- const contract=buildInitialCatalogContract(plan,manifest,dispositionPath&&dispositionPath!=='-'?read(dispositionPath):undefined,dependencies,consultation);
+ const contract=buildInitialCatalogContract(plan,manifest,dispositionPath&&dispositionPath!=='-'?read(dispositionPath):undefined,dependencies,consultation,sidecar?.unattributedEvidence);
  privateOutput(out,root,contract);console.log(JSON.stringify(publicInitialCatalogSummary(contract)));
 }
 module.exports={buildInitialCatalogContract,publicInitialCatalogSummary};

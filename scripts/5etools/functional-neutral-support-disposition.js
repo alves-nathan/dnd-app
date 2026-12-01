@@ -39,6 +39,18 @@ function prepareNeutralDisposition(plan,manifest,snapshots,evidence){
 function applyNeutralDisposition(plan,manifest,snapshots,worksheet,doc){
  const rebuilt=prepareNeutralDisposition(plan,manifest,snapshots);
  assert(digest(rebuilt.worksheet)===digest(worksheet),'functionalNeutralDispositionWorksheetStale');
+ return applyVerifiedWorksheet(rebuilt.worksheet,doc);
+}
+// A session owns a freshly rebuilt, private worksheet. Decisions are purely
+// evaluated against that immutable snapshot; nothing is persisted/authorized.
+// Standalone apply still rebuilds from snapshots at its own trust boundary.
+function createNeutralDispositionSession(plan,manifest,snapshots,evidence){
+ const prepared=prepareNeutralDisposition(plan,manifest,snapshots,evidence);
+ const clone=v=>JSON.parse(JSON.stringify(v));
+ const worksheet=clone(prepared.worksheet);
+ return {prepared:clone(prepared),apply(doc){return clone(applyVerifiedWorksheet(worksheet,doc));}};
+}
+function applyVerifiedWorksheet(worksheet,doc){
  assert(doc?.schemaVersion==='dnd-upstream-neutral-support-decisions.v1'&&doc.worksheetFingerprint===worksheet.fingerprint&&Array.isArray(doc.decisions),'functionalNeutralDispositionDecisionsInvalid');
  const byId=new Map(worksheet.candidates.map(g=>[g.groupId,g])),decisions=new Map();
  for(const d of doc.decisions){
@@ -58,7 +70,7 @@ function applyNeutralDisposition(plan,manifest,snapshots,worksheet,doc){
  });
  const summary={...worksheet.summary,undecidedRows,technicalEvidenceRows,requiredWorkRows,byDisposition};
  assert(summary.preserved===undecidedRows+technicalEvidenceRows+requiredWorkRows&&summary.observedPending===summary.preserved+summary.unclassified,'functionalNeutralDispositionAccountingMismatch');
- return seal({schemaVersion:'dnd-upstream-neutral-support-disposition.v1',commits:plan.commits,inputPlan:plan.fingerprint,manifest:manifest.fingerprint,evidence:worksheet.evidence,worksheet:worksheet.fingerprint,summary,groups,ownership:'notEstablished',semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false});
+ return seal({schemaVersion:'dnd-upstream-neutral-support-disposition.v1',commits:worksheet.commits,inputPlan:worksheet.inputPlan,manifest:worksheet.manifest,evidence:worksheet.evidence,worksheet:worksheet.fingerprint,summary,groups,ownership:'notEstablished',semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false});
 }
 function run(args){
  const [mode,mainDir,brewDir,draftPath,selectionPath,dir,...rest]=args;
@@ -76,5 +88,5 @@ function run(args){
   const w=read(rest[0]),r=applyNeutralDisposition(plan,manifest,snapshots,w.worksheet??w,read(rest[1]));privateOutput(rest[2],root,r);console.log(JSON.stringify(r.summary));
  }
 }
-module.exports={prepareNeutralDisposition,applyNeutralDisposition};
+module.exports={prepareNeutralDisposition,applyNeutralDisposition,createNeutralDispositionSession};
 if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalNeutralDispositionFailed');process.exitCode=1;}}

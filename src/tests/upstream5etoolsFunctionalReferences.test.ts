@@ -440,6 +440,17 @@ test('retains every unattributed observation privately without inventing ownersh
  expect(report.records.find((r:any)=>r.kind==='cr')).toMatchObject({category:'challengeRatingSupport'});
  expect(JSON.stringify(report.summary)).not.toContain('PRIVATE-FIXTURE-CONTENT');
  expect(buildUnattributedEvidence(next,m,snapshots)).toEqual(report);
+ const {buildInitialCatalogContract,publicInitialCatalogSummary}=require('../../scripts/5etools/functional-initial-catalog-contract');
+ const before=buildInitialCatalogContract(next,m),after=buildInitialCatalogContract(next,m,undefined,undefined,undefined,report);
+ expect(after.inventory.observedEvidence).toMatchObject({observedRows:11,selectedRows:7,selectedReviewAccessibleRows:5,excludedRows:1,unattributedPendingRows:3,verifiedUnattributedEvidenceRows:3,privatelyAccountedRows:8,remainingObservedRows:3,runtimeEligible:false});
+ expect(after.inventory.consultation).toEqual(before.inventory.consultation);
+ expect(after.readiness).toEqual(before.readiness);
+ expect(JSON.stringify(publicInitialCatalogSummary(after))).not.toContain('PRIVATE-FIXTURE-CONTENT');
+ const {fingerprint:rf,...rb}=report;
+ const forged={...rb,records:rb.records.map((r:any)=>r.kind==='unknownCollection'?{...r,selected:true}:r)};
+ expect(()=>buildInitialCatalogContract(next,m,undefined,undefined,undefined,{...forged,fingerprint:digest(forged)})).toThrow('functionalInitialCatalogUnattributedEvidenceMismatch');
+ const missing={...rb,records:rb.records.slice(1)};
+ expect(()=>buildInitialCatalogContract(next,m,undefined,undefined,undefined,{...missing,fingerprint:digest(missing)})).toThrow('functionalInitialCatalogUnattributedEvidenceMismatch');
  expect(m.counts).toMatchObject({sourcePending:2,sharedSupportPending:1,excluded:1});
  expect(()=>buildUnattributedEvidence(next,m,snapshots,{...w,fingerprint:'stale'})).toThrow('functionalUnattributedWorksheetMismatch');
  unknown[0]='Tampered';
@@ -447,7 +458,7 @@ test('retains every unattributed observation privately without inventing ownersh
 });
 
 test('requires explicit bound disposition for neutral support and never retires mechanical support as technical evidence',()=>{
- const {prepareNeutralDisposition,applyNeutralDisposition}=require('../../scripts/5etools/functional-neutral-support-disposition');
+ const {prepareNeutralDisposition,applyNeutralDisposition,createNeutralDispositionSession}=require('../../scripts/5etools/functional-neutral-support-disposition');
  const {plan,inputs}=fixture(),cr={_cr:'1',pb:2},sample={converterId:'fixture',format:'text',edition:'2024',text:'fixture'},file='data/msbcr.json',sampleFile='data/converter.json',blob='e'.repeat(40),sampleBlob='f'.repeat(40);
  const base={...plan.rows[0],origin:'main',index:0,rootArray:true,lane:'otherCollection',sourceId:JSON.stringify(['main',null]),attribution:'unattributed',disposition:'sourcePending'};
  const rows=[{...base,path:file,blob,kind:'cr',valueFingerprint:digest(cr)},{...base,path:sampleFile,blob:sampleBlob,kind:'converterSample',valueFingerprint:digest(sample)}];
@@ -467,6 +478,15 @@ test('requires explicit bound disposition for neutral support and never retires 
  expect(()=>apply({...decisionsTemplate,worksheetFingerprint:'stale'})).toThrow('functionalNeutralDispositionDecisionsInvalid');
  expect(result.manifest.counts.sourcePending).toBe(2);
  expect(apply(choose(technical,'retainTechnicalEvidence'))).toEqual(report);
+ const session=createNeutralDispositionSession(next,result.manifest,snapshots);
+ expect(session.prepared).toEqual({worksheet,decisionsTemplate});
+ expect(session.apply(decisionsTemplate)).toEqual(apply(decisionsTemplate));
+ expect(session.apply(choose(technical,'retainTechnicalEvidence'))).toEqual(report);
+ expect(()=>session.apply(choose(mechanical,'retainTechnicalEvidence'))).toThrow('functionalNeutralDispositionNotAuthorized');
+ session.prepared.worksheet.candidates[0].allowedDispositions.push('exclude');
+ expect(()=>session.apply(choose(technical,'exclude'))).toThrow('functionalNeutralDispositionNotAuthorized');
+ const changed=session.apply(choose(technical,'retainTechnicalEvidence'));changed.summary.technicalEvidenceRows=99;
+ expect(session.apply(choose(technical,'retainTechnicalEvidence'))).toEqual(report);
 });
 
 test('retains recovered unindexed mechanics as non-executable pending reference evidence',()=>{
