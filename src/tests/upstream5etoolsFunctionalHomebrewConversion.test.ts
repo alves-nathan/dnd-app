@@ -553,3 +553,38 @@ test('retains direct reviewed optional features with unqualified type evidence w
  const feature=require('../../scripts/5etools/feature-converter');
  expect(()=>feature.convert({kind:'optionalfeature'},{entity:raw[0]}, {rulesEra:'2014'},brewCommit)).toThrow('invalidFeatureType');
 });
+
+
+test('retains direct optional feature publication observations without aliasing or granting precedence',()=>{
+ const f=fixture(),base=f.body.rows[0],common={source:'FIX',featureType:['EI'],entries:['Fixture.']};
+ const raw=[
+  {...common,name:'Reprinted',reprintedAs:['Different|PHB']},
+  {...common,name:'Additional',additionalSources:[{source:'PHB',page:10}]},
+  {...common,name:'Other',otherSources:[{source:'XPHB',page:20}]},
+  {...common,name:'All',reprintedAs:['Different|PHB'],additionalSources:[{source:'PHB'}],otherSources:[{source:'XPHB'}]},
+  {...common,name:'Malformed',reprintedAs:'Different|PHB'}
+ ];
+ f.brewData[path].optionalfeature=raw;
+ const rows=raw.map((e,index)=>({...base,kind:'optionalfeature',index,valueFingerprint:digest(e)}));
+ const body={...f.body,rows:[...f.body.rows,...rows]},plan={...body,fingerprint:digest(body)};
+ const run=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3),result=assembleReviewConversion(plan,[run],stageImportV3);
+ const items=result.packs.flatMap((p:any)=>p.items),find=(name:string)=>items.find((i:any)=>i.name===name);
+ for(const [index,e] of raw.slice(0,4).entries()){
+  const i=find(e.name),observed=Object.fromEntries(Object.entries(e).filter(([k])=>['reprintedAs','additionalSources','otherSources'].includes(k)));
+  expect(i).toMatchObject({kind:'feature',payload:{sourceType:'eldritchInvocation',mechanics:{upstreamFeature:e}},precedence:{relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[]},metadata:{homebrewFeaturePublicationReview:{status:'publicationRelationshipPending',observed,inputFingerprint:rows[index].valueFingerprint,activation:'review-required',runtimeEligible:false}}});
+  expect(i.metadata.reviewCodes).toContain('homebrewFeaturePublicationRelationshipPending');
+  expect(i.payload).not.toHaveProperty('classId');
+  expect(result.manifest.ledger.find((l:any)=>JSON.parse(l.coordinate)[2]==='optionalfeature'&&JSON.parse(l.coordinate)[3]===index)).toMatchObject({status:'partialReview',diagnostics:expect.arrayContaining(['homebrewFeaturePublicationRelationshipPending'])});
+ }
+ expect(find('Malformed')).toBeUndefined();
+ expect(run.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'homebrewFeaturePublicationStructurePending',index:4})]));
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ const altered=JSON.parse(JSON.stringify(run));
+ const i=altered.result.packs.flatMap((p:any)=>p.items).find((v:any)=>v.name==='All');
+ i.metadata.homebrewFeaturePublicationReview.observed.reprintedAs=['Invented|PHB'];
+ expect(()=>assembleReviewConversion(plan,[altered],stageImportV3)).toThrow('functionalHomebrewFeaturePublicationEvidenceMismatch');
+ const missing=JSON.parse(JSON.stringify(run));
+ delete missing.result.packs.flatMap((p:any)=>p.items).find((v:any)=>v.name==='All').metadata.homebrewFeaturePublicationReview;
+ expect(()=>assembleReviewConversion(plan,[missing],stageImportV3)).toThrow('functionalHomebrewFeaturePublicationEvidenceMismatch');
+ expect(collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3)).toEqual(run);
+});

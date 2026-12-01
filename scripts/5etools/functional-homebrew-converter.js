@@ -124,17 +124,30 @@ function itemReview(item,edges){
  if(codes.size)item.metadata.homebrewItemReview={activation:'review-required',runtimeEligible:false,links,reviewCodes:notes};
  return [...codes].sort(cmp);
 }
+// Retain editorial observations only, with no inferred identity aliases.
+function featurePublicationEvidence(e){
+ const observed={};
+ for(const field of ['reprintedAs','additionalSources','otherSources']){
+  if(!Object.hasOwn(e,field))continue;
+  if(!Array.isArray(e[field]))fail('homebrewFeaturePublicationStructurePending');
+  if(e[field].length)observed[field]=JSON.parse(JSON.stringify(e[field]));
+ }
+ return Object.keys(observed).length?{status:'publicationRelationshipPending',observed,activation:'review-required',runtimeEligible:false}:null;
+}
 function featureProjection(raw,s,meta,commit,{row,copyEvidence}={}){
  const e=raw.entity;
  if(['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k)))fail('copyOrVariantPending');
- if(e.reprintedAs?.length||e.additionalSources?.length||e.otherSources?.length)fail('publicationRelationshipPending');
+ const directOptional=raw.kind==='optionalfeature'&&!copyEvidence&&row?.homebrewReview&&digest(e)===row.valueFingerprint;
+ const publication=directOptional?featurePublicationEvidence(e):null;
+ if(!directOptional&&(e.reprintedAs?.length||e.additionalSources?.length||e.otherSources?.length))fail('publicationRelationshipPending');
  const source=sourceProjection(s,meta),reason=raw.kind==='optionalfeature'&&!copyEvidence&&row?.homebrewReview&&digest(e)===row.valueFingerprint?feature.unqualifiedOptionalFeatureType(e):null;
  const item=feature.convert(raw,{entity:e,lineage:[]},source,commit,{allowUnqualifiedOptionalFeature:!!reason});
+ if(publication)item.metadata.homebrewFeaturePublicationReview={...publication,inputFingerprint:row.valueFingerprint};
  if(reason)item.metadata.homebrewOptionalFeatureTypeReview={reason,inputFingerprint:row.valueFingerprint,classification:'notEstablished',activation:'review-required',runtimeEligible:false};
  item.id=physicalCandidateId(raw);
  item.precedence={relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[],basis:'homebrewEditorialReviewPending'};
  item.provenance={...item.provenance,origin:'homebrew',repository:'TheGiddyLimit/homebrew',commit,resolverVersion:'19A.3c'};
- item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked'])].sort(cmp),
+ item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked',...(publication?['homebrewFeaturePublicationRelationshipPending']:[])])].sort(cmp),
   homebrewPolicy:{sourceId:s.id,sourceFingerprint:s.fingerprint,classification:s.classification,classificationProvisional:false,distribution:'blocked',activation:'review-required'}};
  return item;
 }
@@ -144,6 +157,7 @@ function featureReview(item,edges,index,ownerEvidence){
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({
   path:e.path,status:e.status,...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.targetId&&e.status==='resolvedIdentity'?{targetId:e.targetId}:{}),activation:'review-required'
  }));
+ if(item.metadata.homebrewFeaturePublicationReview)codes.add('homebrewFeaturePublicationRelationshipPending');
  if(item.metadata.homebrewOptionalFeatureTypeReview)codes.add('homebrewOptionalFeatureTypeReviewPending');
  if(tree)codes.add('homebrewFeaturePrerequisiteReviewPending');
  if(grantFields.length)codes.add('homebrewFeatureGrantReviewPending');
@@ -286,4 +300,17 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
  result.counts=counts;
  return {stage:'19A.3b',origin:'homebrew',kinds:canonicalKinds,result};
 }
-module.exports={collectFunctionalHomebrew};
+function verifyOptionalFeaturePublicationOutput(row,item){
+ const raw=item.payload?.mechanics?.upstreamFeature,evidence=item.metadata?.homebrewFeaturePublicationReview;
+ if(!raw)return !evidence;
+ // Keep previous copy behavior; only direct, input-bound optional features
+ // are eligible for this publication preservation route.
+ if(item.metadata?.homebrewCopyReview)return !evidence&&!['reprintedAs','additionalSources','otherSources'].some(k=>raw[k]?.length);
+ let observed;try{observed=featurePublicationEvidence(raw);}catch{return false;}
+ if(!observed)return !evidence;
+ return digest(raw)===row.valueFingerprint&&item.kind==='feature'&&item.provenance.lineage?.length===0&&
+  digest(evidence)===digest({...observed,inputFingerprint:row.valueFingerprint})&&
+  item.metadata.reviewCodes?.includes('homebrewFeaturePublicationRelationshipPending')&&
+  item.precedence.relation==='unresolved'&&item.precedence.supersedes.length===0&&item.precedence.reprints.length===0&&item.precedence.coexistsWith.length===0;
+}
+module.exports={collectFunctionalHomebrew,verifyOptionalFeaturePublicationOutput};

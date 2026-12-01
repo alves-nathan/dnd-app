@@ -736,3 +736,8 @@ Ver [5ETOOLS_FUNCTIONAL_FILE_DEPENDENCY_REPAIR_INPUTS.md](5ETOOLS_FUNCTIONAL_FIL
 ## Handoff 19A.6f
 
 Ver [5ETOOLS_FUNCTIONAL_OPTIONAL_FEATURE_TYPE_REVIEW.md](5ETOOLS_FUNCTIONAL_OPTIONAL_FEATURE_TYPE_REVIEW.md). 13 alvos optionalfeature; projeção genérica estritamente ligada ao raw e diagnóstico detalhado. Próxima 19A.6g: aferição e correção dos remanescentes. Gate 19A aberto.
+
+
+## Handoff 19A.6g
+
+Ver [5ETOOLS_FUNCTIONAL_OPTIONAL_FEATURE_PUBLICATION_REVIEW.md](5ETOOLS_FUNCTIONAL_OPTIONAL_FEATURE_PUBLICATION_REVIEW.md). Causa confirmada publicationRelationshipPending, preservação editorial direta sem aliases. Próxima 19A.6h: aferir correção e qualificar definições. Gate 19A aberto.
