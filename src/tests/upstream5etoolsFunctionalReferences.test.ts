@@ -424,6 +424,28 @@ test('preserves exact source-neutral Main support without changing selection or 
  expect(()=>buildNeutralSupportEvidence(next,result.manifest,snapshots)).toThrow('functionalNeutralSupportInputMismatch');
 });
 
+test('retains every unattributed observation privately without inventing ownership or selecting excluded rows',()=>{
+ const {buildUnattributedEvidence}=require('../../scripts/5etools/functional-unattributed-evidence');
+ const {buildAttributionWorksheet}=require('../../scripts/5etools/functional-attribution-worksheet');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40),file='data/msbcr.json',support={_cr:'1',pb:2},unknown=['PRIVATE-FIXTURE-CONTENT'],shared={name:'Shared fixture'};
+ const base={...plan.rows[0],origin:'main',index:0,rootArray:true,lane:'otherCollection',sourceId:JSON.stringify(['main',null]),attribution:'unattributed',disposition:'sourcePending'};
+ const added=[{...base,path:file,blob,kind:'cr',valueFingerprint:digest(support)},{...base,path:'data/unknown.json',blob,kind:'unknownCollection',valueFingerprint:digest(unknown)}];
+ const existingShared={...plan.rows[8],valueFingerprint:digest(shared)};
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows.slice(0,8),existingShared,...added]},next={...extended,fingerprint:digest(extended)};
+ const m=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)).manifest;
+ const snapshots={main:{commit:next.commits.main,files:new Map([[file,blob],['data/unknown.json',blob],[existingShared.path,existingShared.blob]]),readJson:(p:string)=>p===file?{cr:[support]}:p==='data/unknown.json'?{unknownCollection:[unknown]}:{_meta:shared}}};
+ const w=buildAttributionWorksheet(next,m),report=buildUnattributedEvidence(next,m,snapshots,w);
+ expect(report.summary).toMatchObject({rows:3,byStatus:{sourcePending:2,sharedSupportPending:1},byClassification:{classifiedNeutralSupport:1,unclassifiedAttributionEvidence:2},selected:false,approval:false,runtimeEligible:false});
+ expect(report.records.find((r:any)=>r.kind==='unknownCollection')).toMatchObject({value:unknown,sourceId:JSON.stringify(['main',null]),ownership:'notEstablished',selected:false,executable:false});
+ expect(report.records.find((r:any)=>r.kind==='cr')).toMatchObject({category:'challengeRatingSupport'});
+ expect(JSON.stringify(report.summary)).not.toContain('PRIVATE-FIXTURE-CONTENT');
+ expect(buildUnattributedEvidence(next,m,snapshots)).toEqual(report);
+ expect(m.counts).toMatchObject({sourcePending:2,sharedSupportPending:1,excluded:1});
+ expect(()=>buildUnattributedEvidence(next,m,snapshots,{...w,fingerprint:'stale'})).toThrow('functionalUnattributedWorksheetMismatch');
+ unknown[0]='Tampered';
+ expect(()=>buildUnattributedEvidence(next,m,snapshots,w)).toThrow('functionalPendingMaterializationInputMismatch');
+});
+
 test('requires explicit bound disposition for neutral support and never retires mechanical support as technical evidence',()=>{
  const {prepareNeutralDisposition,applyNeutralDisposition}=require('../../scripts/5etools/functional-neutral-support-disposition');
  const {plan,inputs}=fixture(),cr={_cr:'1',pb:2},sample={converterId:'fixture',format:'text',edition:'2024',text:'fixture'},file='data/msbcr.json',sampleFile='data/converter.json',blob='e'.repeat(40),sampleBlob='f'.repeat(40);

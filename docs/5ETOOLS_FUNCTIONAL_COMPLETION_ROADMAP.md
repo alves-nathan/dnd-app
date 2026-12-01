@@ -681,3 +681,8 @@ Ver [5ETOOLS_FUNCTIONAL_CONSULTATION_COVERAGE.md](5ETOOLS_FUNCTIONAL_CONSULTATIO
 ### Correção 19A.5u
 
 TS7053 em fixture de consulta corrigido por tupla literal. Auditoria real aprovada: 189681/189681 selecionadas com representação ou consulta privada verificada; não equivale à ativação ou cobertura do denominador observado. Próxima 19A.5v após Quality verde.
+
+
+## Handoff 19A.5v
+
+Ver [5ETOOLS_FUNCTIONAL_UNATTRIBUTED_EVIDENCE.md](5ETOOLS_FUNCTIONAL_UNATTRIBUTED_EVIDENCE.md). Corpus selecionado integralmente representado/consultável em revisão; preservação privada das 5778 ocorrências sem atribuição, sem alterar seleção. Próxima 19A.5w: aferição e overhead de reconstruções. Gate 19A aberto.
