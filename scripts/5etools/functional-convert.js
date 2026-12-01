@@ -31,7 +31,7 @@ const deferredReviewOwners=Object.freeze({
  homebrewFeaturePublicationRelationshipPending:'19D',homebrewOptionalFeatureTypeReviewPending:'19C/19D',homebrewOptionalFeatureOwnerPending:'19D',homebrewOptionalFeatureOwnerContextReviewPending:'19D',homebrewOptionalFeatureSelectorCandidatePending:'19C/19D',homebrewFeatureReferencePending:'19A.3/19D',
  homebrewItemMechanicsReviewPending:'19C/19D',homebrewItemReferencePending:'19A.3/19D',
  homebrewSpellAccessReviewPending:'19C/19D',homebrewSpellReferencePending:'19A.3/19D',
- homebrewDependencyMaterializationPending:'19A.3/19D',homebrewDependencyEndpointsReviewPending:'19C/19D',homebrewCopySemanticsReviewPending:'19C/19D',homebrewVariantSemanticsReviewPending:'19C/19D',
+ homebrewDependencyDefinitionReviewPending:'19C/19D',homebrewDependencyMaterializationPending:'19A.3/19D',homebrewDependencyEndpointsReviewPending:'19C/19D',homebrewCopySemanticsReviewPending:'19C/19D',homebrewVariantSemanticsReviewPending:'19C/19D',
  homebrewClassGraphReviewPending:'19C/19D',homebrewClassReferencePending:'19A.3/19D',homebrewOriginSemanticsReviewPending:'19C/19D',homebrewOriginReferencePending:'19A.3/19D',
  homebrewCreatureSemanticsReviewPending:'19C/19D',homebrewCreatureReferencePending:'19A.3/19D',homebrewCreatureLegendaryGroupPending:'19A.3/19D'
 });
@@ -112,6 +112,31 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
   }
  }
  packs.sort((a,b)=>cmp(a.id,b.id));
+ const fallbackCoordinates=preservePhysicalFallback?require('./functional-homebrew-physical-route').physicalFallbackCoordinates(plan,new Set(outputs.keys())):undefined;
+ assert(!preservePhysicalFallback||referencePacks!==null,'functionalPhysicalFallbackReferenceMissing');
+ const referenceOutputs=referencePacks===null?new Map():validateReferencePacks(plan,referencePacks,{fallbackCoordinates});
+ const references=referencePacks??[];
+ // Refine only after reference records have been independently input-bound.
+ // Recompute canonical fingerprints before staging/ledger export, without
+ // mutating the input runs. Do not remove a row-level blocker if any of its
+ // generated items still lacks qualifying evidence.
+ const definitionReview=require('./functional-homebrew-definition-dependencies').createDefinitionDependencyReview(plan,referenceOutputs,outputs);
+ const qualified=new Map();
+ for(const pack of packs)pack.items=pack.items.map(item=>{
+  const evidence=definitionReview(item);
+  assert(!item.metadata?.homebrewDependencyDefinitionReview||digest(item.metadata.homebrewDependencyDefinitionReview)===digest(evidence),'functionalHomebrewDefinitionDependencyEvidenceMismatch');
+  if(!evidence)return item;
+  const p=item.provenance,k=coord('homebrew',p.path,JSON.parse(p.entityKey)[0],p.index);
+  const updated={...item,metadata:{...item.metadata,homebrewDependencyDefinitionReview:evidence,homebrewDependencyReview:{...item.metadata.homebrewDependencyReview,materialization:'definitionEndpointsVerifiedReviewPending'},reviewCodes:sorted(new Set([...item.metadata.reviewCodes.filter(c=>c!=='homebrewDependencyMaterializationPending'),'homebrewDependencyDefinitionReviewPending']))}};
+  const out=outputs.get(k).find(o=>o.id===item.id);
+  assert(out,'functionalHomebrewDefinitionDependencyEvidenceMismatch');out.fingerprint=digest(updated);
+  qualified.set(k,(qualified.get(k)||0)+1);return updated;
+ });
+ for(const [k,n] of qualified){
+  const codes=diags.get(k)||new Set();
+  if(n===outputs.get(k).length)codes.delete('homebrewDependencyMaterializationPending');
+  codes.add('homebrewDependencyDefinitionReviewPending');diags.set(k,codes);
+ }
  const all=packs.flatMap(p=>p.items),validationCodes={};
  const emittedById=new Map(all.map(i=>[i.id,i]));
  const optionalOwners=require('./functional-homebrew-optional-owners').buildOptionalFeatureOwnerEvidence(all,rows);
@@ -142,10 +167,7 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
    }
   }
  }
- const fallbackCoordinates=preservePhysicalFallback?require('./functional-homebrew-physical-route').physicalFallbackCoordinates(plan,new Set(outputs.keys())):undefined;
- assert(!preservePhysicalFallback||referencePacks!==null,'functionalPhysicalFallbackReferenceMissing');
- const referenceOutputs=referencePacks===null?new Map():validateReferencePacks(plan,referencePacks,{fallbackCoordinates});
- const references=referencePacks??[];
+
  const ledger=[],pendingByOwner=Object.create(null);let auxiliaryEvidenceRecords=0;
  const counts={selected:0,excluded:0,sourcePending:0,sharedSupportPending:0,convertedReview:0,partialReview:0,conversionPending:0,homebrewPending:0,auxiliaryPending:0,validationBlocked:0,consultationReview:0,definitionSupportReview:0,mechanicalReferencePending:0,emittedItems:all.length,exportedItems:valid?all.length:0,referenceRecords:referenceOutputs.size};
  for(const [key,r] of rows){

@@ -588,3 +588,31 @@ test('retains direct optional feature publication observations without aliasing 
  expect(()=>assembleReviewConversion(plan,[missing],stageImportV3)).toThrow('functionalHomebrewFeaturePublicationEvidenceMismatch');
  expect(collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3)).toEqual(run);
 });
+
+
+test('qualifies a declared definition dependency only after exact reference pack validation',()=>{
+ const f=fixture(),base=f.body.rows[0],definition=f.main.readJson('data/items-base.json').itemType[0];
+ f.brewData[path]._meta.dependencies={itemType:['PHB']};
+ const row={...base,origin:'main',path:'data/items-base.json',kind:'itemType',index:0,sourceId:JSON.stringify(['main','PHB']),valueFingerprint:digest(definition),homebrewReview:undefined};
+ const body={...f.body,rows:[...f.body.rows,row]},plan={...body,fingerprint:digest(body)};
+ const run=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);
+ const {buildReferencePacks}=require('../../scripts/5etools/functional-reference-pack');
+ const references=buildReferencePacks(plan,body.rows.map(r=>({descriptor:r,value:r.origin==='main'?definition:f.brewData[r.path][r.kind][r.index]})));
+ const before=JSON.stringify(run);
+ const result=assembleReviewConversion(plan,[run],stageImportV3,references),items=result.packs.flatMap((p:any)=>p.items);
+ expect(items).toHaveLength(3);
+ expect(items.every((i:any)=>i.metadata.homebrewDependencyDefinitionReview?.status==='definitionEndpointsVerifiedReviewPending')).toBe(true);
+ expect(items[0].metadata.homebrewDependencyDefinitionReview).toMatchObject({edges:[{kind:'itemType',origin:'main',source:'PHB',verifiedDefinitions:1,witnessFingerprint:expect.any(String)}],semanticClosure:'notEstablished',runtimeEligible:false});
+ expect(result.manifest.counts).toMatchObject({exportedItems:3,definitionSupportReview:1,validationBlocked:0});
+ expect(result.manifest.ledger.filter((l:any)=>l.outputs.length).every((l:any)=>l.diagnostics.includes('homebrewDependencyDefinitionReviewPending')&&!l.diagnostics.includes('homebrewDependencyMaterializationPending'))).toBe(true);
+ expect(JSON.stringify(run)).toBe(before);
+ const without=assembleReviewConversion(plan,[run],stageImportV3);
+ expect(without.packs[0].items[0].metadata.homebrewDependencyDefinitionReview).toBeUndefined();
+ const changed=JSON.parse(JSON.stringify(references));changed[0].records[0].content.name='Changed';
+ expect(()=>assembleReviewConversion(plan,[run],stageImportV3,changed)).toThrow();
+ delete f.brewData[path]._meta.dependencies;
+ f.brewData[path]._meta.includes={itemType:['PHB']};
+ const include=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);
+ const includeResult=assembleReviewConversion(plan,[include],stageImportV3,references);
+ expect(includeResult.packs[0].items[0].metadata.homebrewDependencyDefinitionReview).toBeUndefined();
+});

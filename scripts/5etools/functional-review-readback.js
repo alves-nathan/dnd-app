@@ -113,6 +113,16 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots}={}){
   const actual=validateReferencePacks(plan,references,{fallbackCoordinates});
   assert(actual.size===expectedRefs.size,'functionalReadbackReferenceMismatch');
   for(const [key,o] of actual){const match=expectedRefs.get(o.id);assert(match&&match.key===key&&digest(match.o)===digest(o),'functionalReadbackReferenceMismatch');}
+  const canonicalOutputs=new Map(m.ledger.map(l=>[l.coordinate,l.outputs]));
+  const qualify=require('./functional-homebrew-definition-dependencies').createDefinitionDependencyReview(plan,actual,canonicalOutputs);
+  for(const p of canonicalPacks)for(const i of p.items){
+   const expected=qualify(i),evidence=i.metadata?.homebrewDependencyDefinitionReview??null;
+   assert(digest(expected)===digest(evidence),'functionalReadbackDefinitionDependencyEvidenceMismatch');
+   if(expected){
+    const l=expectedItems.get(i.id).l;
+    assert(i.metadata.homebrewDependencyReview.materialization==='definitionEndpointsVerifiedReviewPending'&&i.metadata.reviewCodes.includes('homebrewDependencyDefinitionReviewPending')&&l.diagnostics.includes('homebrewDependencyDefinitionReviewPending'),'functionalReadbackDefinitionDependencyEvidenceMismatch');
+   }
+  }
  }else assert(m.referenceValidation==='notRun'&&!references.length&&!expectedRefs.size,'functionalReadbackReferenceMismatch');
  assert(fs.readdirSync(dir).length===seenFiles.size&&fs.readdirSync(dir).every(f=>seenFiles.has(f)),'functionalReadbackUnexpectedFile');
  const report=buildPendingReport(m);

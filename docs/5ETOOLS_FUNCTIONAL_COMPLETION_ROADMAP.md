@@ -746,3 +746,8 @@ Ver [5ETOOLS_FUNCTIONAL_OPTIONAL_FEATURE_PUBLICATION_REVIEW.md](5ETOOLS_FUNCTION
 ### Correção 19A.6g
 
 Corpus aprovado: 13 optional features recuperadas, 196 consumidores beneficiados, 0 alvos sem saída. Quality falhou por digest(undefined) no teste de remoção de evidência; guarda corrigida sem relaxar teste. Ver handoff 19A.6g. Próxima 19A.6h após checks.
+
+
+## Handoff 19A.6h
+
+Ver [5ETOOLS_FUNCTIONAL_DEFINITION_DEPENDENCY_REVIEW.md](5ETOOLS_FUNCTIONAL_DEFINITION_DEPENDENCY_REVIEW.md). Qualificação de definições validadas na montagem/readback, sem grant; próxima 19A.6i: aferição e includes. Gate 19A aberto.
