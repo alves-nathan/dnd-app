@@ -309,7 +309,7 @@ function verifyOptionalFeaturePublicationOutput(row,item){
  let observed;try{observed=featurePublicationEvidence(raw);}catch{return false;}
  if(!observed)return !evidence;
  return digest(raw)===row.valueFingerprint&&item.kind==='feature'&&item.provenance.lineage?.length===0&&
-  digest(evidence)===digest({...observed,inputFingerprint:row.valueFingerprint})&&
+  digest(evidence??null)===digest({...observed,inputFingerprint:row.valueFingerprint})&&
   item.metadata.reviewCodes?.includes('homebrewFeaturePublicationRelationshipPending')&&
   item.precedence.relation==='unresolved'&&item.precedence.supersedes.length===0&&item.precedence.reprints.length===0&&item.precedence.coexistsWith.length===0;
 }

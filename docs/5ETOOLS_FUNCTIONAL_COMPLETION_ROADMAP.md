@@ -741,3 +741,8 @@ Ver [5ETOOLS_FUNCTIONAL_OPTIONAL_FEATURE_TYPE_REVIEW.md](5ETOOLS_FUNCTIONAL_OPTI
 ## Handoff 19A.6g
 
 Ver [5ETOOLS_FUNCTIONAL_OPTIONAL_FEATURE_PUBLICATION_REVIEW.md](5ETOOLS_FUNCTIONAL_OPTIONAL_FEATURE_PUBLICATION_REVIEW.md). Causa confirmada publicationRelationshipPending, preservação editorial direta sem aliases. Próxima 19A.6h: aferir correção e qualificar definições. Gate 19A aberto.
+
+
+### Correção 19A.6g
+
+Corpus aprovado: 13 optional features recuperadas, 196 consumidores beneficiados, 0 alvos sem saída. Quality falhou por digest(undefined) no teste de remoção de evidência; guarda corrigida sem relaxar teste. Ver handoff 19A.6g. Próxima 19A.6h após checks.

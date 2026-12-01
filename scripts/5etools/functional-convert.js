@@ -99,7 +99,7 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
      assert(require('./functional-homebrew-converter').verifyOptionalFeaturePublicationOutput(r,item),'functionalHomebrewFeaturePublicationEvidenceMismatch');
      const raw=item.payload?.mechanics?.upstreamFeature,evidence=item.metadata?.homebrewOptionalFeatureTypeReview;
      const reason=raw&&!item.metadata?.homebrewCopyReview?require('./feature-converter').unqualifiedOptionalFeatureType(raw):null;
-     if(reason||evidence)assert(reason&&digest(raw)===r.valueFingerprint&&digest(evidence)===digest({reason,inputFingerprint:r.valueFingerprint,classification:'notEstablished',activation:'review-required',runtimeEligible:false})&&item.kind==='feature'&&item.payload.sourceType==='optionalFeature'&&Array.isArray(item.payload.mechanics.featureFamilies)&&item.payload.mechanics.featureFamilies.length===0&&item.metadata.reviewCodes.includes('homebrewOptionalFeatureTypeReviewPending')&&item.provenance.lineage.length===0,'functionalHomebrewOptionalFeatureTypeEvidenceMismatch');
+     if(reason||evidence)assert(reason&&digest(raw)===r.valueFingerprint&&digest(evidence??null)===digest({reason,inputFingerprint:r.valueFingerprint,classification:'notEstablished',activation:'review-required',runtimeEligible:false})&&item.kind==='feature'&&item.payload.sourceType==='optionalFeature'&&Array.isArray(item.payload.mechanics.featureFamilies)&&item.payload.mechanics.featureFamilies.length===0&&item.metadata.reviewCodes.includes('homebrewOptionalFeatureTypeReviewPending')&&item.provenance.lineage.length===0,'functionalHomebrewOptionalFeatureTypeEvidenceMismatch');
     }
     assert(typeof item.id==='string'&&!ids.has(item.id),'functionalConversionDuplicateItem');
     ids.add(item.id);
