@@ -45,15 +45,18 @@ function privateOutput(file,root,value){
 }
 function run(args){
  const [mode,mainDir,brewDir,draftPath,selectionPath,...rest]=args;
- assert(mode==='prepare'&&rest.length===1||mode==='apply'&&rest.length===3,'functionalReviewUsageInvalid');
+ assert(['prepare','plan'].includes(mode)&&rest.length===1||mode==='apply'&&rest.length===3,'functionalReviewUsageInvalid');
  const root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json'),read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
  const main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);verifyPinnedInputs(main,brew);
  const draft=read(draftPath),doc=read(selectionPath),selection=doc.selection??doc,inventory=buildInventory(main,brew,lock.asOf);
  assert(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===draft.commits.application,'functionalReviewApplicationCommitMismatch');
  execFileSync('git',['-C',root,'diff','--quiet','HEAD','--'],{stdio:'ignore'});
- if(mode==='prepare'){
+ if(['prepare','plan'].includes(mode)){
   const result=prepareReview(brew,inventory,draft,selection);
-  privateOutput(rest[0],root,result);console.log(JSON.stringify({...result.worksheet.counts,executable:false}));
+  if(mode==='plan'){
+   const reviewQueue=require('./functional-homebrew-review-queue').buildHomebrewReviewQueue(draft,result.worksheet);
+   privateOutput(rest[0],root,{...result,reviewQueue});console.log(JSON.stringify({counts:result.worksheet.counts,reviewQueue:reviewQueue.summary,executable:false}));
+  }else{privateOutput(rest[0],root,result);console.log(JSON.stringify({...result.worksheet.counts,executable:false}));}
  }else{
   const worksheetDoc=read(rest[0]),result=applyReview(brew,inventory,draft,selection,worksheetDoc.worksheet??worksheetDoc,read(rest[1]));
   privateOutput(rest[2],root,result);console.log(JSON.stringify(result.reviewSummary));

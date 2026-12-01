@@ -701,3 +701,8 @@ Ver [5ETOOLS_FUNCTIONAL_PERSISTED_CONSULTATION.md](5ETOOLS_FUNCTIONAL_PERSISTED_
 ## Handoff 19A.5y
 
 Ver [5ETOOLS_FUNCTIONAL_PENDING_ARCHIVE_CLI.md](5ETOOLS_FUNCTIONAL_PENDING_ARCHIVE_CLI.md). CLI privado e ensaio real por marcador dedicado; próxima 19A.5z: aferição e retomada da conversão Homebrew em escala. Gate 19A aberto.
+
+
+## Handoff 19A.5z
+
+Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_REVIEW_QUEUE.md](5ETOOLS_FUNCTIONAL_HOMEBREW_REVIEW_QUEUE.md). Arquivo real verificado; fila privada de revisão integral e lote adicional de classes. Próxima 19A.6a: aferição e tratamento por rotas. Gate 19A aberto.
