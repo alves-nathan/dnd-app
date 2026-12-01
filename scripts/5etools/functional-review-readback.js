@@ -136,10 +136,11 @@ function run(args){
  const neutralSupport=require('./functional-neutral-support-evidence').buildNeutralSupportEvidence(plan,r.manifest,{main,homebrew:brew},attribution);
  const {worksheet}=require('./functional-homebrew-review-workflow').prepareReview(brew,inventory,draft,selection);
  const identityReconciliation=require('./functional-identity-reconciliation').buildIdentityReconciliation(plan,r.manifest,{main,homebrew:brew},worksheet);
- const pendingMaterialization=pendingFile?require('./functional-pending-materialization').writePrivatePending(pendingFile,root,plan,r.manifest,{main,homebrew:brew},identityReconciliation):undefined;
+ const consultation=pendingFile?require('./functional-pending-consultation').createPendingConsultation(plan,r.manifest,{main,homebrew:brew},identityReconciliation,{file:pendingFile,root}):undefined;
+ const pendingMaterialization=consultation?.materialization,pendingConsultation=consultation?.summary;
  if(pendingMaterialization)assert(pendingMaterialization.rows===r.report.summary.unpreservedRows,'functionalPendingMaterializationCoverageMismatch');
- require('./functional-homebrew-review-workflow').privateOutput(out,root,{pendingMaterialization,inputPlan:plan,pending:r.report,typedDependencies:r.dependencies,rawDependencies:r.rawDependencies,residual,scopeQueue,attribution,neutralSupport,identityReconciliation});
- console.log(JSON.stringify({...r.summary,residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,identityReconciliation:identityReconciliation.summary,pendingMaterialization}));
+ require('./functional-homebrew-review-workflow').privateOutput(out,root,{pendingMaterialization,pendingConsultation,inputPlan:plan,pending:r.report,typedDependencies:r.dependencies,rawDependencies:r.rawDependencies,residual,scopeQueue,attribution,neutralSupport,identityReconciliation});
+ console.log(JSON.stringify({...r.summary,residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,identityReconciliation:identityReconciliation.summary,pendingMaterialization,pendingConsultation}));
 }
 module.exports={verifyReviewDirectory,buildPendingReport};
 if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalReadbackFailed');process.exitCode=1;}}

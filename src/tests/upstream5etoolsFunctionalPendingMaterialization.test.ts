@@ -1,6 +1,7 @@
 
 const {digest}=require('../../scripts/5etools/integrated-review');
 const {materializePending}=require('../../scripts/5etools/functional-pending-materialization');
+const {createPendingConsultation}=require('../../scripts/5etools/functional-pending-consultation');
 const {createHash}=require('node:crypto');
 const seal=(body:Record<string,unknown>)=>({...body,fingerprint:digest(body)});
 test('materializes only selected outputless observations and binds every record',()=>{
@@ -22,7 +23,27 @@ test('materializes only selected outputless observations and binds every record'
  expect(JSON.parse(lines[2])).toEqual({type:'footer',summary});
  expect(summary.sha256).toBe(createHash('sha256').update(lines.slice(0,-1).join('')).digest('hex'));
  expect(materializePending(plan,manifest,snapshots,reconciliation)).toEqual(summary);
+ const consultation=createPendingConsultation(plan,manifest,snapshots,reconciliation);
+ expect(consultation.materialization).toEqual(summary);
+ expect(consultation.summary).toMatchObject({indexedRows:1,byKind:{spell:1},approval:false,runtimeEligible:false,executable:false});
+ const found=consultation.search({query:'unresolved',sourceId,kind:'spell',origin:'homebrew',status:'homebrewPending',limit:1});
+ expect(found.total).toBe(1);
+ const row=found.results[0];
+ expect(row).toMatchObject({title:'Unresolved',status:'homebrewPending',approval:false,runtimeEligible:false,executable:false});
+ expect(row).not.toHaveProperty('value');
+ expect(consultation.get(row.coordinate).value).toEqual(values[0]);
+ expect(consultation.search({offset:1}).results).toEqual([]);
+ expect(consultation.search({query:'Represented'}).total).toBe(0);
+ expect(consultation.search({query:'Excluded'}).total).toBe(0);
+ expect(consultation.search({kind:'feat'}).total).toBe(0);
+ expect(consultation.get(ledger[1].coordinate)).toBeNull();
+ expect(()=>consultation.search({limit:201})).toThrow('functionalPendingConsultationQueryInvalid');
+ row.title='Tampered result';
+ expect(consultation.search().results[0].title).toBe('Unresolved');
+ const raw=consultation.get(row.coordinate);raw.value.name='Changed locally';
+ expect(consultation.get(row.coordinate).value.name).toBe('Unresolved');
  values[0]={...values[0],name:'Tampered'};
+ expect(()=>consultation.get(row.coordinate)).toThrow('functionalPendingMaterializationInputMismatch');
  expect(()=>materializePending(plan,manifest,snapshots,reconciliation)).toThrow('functionalPendingMaterializationInputMismatch');
 });
 export {};

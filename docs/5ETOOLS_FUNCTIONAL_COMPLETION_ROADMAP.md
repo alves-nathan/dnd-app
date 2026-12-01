@@ -666,3 +666,8 @@ Ver [5ETOOLS_FUNCTIONAL_OPTIONAL_OWNER_EVIDENCE.md](5ETOOLS_FUNCTIONAL_OPTIONAL_
 ## Handoff 19A.5s
 
 Ver [5ETOOLS_FUNCTIONAL_OPTIONAL_SELECTOR_EVIDENCE.md](5ETOOLS_FUNCTIONAL_OPTIONAL_SELECTOR_EVIDENCE.md). 24 contextos explícitos confirmados; candidatos locais de progressão sem grant. Próxima 19A.5t: aferição e consulta privada de pendentes. Gate 19A aberto.
+
+
+## Handoff 19A.5t
+
+Ver [5ETOOLS_FUNCTIONAL_PENDING_CONSULTATION.md](5ETOOLS_FUNCTIONAL_PENDING_CONSULTATION.md). 63 candidatos de seleção confirmados; consulta privada offline dos registros outputless com verificação raw sob demanda. Próxima 19A.5u: aferição e contrato de consulta inicial. Gate 19A aberto.

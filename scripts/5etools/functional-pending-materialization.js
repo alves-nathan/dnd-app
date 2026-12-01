@@ -8,7 +8,18 @@ const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
 const sealed=x=>{const {fingerprint,...body}=x;return digest(body)===fingerprint;};
 const pending=new Set(['partialReview','conversionPending','homebrewPending','auxiliaryPending','validationBlocked','mechanicalReferencePending']);
 const bump=(o,k)=>o[k]=(o[k]||0)+1;
-function materializePending(plan,manifest,snapshots,reconciliation,write=()=>{}){
+// Shared exact value boundary for the stream and subsequent consultation.
+function readPendingValue(r,snapshot,commit,readJson=()=>snapshot.readJson(r.path)){
+ assert(snapshot&&snapshot.commit===commit&&snapshot.files.get(r.path)===r.blob,'functionalPendingMaterializationSnapshotMismatch');
+ const json=readJson(),object=json!==null&&typeof json==='object'&&!Array.isArray(json);
+ assert(object?Object.hasOwn(json,r.kind):r.kind==='$root','functionalPendingMaterializationCoordinateMismatch');
+ const root=object?json[r.kind]:json;
+ assert(Array.isArray(root)===r.rootArray&&(r.rootArray?Number.isSafeInteger(r.index)&&r.index>=0&&r.index<root.length:r.index===null),'functionalPendingMaterializationCoordinateMismatch');
+ const value=r.rootArray?root[r.index]:root;
+ assert(value!==undefined&&digest(value)===r.valueFingerprint,'functionalPendingMaterializationInputMismatch');
+ return value;
+}
+function materializePending(plan,manifest,snapshots,reconciliation,write=()=>{},{observeRecord=()=>{}}={}){
  assert(plan.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&plan.scope==='privateConversionInputs'&&plan.executable===false&&sealed(plan)&&manifest.schemaVersion==='dnd-upstream-functional-conversion.v1'&&manifest.executable===false&&manifest.runtimeEligible===false&&sealed(manifest)&&manifest.bindings.inputPlan===plan.fingerprint&&digest(manifest.commits)===digest(plan.commits),'functionalPendingMaterializationBindingMismatch');
  assert(reconciliation.schemaVersion==='dnd-upstream-identity-reconciliation.v1'&&reconciliation.approval===false&&reconciliation.executable===false&&sealed(reconciliation)&&reconciliation.bindings.inputPlan===plan.fingerprint&&reconciliation.bindings.manifest===manifest.fingerprint&&digest(reconciliation.commits)===digest(plan.commits),'functionalPendingMaterializationReconciliationMismatch');
  const ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),evidence=new Map(reconciliation.rows.map(r=>[r.coordinate,r]));
@@ -24,14 +35,10 @@ function materializePending(plan,manifest,snapshots,reconciliation,write=()=>{})
   seen.add(key);
   if(r.disposition!=='included'||!pending.has(l.status)||l.outputs.length||l.referenceOutput)continue;
   const snapshot=snapshots[r.origin],fileKey=JSON.stringify([r.origin,r.path]);
-  assert(snapshot&&snapshot.commit===plan.commits[r.origin]&&snapshot.files.get(r.path)===r.blob,'functionalPendingMaterializationSnapshotMismatch');
-  if(fileKey!==lastFile){json=snapshot.readJson(r.path);lastFile=fileKey;}
-  const object=json!==null&&typeof json==='object'&&!Array.isArray(json);
-  assert(object?Object.hasOwn(json,r.kind):r.kind==='$root','functionalPendingMaterializationCoordinateMismatch');
-  const root=object?json[r.kind]:json;
-  assert(Array.isArray(root)===r.rootArray&&(r.rootArray?Number.isSafeInteger(r.index)&&r.index>=0&&r.index<root.length:r.index===null),'functionalPendingMaterializationCoordinateMismatch');
-  const value=r.rootArray?root[r.index]:root;
-  assert(value!==undefined&&digest(value)===r.valueFingerprint,'functionalPendingMaterializationInputMismatch');
+  const value=readPendingValue(r,snapshot,plan.commits[r.origin],()=>{
+   if(fileKey!==lastFile){json=snapshot.readJson(r.path);lastFile=fileKey;}
+   return json;
+  });
   const e=evidence.get(key);
   let identityEvidence;
   if(e){
@@ -44,21 +51,22 @@ function materializePending(plan,manifest,snapshots,reconciliation,write=()=>{})
    }
    bump(byIdentityEvidence,e.status);
   }
-  emit({type:'record',coordinate:key,origin:r.origin,path:r.path,kind:r.kind,index:r.index,blob:r.blob,sourceId:r.sourceId,lane:r.lane,attribution:r.attribution,inputFingerprint:r.valueFingerprint,status:l.status,pendingWork:l.pendingWork??[],...(identityEvidence?{identityEvidence}:{}),value});
+  const record={type:'record',coordinate:key,origin:r.origin,path:r.path,kind:r.kind,index:r.index,blob:r.blob,sourceId:r.sourceId,lane:r.lane,attribution:r.attribution,inputFingerprint:r.valueFingerprint,status:l.status,pendingWork:l.pendingWork??[],...(identityEvidence?{identityEvidence}:{}),value};
+  emit(record);observeRecord(record,r);
   rows++;bump(byStatus,l.status);bump(byOrigin,r.origin);
  }
  const summary={rows,byStatus,byOrigin,byIdentityEvidence,exactWithReviewOutput,sha256:hash.digest('hex'),complete:false,runtimeEligible:false};
  write(JSON.stringify({type:'footer',summary})+'\n');
  return summary;
 }
-function writePrivatePending(file,root,plan,manifest,snapshots,reconciliation){
+function writePrivatePending(file,root,plan,manifest,snapshots,reconciliation,options){
  const parent=fs.realpathSync(path.dirname(path.resolve(file))),rel=path.relative(fs.realpathSync(root),parent);
  assert(rel&&(rel==='..'||rel.startsWith('..'+path.sep)||path.isAbsolute(rel)),'functionalPendingMaterializationOutsideRepository');
  const target=path.join(parent,path.basename(file)),fd=fs.openSync(target,'wx',0o600);
  let ok=false;
  try{
-  const summary=materializePending(plan,manifest,snapshots,reconciliation,line=>{const bytes=Buffer.from(line);let offset=0;while(offset<bytes.length){const n=fs.writeSync(fd,bytes,offset,bytes.length-offset);assert(n>0,'functionalPendingMaterializationWriteFailed');offset+=n;}});
+  const summary=materializePending(plan,manifest,snapshots,reconciliation,line=>{const bytes=Buffer.from(line);let offset=0;while(offset<bytes.length){const n=fs.writeSync(fd,bytes,offset,bytes.length-offset);assert(n>0,'functionalPendingMaterializationWriteFailed');offset+=n;}},options);
   fs.fsyncSync(fd);ok=true;return summary;
  }finally{try{fs.closeSync(fd);}finally{if(!ok)fs.unlinkSync(target);}}
 }
-module.exports={materializePending,writePrivatePending};
+module.exports={materializePending,writePrivatePending,readPendingValue};
