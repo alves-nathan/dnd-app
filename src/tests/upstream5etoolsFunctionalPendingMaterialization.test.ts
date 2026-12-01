@@ -4,7 +4,7 @@ const {materializePending}=require('../../scripts/5etools/functional-pending-mat
 const {createPendingConsultation}=require('../../scripts/5etools/functional-pending-consultation');
 const {createHash}=require('node:crypto');
 const fs=require('node:fs'),os=require('node:os'),nodePath=require('node:path');
-const {openPendingArchive}=require('../../scripts/5etools/functional-pending-archive');
+const {openPendingArchive,runPendingArchive}=require('../../scripts/5etools/functional-pending-archive');
 const seal=(body:Record<string,unknown>)=>({...body,fingerprint:digest(body)});
 test('materializes only selected outputless observations and binds every record',()=>{
  const commits={main:'a'.repeat(40),homebrew:'b'.repeat(40),application:'c'.repeat(40)};
@@ -52,6 +52,22 @@ test('materializes only selected outputless observations and binds every record'
   expect(reopened.search({query:'unresolved'})).toEqual(consultation.search({query:'unresolved'}));
   expect(reopened.get(row.coordinate)).toEqual(consultation.get(row.coordinate));
   expect(reopened.get(ledger[1].coordinate)).toBeNull();
+  const manifestFile=nodePath.join(dir,'manifest.json'),sidecarFile=nodePath.join(dir,'sidecar.json'),queryFile=nodePath.join(dir,'query.json'),outFile=nodePath.join(dir,'result.json'),getFile=nodePath.join(dir,'get.json');
+  fs.writeFileSync(manifestFile,JSON.stringify(manifest));
+  fs.writeFileSync(sidecarFile,JSON.stringify({inputPlan:plan,identityReconciliation:reconciliation,pendingMaterialization:summary}));
+  fs.writeFileSync(queryFile,JSON.stringify({query:'Unresolved',limit:1}));
+  const verified=runPendingArchive(['verify',file,manifestFile,sidecarFile],root);
+  expect(verified).toMatchObject({indexedRows:1,verified:true,approval:false,executable:false});
+  const aggregate=runPendingArchive(['search',file,manifestFile,sidecarFile,queryFile,outFile],root);
+  expect(aggregate).toMatchObject({matches:1,returned:1,verified:true});
+  expect(JSON.stringify(aggregate)).not.toContain('Unresolved');
+  expect(JSON.parse(fs.readFileSync(outFile,'utf8'))).toEqual(reopened.search({query:'Unresolved',limit:1}));
+  expect(()=>runPendingArchive(['search',file,manifestFile,sidecarFile,queryFile,outFile],root)).toThrow();
+  fs.writeFileSync(queryFile,JSON.stringify({coordinate:row.coordinate}));
+  expect(runPendingArchive(['get',file,manifestFile,sidecarFile,queryFile,getFile],root)).toMatchObject({returned:1,verified:true});
+  expect(JSON.parse(fs.readFileSync(getFile,'utf8')).record).toEqual(reopened.get(row.coordinate));
+  fs.writeFileSync(queryFile,JSON.stringify({query:'Unresolved',activation:true}));
+  expect(()=>runPendingArchive(['search',file,manifestFile,sidecarFile,queryFile,nodePath.join(dir,'invalid.json')],root)).toThrow('functionalPendingArchiveQueryInvalid');
   const wrong=bytes.replace('Unresolved','UnresolveX');
   fs.writeFileSync(file,wrong);
   expect(()=>reopened.get(row.coordinate)).toThrow('functionalPendingArchiveChanged');

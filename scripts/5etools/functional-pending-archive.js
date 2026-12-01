@@ -106,4 +106,33 @@ function openPendingArchive(file,root,plan,manifest,reconciliation,expected){
   }finally{fs.closeSync(handle);}
  })};
 }
-module.exports={openPendingArchive};
+// The CLI exposes aggregate stdout only. Search terms, coordinates and
+// results are supplied/written as private JSON files, never log payloads.
+function readPrivateJson(file,root){
+ const fd=openRegular(privatePath(file,root));
+ try{return JSON.parse(fs.readFileSync(fd,'utf8'));}finally{fs.closeSync(fd);}
+}
+function runPendingArchive(args,root=path.resolve(__dirname,'../..')){
+ const [mode,file,manifestFile,sidecarFile,queryFile,out]=args;
+ assert(mode==='verify'&&args.length===4||['search','get'].includes(mode)&&args.length===6,'functionalPendingArchiveUsageInvalid');
+ const manifest=readPrivateJson(manifestFile,root),sidecar=readPrivateJson(sidecarFile,root);
+ assert(sidecar?.inputPlan&&sidecar.identityReconciliation&&sidecar.pendingMaterialization,'functionalPendingArchiveSidecarInvalid');
+ const archive=openPendingArchive(file,root,sidecar.inputPlan,manifest,sidecar.identityReconciliation,sidecar.pendingMaterialization);
+ const aggregate={mode,indexedRows:archive.summary.indexedRows,materializationSha256:archive.materialization.sha256,verified:true,approval:false,complete:false,runtimeEligible:false,executable:false};
+ if(mode==='verify')return aggregate;
+ const q=readPrivateJson(queryFile,root);
+ assert(q&&typeof q==='object'&&!Array.isArray(q),'functionalPendingArchiveQueryInvalid');
+ let result;
+ if(mode==='search'){
+  assert(Object.keys(q).every(k=>['query','sourceId','kind','status','origin','limit','offset'].includes(k)),'functionalPendingArchiveQueryInvalid');
+  result=archive.search(q);aggregate.matches=result.total;aggregate.returned=result.results.length;
+ }else{
+  assert(Object.keys(q).length===1&&typeof q.coordinate==='string','functionalPendingArchiveQueryInvalid');
+  const record=archive.get(q.coordinate);
+  result={record,approval:false,runtimeEligible:false,executable:false};aggregate.returned=record?1:0;
+ }
+ require('./functional-homebrew-review-workflow').privateOutput(out,root,result);
+ return aggregate;
+}
+module.exports={openPendingArchive,runPendingArchive};
+if(require.main===module){try{console.log(JSON.stringify(runPendingArchive(process.argv.slice(2))));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalPendingArchiveFailed');process.exitCode=1;}}

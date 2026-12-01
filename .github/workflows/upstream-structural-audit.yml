@@ -23,7 +23,7 @@ jobs:
     env:
       GIT_TERMINAL_PROMPT: '0'
       FULL_UPSTREAM_AUDIT: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[full-upstream-audit]') }}
-      FUNCTIONAL_CORPUS_AUDIT: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[functional-corpus-audit]') || contains(github.event.head_commit.message, '[incremental-rehearsal]') || contains(github.event.head_commit.message, '[review-reproduction]') || contains(github.event.head_commit.message, '[full-upstream-audit]') }}
+      FUNCTIONAL_CORPUS_AUDIT: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[functional-corpus-audit]') || contains(github.event.head_commit.message, '[pending-archive-rehearsal]') || contains(github.event.head_commit.message, '[incremental-rehearsal]') || contains(github.event.head_commit.message, '[review-reproduction]') || contains(github.event.head_commit.message, '[full-upstream-audit]') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -71,6 +71,7 @@ jobs:
         if: env.FUNCTIONAL_CORPUS_AUDIT == 'true'
         env:
           DND_INCREMENTAL_REHEARSAL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[incremental-rehearsal]') && '1' || '0' }}
+          DND_PENDING_ARCHIVE_REHEARSAL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[pending-archive-rehearsal]') && '1' || '0' }}
           DND_REVIEW_REPRODUCTION: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[review-reproduction]') || contains(github.event.head_commit.message, '[full-upstream-audit]')) && '1' || '0' }}
         run: node --max-old-space-size=6144 scripts/5etools/functional-corpus-rehearsal.js "$RUNNER_TEMP/5etools-main" "$RUNNER_TEMP/5etools-homebrew"
       - name: Rehearse real SQLite engine (disposable memory only)

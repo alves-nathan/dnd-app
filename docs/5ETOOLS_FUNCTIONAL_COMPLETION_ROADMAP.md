@@ -696,3 +696,8 @@ Ver [5ETOOLS_FUNCTIONAL_OBSERVED_COVERAGE.md](5ETOOLS_FUNCTIONAL_OBSERVED_COVERA
 ## Handoff 19A.5x
 
 Ver [5ETOOLS_FUNCTIONAL_PERSISTED_CONSULTATION.md](5ETOOLS_FUNCTIONAL_PERSISTED_CONSULTATION.md). Cobertura observada integral confirmada; reabertura privada do JSONL e matriz de fechamento. Próxima 19A.5y: integração CLI e aferição real, sem promoção. Gate 19A aberto.
+
+
+## Handoff 19A.5y
+
+Ver [5ETOOLS_FUNCTIONAL_PENDING_ARCHIVE_CLI.md](5ETOOLS_FUNCTIONAL_PENDING_ARCHIVE_CLI.md). CLI privado e ensaio real por marcador dedicado; próxima 19A.5z: aferição e retomada da conversão Homebrew em escala. Gate 19A aberto.

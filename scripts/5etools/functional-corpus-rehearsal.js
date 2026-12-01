@@ -161,7 +161,10 @@ function main(args){
   const identityReconciliation=require('./functional-identity-reconciliation').buildIdentityReconciliation(plan,manifest,{main,homebrew:brew},worksheet);
   assert(identityReconciliation.summary.pendingSources===worksheet.counts.identityPending,'functionalRehearsalIdentityReconciliationMismatch');
   observe('pendingMaterialization');
-  const consultation=require('./functional-pending-consultation').createPendingConsultation(plan,manifest,{main,homebrew:brew},identityReconciliation);
+  const archiveRequested=process.env.DND_PENDING_ARCHIVE_REHEARSAL==='1',archiveFile=path.join(temp,'pending-private.jsonl');
+  const startedMaterialization=process.hrtime.bigint();
+  let consultation=require('./functional-pending-consultation').createPendingConsultation(plan,manifest,{main,homebrew:brew},identityReconciliation,archiveRequested?{file:archiveFile,root}:undefined);
+  const materializationMs=Number((process.hrtime.bigint()-startedMaterialization)/1000000n);
   const pendingMaterialization=consultation.materialization,pendingConsultation=consultation.summary;
   const firstPending=consultation.search({limit:1});
   assert(firstPending.total===pendingMaterialization.rows&&pendingConsultation.indexedRows===pendingMaterialization.rows,'functionalPendingConsultationCoverageMismatch');
@@ -170,6 +173,24 @@ function main(args){
    assert(found&&digest(found.value)===found.inputFingerprint&&found.runtimeEligible===false&&found.approval===false,'functionalPendingConsultationReadbackMismatch');
   }
   assert(pendingMaterialization.rows===verified.report.summary.unpreservedRows,'functionalPendingMaterializationCoverageMismatch');
+  let persistedConsultation;
+  if(archiveRequested){
+   observe('pendingArchiveReadback');
+   // Compare deterministic samples, while releasing the snapshot index before
+   // reopening. Full per-record verification is performed by the archive.
+   const offsets=[...new Set([0,Math.floor(pendingMaterialization.rows/2),pendingMaterialization.rows-1])].filter(n=>n>=0&&n<pendingMaterialization.rows);
+   const samples=offsets.map(offset=>{
+    const page=consultation.search({offset,limit:1});
+    return {offset,pageFingerprint:digest(page),coordinate:page.results[0].coordinate,recordFingerprint:digest(consultation.get(page.results[0].coordinate))};
+   });
+   consultation=null;
+   const started=process.hrtime.bigint(),archive=require('./functional-pending-archive').openPendingArchive(archiveFile,root,plan,manifest,identityReconciliation,pendingMaterialization);
+   const readbackMs=Number((process.hrtime.bigint()-started)/1000000n);
+   assert(archive.summary.indexedRows===pendingMaterialization.rows&&digest(archive.materialization)===digest(pendingMaterialization),'functionalPendingArchiveRehearsalMismatch');
+   for(const sample of samples)assert(digest(archive.search({offset:sample.offset,limit:1}))===sample.pageFingerprint&&digest(archive.get(sample.coordinate))===sample.recordFingerprint,'functionalPendingArchiveRehearsalMismatch');
+   persistedConsultation={indexedRows:archive.summary.indexedRows,verifiedRows:archive.summary.indexedRows,bytes:fs.statSync(archiveFile).size,materializationMs,readbackMs,samplesVerified:samples.length,maxRssKiB:process.resourceUsage().maxRSS,snapshotIndependent:true,approval:false,complete:false,runtimeEligible:false,executable:false};
+   fs.unlinkSync(archiveFile);
+  }else consultation=null;
   observe('auxiliaryDisposition');
   const {prepareAuxiliaryDisposition,applyAuxiliaryDisposition}=require('./functional-auxiliary-disposition');
   const {worksheet:auxiliaryWorksheet,decisionsTemplate:auxiliaryTemplate}=prepareAuxiliaryDisposition(manifest);
@@ -205,7 +226,7 @@ function main(args){
   assert(candidate.inventory.observedEvidence.verifiedUnattributedEvidenceRows===unattributedEvidence.summary.rows&&candidate.inventory.observedEvidence.privatelyAccountedRows+candidate.inventory.observedEvidence.excludedRows+candidate.inventory.observedEvidence.namedSourcePendingRows===manifest.ledger.length,'functionalInitialCatalogObservedCoverageMismatch');
   assert(candidate.inventory.consultation.verifiedPendingConsultationRows===pendingMaterialization.rows&&candidate.inventory.consultation.remainingSelectedRows===0,'functionalInitialCatalogConsultationCoverageMismatch');
   assert(candidate.readiness.status==='blocked'&&candidate.runtimeEligible===false&&candidate.inventory.canonicalItems===readback.items&&candidate.inventory.referenceRecords===readback.references,'functionalRehearsalInitialCatalogMismatch');
-  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',ownerScope:{target:owner.ownerScope.target,sourceCounts:owner.scope.counts,brewReview:approved.reviewSummary,batch:batch.summary,mainDependencyBatch:dependentBatch.summary,multiSourceBatch:multiBatch.summary,dependencyClosureBatch:closureBatch.summary,partialIndexBatch:partialBatch.summary,classScaleBatch:classScaleBatch.summary,creatureScaleBatch:creatureScaleBatch.summary,itemScaleBatch:itemScaleBatch.summary,featureSpellScaleBatch:featureSpellScaleBatch.summary,physicalRecovery:{candidates:recovered.length,syntheticReviewSources:physicalBatch.length,rootRows:physicalBudget}},summary,readback,identityReconciliation:identityReconciliation.summary,pendingMaterialization,pendingConsultation:require('./functional-pending-consultation').publicPendingConsultationSummary(pendingConsultation),auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},initialCatalog:publicInitialCatalogSummary(candidate),residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,neutralDisposition:neutralDisposition.summary,unattributedEvidence:unattributedEvidence.summary,reproduction:reproduction?{files:reproduction.files,bytes:reproduction.bytes,identicalBytes:reproduction.identicalBytes,rawReportVerified:!!reproduction.rawDependencies,fingerprint:reproduction.fingerprint}:null,complete:false,runtimeEligible:false}));
+  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',ownerScope:{target:owner.ownerScope.target,sourceCounts:owner.scope.counts,brewReview:approved.reviewSummary,batch:batch.summary,mainDependencyBatch:dependentBatch.summary,multiSourceBatch:multiBatch.summary,dependencyClosureBatch:closureBatch.summary,partialIndexBatch:partialBatch.summary,classScaleBatch:classScaleBatch.summary,creatureScaleBatch:creatureScaleBatch.summary,itemScaleBatch:itemScaleBatch.summary,featureSpellScaleBatch:featureSpellScaleBatch.summary,physicalRecovery:{candidates:recovered.length,syntheticReviewSources:physicalBatch.length,rootRows:physicalBudget}},summary,readback,identityReconciliation:identityReconciliation.summary,pendingMaterialization,pendingConsultation:require('./functional-pending-consultation').publicPendingConsultationSummary(pendingConsultation),persistedConsultation:persistedConsultation??null,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},initialCatalog:publicInitialCatalogSummary(candidate),residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,neutralDisposition:neutralDisposition.summary,unattributedEvidence:unattributedEvidence.summary,reproduction:reproduction?{files:reproduction.files,bytes:reproduction.bytes,identicalBytes:reproduction.identicalBytes,rawReportVerified:!!reproduction.rawDependencies,fingerprint:reproduction.fingerprint}:null,complete:false,runtimeEligible:false}));
   // Staging failures must be visible to CI, but known coverage gaps are
   // reported rather than asserting a false completion gate.
   assert(manifest.validation.status==='stagingValid'&&readback.items>0&&readback.references>0,'functionalRehearsalStagingBlocked');
