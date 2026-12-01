@@ -57,7 +57,8 @@ function run(args){
    const reviewQueue=require('./functional-homebrew-review-queue').buildHomebrewReviewQueue(draft,result.worksheet);
    const dependencyProposal=require('./functional-homebrew-dependency-proposal').prepareDependencyReviewProposal(draft,result.worksheet);
    const multiSourceProposal=require('./functional-homebrew-multisource-proposal').prepareMultiSourceReviewProposal(draft,result.worksheet);
-   privateOutput(rest[0],root,{...result,reviewQueue,dependencyProposal,multiSourceProposal});console.log(JSON.stringify({counts:result.worksheet.counts,reviewQueue:reviewQueue.summary,dependencyProposal:dependencyProposal.summary,multiSourceProposal:multiSourceProposal.summary,executable:false}));
+   const standaloneWaves=require('./functional-homebrew-standalone-waves').prepareStandaloneReviewWaves(draft,result.worksheet);
+   privateOutput(rest[0],root,{...result,reviewQueue,dependencyProposal,multiSourceProposal,standaloneWaves});console.log(JSON.stringify({counts:result.worksheet.counts,reviewQueue:reviewQueue.summary,dependencyProposal:dependencyProposal.summary,multiSourceProposal:multiSourceProposal.summary,standaloneWaves:standaloneWaves.summary,executable:false}));
   }else{privateOutput(rest[0],root,result);console.log(JSON.stringify({...result.worksheet.counts,executable:false}));}
  }else{
   const worksheetDoc=read(rest[0]),result=applyReview(brew,inventory,draft,selection,worksheetDoc.worksheet??worksheetDoc,read(rest[1]));

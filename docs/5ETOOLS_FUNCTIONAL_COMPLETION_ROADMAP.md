@@ -756,3 +756,8 @@ Ver [5ETOOLS_FUNCTIONAL_DEFINITION_DEPENDENCY_REVIEW.md](5ETOOLS_FUNCTIONAL_DEFI
 ## Handoff 19A.6i
 
 Ver [5ETOOLS_FUNCTIONAL_INCLUDE_COLLECTION_REVIEW.md](5ETOOLS_FUNCTIONAL_INCLUDE_COLLECTION_REVIEW.md). 75 definições qualificadas no corpus, includes integral sem merge. Próxima 19A.6j: aferição e estratégia de escala. Gate 19A aberto.
+
+
+## Handoff 19A.6j
+
+Ver [5ETOOLS_FUNCTIONAL_STANDALONE_REVIEW_WAVES.md](5ETOOLS_FUNCTIONAL_STANDALONE_REVIEW_WAVES.md). Zero materialization pending entre 878 consumidores; partição integral standalone e primeira onda maior, razões de bloqueio de escopo. Próxima 19A.6k: aferição e correções reais. Gate 19A aberto.

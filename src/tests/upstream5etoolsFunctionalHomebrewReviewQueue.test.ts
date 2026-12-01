@@ -45,3 +45,24 @@ test('prioritizes complete multifile proposals and never selects part of a file'
  expect(JSON.stringify(r.summary)).not.toContain('large.json');
 });
 export {};
+
+test('partitions every remaining standalone source into bounded deterministic review waves',()=>{
+ const {prepareStandaloneReviewWaves}=require('../../scripts/5etools/functional-homebrew-standalone-waves');
+ const commits={main:'a',homebrew:'b',application:'c'},id=(code:string)=>JSON.stringify(['homebrew',code]);
+ const seal=(body:Record<string,unknown>)=>({...body,fingerprint:digest(body)});
+ const specs=[['A',8,'2014'],['B',6,'2014'],['C',4,'2014'],['D',2,'2014'],['E',12,'2014'],['F',3,'2024'],['G',1,'2024'],['H',5,'2014']] as const;
+ const draft=seal({schemaVersion:'dnd-upstream-functional-corpus.v1',commits,executable:false,sources:specs.map(([code,n])=>({id:id(code),origin:'homebrew',source:code,observations:{resolverRows:n,otherRootRows:0},coverage:{classFeature:{observed:n}}}))});
+ const candidates=specs.map(([code,,editionCandidate])=>({selectionId:id(code),sourceId:'source:'+code,path:code+'.json',blob:'blob:'+code,status:'reviewRequired',editionCandidate,fingerprint:'fp:'+code,fileMetadataFingerprint:'meta',fileDeclarationCount:1,fileIndexCount:1,declarationIndex:0,dependencies:code==='H'?[{field:'dependencies',kind:'feat',code:'PHB'}]:[]}));
+ const worksheet=seal({schemaVersion:'dnd-upstream-functional-review-worksheet.v1',commits,corpusFingerprint:draft.fingerprint,executable:false,counts:{selected:8,reviewRequired:8,identityPending:0},candidates});
+ const budget={maxSourcesPerEra:2,maxRootRowsPerEra:10};
+ const r=prepareStandaloneReviewWaves(draft,worksheet,[],budget);
+ expect(r.waves.map((w:any)=>w.members.map((m:any)=>m.selectionId))).toEqual([['A','D'],['B','C'],['F','G']].map(a=>a.map(id)));
+ expect(r.selected.map((m:any)=>m.selectionId)).toEqual(['A','D','F','G'].map(id));
+ expect(r.oversized.map((m:any)=>m.selectionId)).toEqual([id('E')]);
+ expect(r.summary).toMatchObject({remainingSources:7,remainingRootRows:36,waveCount:3,firstWaveSources:4,firstWaveRootRows:14});
+ expect(r.waves.flatMap((w:any)=>w.decisionsTemplate.decisions).every((d:any)=>d.approved===false&&d.classification===null&&d.rulesEra===null)).toBe(true);
+ expect(prepareStandaloneReviewWaves(draft,worksheet,[id('A')],budget).summary).toMatchObject({priorStandalone:1,remainingSources:6,remainingRootRows:28});
+ expect(prepareStandaloneReviewWaves(draft,worksheet,[],budget)).toEqual(r);
+ expect(()=>prepareStandaloneReviewWaves(draft,worksheet,[id('NO')],budget)).toThrow('functionalStandaloneWavePriorInvalid');
+ expect(JSON.stringify(r.summary)).not.toContain('A.json');
+});

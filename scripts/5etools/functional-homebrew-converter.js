@@ -231,7 +231,14 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    const declaration=file?.declarations.find(d=>d.index===binding.declarationIndex&&d.code===source);
    if(!declaration||file.blob!==row.blob||binding.path!==row.path||binding.blob!==row.blob||file.metaIssues.length)fail('homebrewSourceBindingPending');
    const dependency=dependencyScope.nodes.get(row.path);
-   if(file.dependencies.length&&dependency?.status!=='scopeReady')fail('homebrewFileDependencyPending');
+   if(file.dependencies.length&&dependency?.status!=='scopeReady'){
+    // Fixed internal reason codes, not upstream content. Preserve the base
+    // blocker and count underlying scope failures independently.
+    const known=new Set(['homebrewDependencyMetadataPending','homebrewMetadataMergePending','homebrewDependencyNamespaceCollision','homebrewDependencySourcePending','homebrewIncludeCoveragePending','homebrewDependencyTransitivePending','homebrewDependencyCycleOrDependent']);
+    for(const reason of dependency?.reasons??[])if(known.has(reason))diagnostic(row,reason,false);
+    if(!dependency?.reasons?.length)diagnostic(row,'homebrewDependencyScopeMissing',false);
+    fail('homebrewFileDependencyPending');
+   }
    const s={id:binding.sourceId,code:source,fingerprint:binding.sourceFingerprint,classification:binding.classification,rulesEra:binding.rulesEra,
     precedenceScope:'homebrew-source:'+binding.sourceId,publication:{precision:'unknown',date:null,year:null,evidence:'publication-not-established'},review:{usagePolicy:'localReviewOnly'}};
    const index=createQualifiedReviewIndex(records,classEndpoints,dependencyScope,row.path,binding.rulesEra,classIndex);
