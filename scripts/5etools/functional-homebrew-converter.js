@@ -6,7 +6,7 @@ const {isRecoveredCanonicalRoot}=require('./functional-homebrew-physical-route')
 const {digest}=require('./integrated-review');
 const {readBrewManifest,physicalCandidateId}=require('./homebrew-policy');
 const {packFor,sourceProjection}=require('./homebrew-pilot');
-const {buildDependencyScope,createQualifiedReviewIndex}=require('./functional-homebrew-dependencies');
+const {buildDependencyScope,createQualifiedReviewIndex,createDependencyMaterializationReview}=require('./functional-homebrew-dependencies');
 const {createApprovedCopyResolver}=require('./functional-homebrew-copy');
 const {buildVariantCandidates}=require('./functional-homebrew-variants');
 const {classKinds,buildHomebrewClassGraph,classGraphReview}=require('./functional-homebrew-classes');
@@ -262,6 +262,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
  }
  const allItems=[...mainItems,...emitted.map(e=>e.item)],fullIndex=createReferenceIndex(records,allItems);
  const optionalOwners=require('./functional-homebrew-optional-owners').buildOptionalFeatureOwnerEvidence(allItems,rows);
+ const dependencyReview=createDependencyMaterializationReview(dependencyScope,allItems,rows);
  for(const {row,item,isFeature,isItem,isClass,isOrigin,isCreature,dependency} of emitted){
   const index=createQualifiedReviewIndex(records,allItems,dependencyScope,row.path,item.source.rulesEra,fullIndex);
   const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
@@ -269,8 +270,10 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
   if(item.metadata.homebrewCopyReview)reviewCodes.push('homebrewCopySemanticsReviewPending');
   if(item.metadata.homebrewVariantReview)reviewCodes.push('homebrewVariantSemanticsReviewPending');
   if(dependency?.edges.length){
-   item.metadata.homebrewDependencyReview={scopeStatus:dependency.status,edges:dependency.edges,materialization:item.metadata.homebrewCopyReview?'copyResolvedOtherDependenciesPending':'pending',activation:'review-required',runtimeEligible:false};
-   reviewCodes.push('homebrewDependencyMaterializationPending');
+   const review=dependencyReview(dependency,item.source.rulesEra);
+   const verified=review.materialization==='directEndpointsVerifiedReviewPending';
+   item.metadata.homebrewDependencyReview={...review,materialization:!verified&&item.metadata.homebrewCopyReview?'copyResolvedOtherDependenciesPending':review.materialization};
+   reviewCodes.push(verified?'homebrewDependencyEndpointsReviewPending':'homebrewDependencyMaterializationPending');
   }
   item.metadata.reviewCodes=[...new Set([...item.metadata.reviewCodes,...reviewCodes])].sort(cmp);
   for(const code of reviewCodes)diagnostic(row,code,false);

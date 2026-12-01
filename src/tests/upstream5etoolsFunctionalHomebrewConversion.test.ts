@@ -160,11 +160,11 @@ test('resolves only declared cross-file Brew references after both approved outp
  const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)};return collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);};
  const find=(r:any,name:string)=>r.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===name);
  const r=run(rows),item=find(r,'Consumer'),endpoint=find(r,'Target');
- expect(item.metadata.homebrewDependencyReview).toMatchObject({scopeStatus:'scopeReady',materialization:'pending',edges:[{status:'homebrewSelectedScope',targetPath,selectedOccurrences:1}]});
+ expect(item.metadata.homebrewDependencyReview).toMatchObject({scopeStatus:'scopeReady',materialization:'directEndpointsVerifiedReviewPending',edges:[{status:'homebrewSelectedScope',targetPath,selectedOccurrences:1,endpointEvidence:{status:'verifiedDirectOutputs',counts:{verified:1},runtimeEligible:false}}]});
  expect(item.metadata.homebrewFeatureReview.links).toEqual(expect.arrayContaining([expect.objectContaining({status:'resolvedIdentity',targetId:endpoint.id})]));
  expect(r.result.diagnostics).not.toEqual(expect.arrayContaining([expect.objectContaining({index:0,path,code:'homebrewFeatureReferencePending'})]));
  expect(endpoint).toBeDefined();
- expect(r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({index:0,path,code:'homebrewDependencyMaterializationPending'})]));
+ expect(r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({index:0,path,code:'homebrewDependencyEndpointsReviewPending'})]));
  expect(run([...rows].reverse())).toEqual(r);
  const unapproved=run(rows.map(v=>v.path===targetPath?{...v,homebrewReview:undefined}:v));
  expect(find(unapproved,'Consumer')).toBeUndefined();
@@ -503,4 +503,23 @@ test('includes bind complete selected collections without authorizing copies or 
  expect(run().nodes.get(path)).toMatchObject({status:'scopeReady',edges:[{status:'homebrewSelectedScope',targetPath}]});
  provider.metaIssues.push('invalid');
  expect(run().nodes.get(path)).toMatchObject({status:'scopePending'});
+});
+
+test('dependency evidence distinguishes direct output, missing, ambiguous, edition and includes without granting semantics',()=>{
+ const {createDependencyMaterializationReview}=require('../../scripts/5etools/functional-homebrew-dependencies');
+ const source='TARGET',targetPath='feat/dependency.json',coordinate=JSON.stringify(['homebrew',targetPath,'feat',0]),key=JSON.stringify(['feat','target','target']);
+ const record={origin:'homebrew',path:targetPath,kind:'feat',index:0,blob,key,entity:{name:'Target',source}};
+ const row={blob,sourceId:JSON.stringify(['homebrew',source]),disposition:'included',homebrewReview:{sourceId:'source:target'}};
+ const rows=new Map([[coordinate,row]]);
+ const edge={field:'dependencies',kind:'feat',source,origin:'homebrew',targetPath,selectedOccurrences:1,status:'homebrewSelectedScope'};
+ const node={path:'feat/consumer.json',status:'scopeReady',edges:[edge]};
+ const item={id:'id',source:{id:'source:target',rulesEra:'2014'},provenance:{origin:'homebrew',entityKey:key,path:targetPath,index:0,blob}};
+ const run=(items:any[],era='2014',e:any=edge)=>createDependencyMaterializationReview({edgeOccurrences:new Map([[e,[record]]])},items,rows)({...node,edges:[e]},era);
+ expect(run([item])).toMatchObject({materialization:'directEndpointsVerifiedReviewPending',runtimeEligible:false,edges:[{endpointEvidence:{status:'verifiedDirectOutputs',counts:{verified:1},semanticClosure:'notEstablished'}}]});
+ expect(run([])).toMatchObject({materialization:'pending',edges:[{endpointEvidence:{counts:{missingOutput:1}}}]});
+ expect(run([item,{...item,id:'other'}])).toMatchObject({materialization:'pending',edges:[{endpointEvidence:{counts:{ambiguousOutput:1}}}]});
+ expect(run([item],'2024')).toMatchObject({materialization:'pending',edges:[{endpointEvidence:{counts:{editionPending:1}}}]});
+ expect(run([{...item,provenance:{...item.provenance,blob:'wrong'}}])).toMatchObject({materialization:'pending',edges:[{endpointEvidence:{counts:{identityMismatch:1}}}]});
+ expect(run([{...item,metadata:{variantTemplateKey:'variant'}}])).toMatchObject({materialization:'pending',edges:[{endpointEvidence:{counts:{missingOutput:1}}}]});
+ expect(run([item],'2014',{...edge,field:'includes',status:'homebrewIncludeScope'})).toMatchObject({materialization:'pending',edges:[{endpointEvidence:{status:'verifiedDirectOutputs'}}]});
 });

@@ -716,3 +716,8 @@ Ver [5ETOOLS_FUNCTIONAL_DEPENDENCY_REVIEW_PROPOSAL.md](5ETOOLS_FUNCTIONAL_DEPEND
 ## Handoff 19A.6b
 
 Ver [5ETOOLS_FUNCTIONAL_MULTISOURCE_REVIEW_PROPOSAL.md](5ETOOLS_FUNCTIONAL_MULTISOURCE_REVIEW_PROPOSAL.md). Propostas multifonte completas, expansão limitada e preservação dos controles. Próxima 19A.6c: aferição e materialização de dependências. Gate 19A aberto.
+
+
+## Handoff 19A.6c
+
+Ver [5ETOOLS_FUNCTIONAL_DEPENDENCY_MATERIALIZATION_EVIDENCE.md](5ETOOLS_FUNCTIONAL_DEPENDENCY_MATERIALIZATION_EVIDENCE.md). Evidência de endpoints diretos e distinção de pendência de semântica, sem ampliar coortes. Próxima 19A.6d: aferição e materialização restante. Gate 19A aberto.

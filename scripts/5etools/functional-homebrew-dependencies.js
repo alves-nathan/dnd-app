@@ -27,7 +27,7 @@ function buildDependencyScope(manifest,records,rows){
   const code=norm(JSON.parse(r.sourceId)[1]),b=r.homebrewReview;
   if(b.path===r.path&&b.blob===r.blob)approved.set(JSON.stringify([code,r.path]),b);
  }
- const nodes=new Map(),reverse=new Map();
+ const nodes=new Map(),reverse=new Map(),edgeOccurrences=new Map();
  for(const f of manifest.files.values()){
   if(!f.declarations.some(d=>approved.has(JSON.stringify([norm(d.code),f.path]))))continue;
   nodes.set(f.path,{path:f.path,edges:[],targets:new Set(),status:'scopeReady',reasons:[]});
@@ -58,7 +58,7 @@ function buildDependencyScope(manifest,records,rows){
     }
    }
    if(mainCodes.has(code)){
-    edge.status=d.field==='includes'?'mainIncludeScope':'mainSelectedScope';edge.origin='main';edge.selectedOccurrences=selected.length;continue;
+    edge.status=d.field==='includes'?'mainIncludeScope':'mainSelectedScope';edge.origin='main';edge.selectedOccurrences=selected.length;edgeOccurrences.set(edge,selected);continue;
    }
    const idx=manifest.indexed.get(code)||[];
    let target=idx.length===1?idx[0].path:null;
@@ -78,6 +78,7 @@ function buildDependencyScope(manifest,records,rows){
     block(n,'homebrewDependencySourcePending');continue;
    }
    edge.status=d.field==='includes'?'homebrewIncludeScope':'homebrewSelectedScope';edge.origin='homebrew';edge.targetPath=target;edge.selectedOccurrences=selected.length;
+   edgeOccurrences.set(edge,selected);
    if(target!==n.path)n.targets.add(target);
   }
   for(const target of n.targets)push(reverse,target,n.path);
@@ -93,7 +94,7 @@ function buildDependencyScope(manifest,records,rows){
   }
  }
  for(const [p,v] of remaining)if(v>0)block(nodes.get(p),'homebrewDependencyCycleOrDependent');
- return {nodes,mainCodes,brewCodes};
+ return {nodes,mainCodes,brewCodes,edgeOccurrences};
 }
 // Refine review evidence only against emitted endpoints. Cross-file Brew
 // links require a declared dependency for the exact kind and source.
@@ -117,4 +118,39 @@ function createQualifiedReviewIndex(records,items,scope,fromPath,fromEra,prebuil
   return local;
  }};
 }
-module.exports={buildDependencyScope,createQualifiedReviewIndex};
+// Bound direct output evidence, never an alias, includes merge or grant.
+// Index once per conversion; cache by file and era, not per consumer item.
+function createDependencyMaterializationReview(scope,items,rows){
+ const outputs=new Map(),cache=new Map();
+ for(const item of items){
+  const p=item.provenance,origin=p?.origin==='5etools'?'main':p?.origin==='homebrew'?'homebrew':null;
+  if(!origin||item.metadata?.variantTemplateKey||item.metadata?.versionOrigin)continue;
+  let kind;try{kind=JSON.parse(p.entityKey)[0];}catch{continue;}
+  const k=coord({origin,path:p.path,kind,index:p.index}),list=outputs.get(k)||[];
+  list.push(item);outputs.set(k,list);
+ }
+ return (node,era)=>{
+  const key=JSON.stringify([node.path,era]);
+  if(cache.has(key))return cache.get(key);
+  const edges=node.edges.map(edge=>{
+   const selected=scope.edgeOccurrences.get(edge)||[],seen=new Set(),counts={verified:0,missingOutput:0,ambiguousOutput:0,identityMismatch:0,editionPending:0};
+   for(const r of selected){
+    const k=coord(r),row=rows.get(k),list=outputs.get(k)||[];
+    if(seen.has(k)||!row||row.disposition!=='included'||row.blob!==r.blob||r.entity.source!==edge.source||row.sourceId!==JSON.stringify([r.origin,edge.source])){counts.identityMismatch++;continue;}
+    seen.add(k);
+    if(!list.length){counts.missingOutput++;continue;}
+    if(list.length!==1){counts.ambiguousOutput++;continue;}
+    const item=list[0],p=item.provenance;
+    if(p.blob!==r.blob||p.entityKey!==r.key||r.origin!==edge.origin||r.origin==='homebrew'&&(!row.homebrewReview||item.source.id!==row.homebrewReview.sourceId||p.path!==edge.targetPath)){counts.identityMismatch++;continue;}
+    if(!['2014','2024'].includes(era)||item.source.rulesEra!==era){counts.editionPending++;continue;}
+    counts.verified++;
+   }
+   const endpointsVerified=node.status==='scopeReady'&&selected.length>0&&selected.length===edge.selectedOccurrences&&counts.verified===selected.length;
+   return {...edge,endpointEvidence:{status:endpointsVerified?'verifiedDirectOutputs':'pending',counts,semanticClosure:'notEstablished',runtimeEligible:false}};
+  });
+  const verified=edges.length>0&&edges.every(e=>e.field==='dependencies'&&e.endpointEvidence.status==='verifiedDirectOutputs');
+  const review={scopeStatus:node.status,edges,materialization:verified?'directEndpointsVerifiedReviewPending':'pending',activation:'review-required',runtimeEligible:false};
+  cache.set(key,review);return review;
+ };
+}
+module.exports={buildDependencyScope,createQualifiedReviewIndex,createDependencyMaterializationReview};
