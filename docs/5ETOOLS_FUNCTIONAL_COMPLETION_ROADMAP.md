@@ -706,3 +706,8 @@ Ver [5ETOOLS_FUNCTIONAL_PENDING_ARCHIVE_CLI.md](5ETOOLS_FUNCTIONAL_PENDING_ARCHI
 ## Handoff 19A.5z
 
 Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_REVIEW_QUEUE.md](5ETOOLS_FUNCTIONAL_HOMEBREW_REVIEW_QUEUE.md). Arquivo real verificado; fila privada de revisão integral e lote adicional de classes. Próxima 19A.6a: aferição e tratamento por rotas. Gate 19A aberto.
+
+
+## Handoff 19A.6a
+
+Ver [5ETOOLS_FUNCTIONAL_DEPENDENCY_REVIEW_PROPOSAL.md](5ETOOLS_FUNCTIONAL_DEPENDENCY_REVIEW_PROPOSAL.md). Fila aferida e proposta privada de fechamento de dependências priorizada por classes, com expansão limitada. Próxima 19A.6b: aferição e avanço por rotas. Gate 19A aberto.

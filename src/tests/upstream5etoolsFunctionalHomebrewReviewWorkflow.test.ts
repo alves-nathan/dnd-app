@@ -128,3 +128,26 @@ test('selects complete partially indexed file groups without repeating previous 
  expect(preparePartialIndexBatch(draft,w,new Set(),{...budget,maxRootRowsPerEra:5}).selected).toEqual([]);
  expect(()=>preparePartialIndexBatch(draft,{...w,corpusFingerprint:'stale'},new Set(),budget)).toThrow('functionalRehearsalBatchBindingMismatch');
 });
+
+
+test('prioritizes complete dependency proposals by class workload without approving sources',()=>{
+ const {prepareDependencyReviewProposal}=require('../../scripts/5etools/functional-homebrew-dependency-proposal');
+ const commits={main:'a',homebrew:'b',application:'c'},id=(code:string)=>JSON.stringify(['homebrew',code]);
+ const seal=(body:Record<string,unknown>)=>({...body,fingerprint:digest(body)});
+ const specs=[['A',2,0],['B',5,5],['P',1,0],['Q',1,0],['Missing',8,8]] as const;
+ const draft=seal({schemaVersion:'dnd-upstream-functional-corpus.v1',commits,executable:false,sources:specs.map(([code,n,classes])=>({id:id(code),origin:'homebrew',source:code,observations:{resolverRows:n,otherRootRows:0},coverage:{classFeature:{observed:classes},feat:{observed:1}}}))});
+ const dep=(code:string)=>({field:'dependencies',kind:'feat',code});
+ const c=(code:string,dependencies:unknown[])=>({selectionId:id(code),sourceId:'source:'+code,path:code+'.json',blob:'blob:'+code,fingerprint:'fp:'+code,status:'reviewRequired',editionCandidate:'2014',fileDeclarationCount:1,fileIndexCount:1,dependencies});
+ const candidates=[c('A',[dep('P')]),c('B',[dep('Q')]),c('P',[]),c('Q',[]),c('Missing',[dep('NO')])];
+ const worksheet=seal({schemaVersion:'dnd-upstream-functional-review-worksheet.v1',commits,corpusFingerprint:draft.fingerprint,executable:false,candidates});
+ const budget={maxFilesPerEra:2,maxRootRowsPerEra:6};
+ const proposal=prepareDependencyReviewProposal(draft,worksheet,[],budget);
+ expect(proposal.selected.map((v:any)=>v.selectionId)).toEqual([id('Q'),id('B')]);
+ expect(proposal.summary).toMatchObject({additionalSources:2,blocked:{unresolvedOrCycle:1},byEra:{'2014':{rootRows:6,additionalFiles:2}}});
+ expect(proposal.selected.every((v:any)=>v.approved===false&&v.rulesEra===null&&v.classification===null)).toBe(true);
+ expect(proposal.decisionsTemplate.decisions.every((v:any)=>v.approved===false&&v.reviewer===''&&v.rulesEra===null)).toBe(true);
+ expect(proposal).toMatchObject({approval:false,runtimeEligible:false,executable:false});
+ expect(prepareDependencyReviewProposal(draft,worksheet,[],budget)).toEqual(proposal);
+ expect(prepareDependencyReviewProposal(draft,worksheet,[id('Q')],{maxFilesPerEra:1,maxRootRowsPerEra:5}).selected.map((v:any)=>v.selectionId)).toEqual([id('B')]);
+ expect(()=>prepareDependencyReviewProposal(draft,worksheet,[id('NO')],budget)).toThrow('functionalDependencyReviewProposalPriorInvalid');
+});

@@ -115,10 +115,11 @@ function prepareMultiSourceBatch(draft,worksheet,priorIds,{maxFilesPerEra=4,maxR
 }
 // Select dependency-closed file groups as a single bounded unit. This is
 // CI review evidence, not a grant, metadata merge, or runtime closure.
-function prepareDependencyClosureBatch(draft,worksheet,priorIds,{maxFilesPerEra=6,maxRootRowsPerEra=500}={}){
+function prepareDependencyClosureBatch(draft,worksheet,priorIds,{maxFilesPerEra=6,maxRootRowsPerEra=500,priority='path'}={}){
  const {fingerprint,...body}=worksheet;
  assert(worksheet.schemaVersion==='dnd-upstream-functional-review-worksheet.v1'&&worksheet.corpusFingerprint===draft.fingerprint&&digest(worksheet.commits)===digest(draft.commits)&&digest(body)===fingerprint&&worksheet.executable===false,'functionalRehearsalBatchBindingMismatch');
  assert(Number.isSafeInteger(maxFilesPerEra)&&maxFilesPerEra>=0&&Number.isSafeInteger(maxRootRowsPerEra)&&maxRootRowsPerEra>=0,'functionalRehearsalBatchBudgetInvalid');
+ assert(['path','classWorkload'].includes(priority),'functionalRehearsalBatchBudgetInvalid');
  const norm=v=>typeof v==='string'?v.trim().toLowerCase():'';
  const sources=new Map(draft.sources.map(s=>[s.id,s])),registry=new Map(),groups=new Map(),candidates=new Map(),seen=new Set(),prior=new Set(priorIds);
  for(const s of draft.sources){
@@ -138,13 +139,20 @@ function prepareDependencyClosureBatch(draft,worksheet,priorIds,{maxFilesPerEra=
   if(count!==list.length||list.some(c=>c.blob!==first.blob||c.editionCandidate!==era||c.fileDeclarationCount!==count||
       c.fileIndexCount!==(physical?0:count)||c.identityBasis!==first.identityBasis||!Array.isArray(c.dependencies)||digest(c.dependencies)!==digest(first.dependencies)))continue;
   if(physical&&count!==1)continue;
-  let rootRows=0;
+  let rootRows=0,classRows=0;
   for(const c of list){
    const o=sources.get(c.selectionId).observations;
    assert(Number.isSafeInteger(o.resolverRows)&&o.resolverRows>=0&&Number.isSafeInteger(o.otherRootRows)&&o.otherRootRows>=0,'functionalRehearsalBatchRowsInvalid');
-   if(!prior.has(c.selectionId))rootRows+=o.resolverRows+o.otherRootRows;
+   if(!prior.has(c.selectionId)){
+    rootRows+=o.resolverRows+o.otherRootRows;
+    if(priority==='classWorkload')for(const kind of ['class','subclass','classFeature','subclassFeature']){
+     const n=sources.get(c.selectionId).coverage?.[kind]?.observed??0;
+     assert(Number.isSafeInteger(n)&&n>=0,'functionalRehearsalBatchRowsInvalid');classRows+=n;
+    }
+   }
   }
-  valid.set(path,{path,era,list,rootRows,dependencies:first.dependencies});
+  assert(classRows<=rootRows,'functionalRehearsalBatchRowsInvalid');
+  valid.set(path,{path,era,list,rootRows,classRows,dependencies:first.dependencies});
  }
  // The exact declared source and kind must exist. Historical coverage is
  // intentionally conservative for unindexed provider kinds; such edges
@@ -177,7 +185,7 @@ function prepareDependencyClosureBatch(draft,worksheet,priorIds,{maxFilesPerEra=
   }
   return visit(root.path)?ordered:null;
  }
- for(const g of [...valid.values()].sort((a,b)=>cmp(a.path,b.path))){
+ for(const g of [...valid.values()].sort((a,b)=>(priority==='classWorkload'?b.classRows-a.classRows||b.rootRows-a.rootRows:0)||cmp(a.path,b.path))){
   if(!g.dependencies.length||g.list.every(c=>prior.has(c.selectionId)||selected.has(c.selectionId)))continue;
   const closed=closure(g);
   if(!closed){blocked.unresolvedOrCycle++;continue;}
