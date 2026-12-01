@@ -3,6 +3,7 @@
 // assessment, not a runtime bundle, installer, signature or activation.
 const fs=require('node:fs'),path=require('node:path');
 const {execFileSync}=require('node:child_process');
+const {createHash}=require('node:crypto');
 const {digest}=require('./integrated-review');
 const {buildCoverage}=require('./functional-coverage-report');
 const {prepareAuxiliaryDisposition,applyAuxiliaryDisposition}=require('./functional-auxiliary-disposition');
@@ -14,7 +15,38 @@ const {buildFunctionalInputPlan}=require('./functional-input-plan');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const seal=b=>({...b,fingerprint:digest(b)});
-function buildInitialCatalogContract(plan,manifest,disposition,dependencies){
+// Count disjoint physical input rows, not expanded item/variant outputs.
+function consultationCoverage(plan,manifest,evidence){
+ const ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l]));
+ const pending=new Set(['partialReview','conversionPending','homebrewPending','auxiliaryPending','validationBlocked','mechanicalReferencePending']);
+ const hash=createHash('sha256'),byKind=Object.create(null);
+ const summary={selectedRows:0,canonicalReviewRows:0,referenceReviewRows:0,pendingOutputlessRows:0,unavailableRows:0,verifiedPendingConsultationRows:0,representedRows:0,reviewAccessibleRows:0,remainingSelectedRows:0};
+ for(const r of plan.rows){
+  if(r.disposition!=='included')continue;
+  const coordinate=JSON.stringify([r.origin,r.path,r.kind,r.index]),l=ledger.get(coordinate);
+  assert(l&&l.inputFingerprint===r.valueFingerprint&&Array.isArray(l.outputs)&&!(l.outputs.length&&l.referenceOutput),'functionalInitialCatalogConsultationCoverageMismatch');
+  summary.selectedRows++;
+  if(l.outputs.length&&manifest.validation.status==='stagingValid')summary.canonicalReviewRows++;
+  else if(l.referenceOutput&&manifest.referenceValidation==='inputBound')summary.referenceReviewRows++;
+  else if(!l.outputs.length&&!l.referenceOutput&&pending.has(l.status)){
+   summary.pendingOutputlessRows++;
+   hash.update(JSON.stringify([coordinate,r.valueFingerprint,l.status])+'\n');
+   byKind[r.kind]=(byKind[r.kind]||0)+1;
+  }else summary.unavailableRows++;
+ }
+ assert(summary.selectedRows===manifest.counts.selected,'functionalInitialCatalogConsultationCoverageMismatch');
+ const coverageSha256=hash.digest('hex');
+ if(evidence!==undefined){
+  const {fingerprint,...body}=evidence;
+  assert(evidence.schemaVersion==='dnd-upstream-pending-consultation-evidence.v1'&&digest(body)===fingerprint&&digest(evidence.commits)===digest(plan.commits)&&evidence.bindings?.inputPlan===plan.fingerprint&&evidence.bindings?.manifest===manifest.fingerprint&&evidence.approval===false&&evidence.complete===false&&evidence.runtimeEligible===false&&evidence.executable===false&&/^[a-f0-9]{64}$/.test(evidence.materializationSha256)&&evidence.coverageSha256===coverageSha256&&evidence.indexedRows===summary.pendingOutputlessRows&&digest(evidence.byKind)===digest(byKind),'functionalInitialCatalogConsultationEvidenceMismatch');
+  summary.verifiedPendingConsultationRows=evidence.indexedRows;
+ }
+ summary.representedRows=summary.canonicalReviewRows+summary.referenceReviewRows;
+ summary.reviewAccessibleRows=summary.representedRows+summary.verifiedPendingConsultationRows;
+ summary.remainingSelectedRows=summary.selectedRows-summary.reviewAccessibleRows;
+ return {...summary,scope:'privateReviewEvidenceOnly',pendingConsultation:evidence?'snapshotVerifiedIndex':'notEstablished',runtimeEligible:false};
+}
+function buildInitialCatalogContract(plan,manifest,disposition,dependencies,pendingConsultation){
  const {fingerprint:pf,...pb}=plan,{fingerprint:mf,...mb}=manifest;
  assert(plan.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&plan.executable===false&&digest(pb)===pf&&manifest.schemaVersion==='dnd-upstream-functional-conversion.v1'&&manifest.scope==='privateReviewPacksOnly'&&manifest.complete===false&&manifest.runtimeEligible===false&&manifest.executable===false&&digest(mb)===mf&&manifest.bindings.inputPlan===pf&&digest(manifest.commits)===digest(plan.commits),'functionalInitialCatalogBindingMismatch');
  assert(digest(buildCoverage(plan,manifest.ledger,manifest.counts))===digest(manifest.coverage),'functionalInitialCatalogCoverageMismatch');
@@ -25,6 +57,7 @@ function buildInitialCatalogContract(plan,manifest,disposition,dependencies){
   applied=applyAuxiliaryDisposition(manifest,worksheet,{...decisionsTemplate,decisions:disposition.groups.map(g=>g.decision).filter(Boolean)});
   assert(digest(applied)===digest(disposition),'functionalInitialCatalogDispositionInvalid');
  }else applied=applyAuxiliaryDisposition(manifest,worksheet,decisionsTemplate);
+ const consultation=consultationCoverage(plan,manifest,pendingConsultation);
  const {counts:c}=manifest,blocks=[];
  const block=(code,count)=>{if(count>0)blocks.push({code,count});};
  block('sourceDecisionsPending',c.sourcePending);
@@ -52,24 +85,26 @@ function buildInitialCatalogContract(plan,manifest,disposition,dependencies){
   ...manifest.referenceFiles.map(f=>({file:f.file,packId:f.packId,sha256:f.sha256,records:f.records,role:'referenceReview'}))
  ].sort((a,b)=>cmp(a.file,b.file));
  assert(new Set(packFiles.map(f=>f.file)).size===packFiles.length&&new Set(packFiles.map(f=>f.packId)).size===packFiles.length&&packFiles.filter(f=>f.role==='canonicalReview').reduce((n,f)=>n+f.records,0)===c.exportedItems&&packFiles.filter(f=>f.role==='referenceReview').reduce((n,f)=>n+f.records,0)===c.referenceRecords,'functionalInitialCatalogFileMismatch');
- return seal({schemaVersion:'dnd-upstream-initial-catalog-contract.v1',contractRevision:'canonical-v3.1',commits:plan.commits,bindings:{inputPlan:pf,conversionManifest:mf,auxiliaryDisposition:applied.fingerprint,...(dependencies?{typedDependencies:dependencies.fingerprint}:{}),scope:plan.bindings.scope,corpus:plan.bindings.corpus},
-  inventory:{observed:manifest.ledger.length,selected:c.selected,canonicalItems:c.exportedItems,referenceRecords:c.referenceRecords,auxiliary:applied.summary,...(dependencies?{typedDependencies:dependencies.summary}:{}),files:packFiles},
+ return seal({schemaVersion:'dnd-upstream-initial-catalog-contract.v1',contractRevision:'canonical-v3.1',commits:plan.commits,bindings:{inputPlan:pf,conversionManifest:mf,auxiliaryDisposition:applied.fingerprint,...(dependencies?{typedDependencies:dependencies.fingerprint}:{}),...(pendingConsultation?{pendingConsultation:pendingConsultation.fingerprint}:{}),scope:plan.bindings.scope,corpus:plan.bindings.corpus},
+  inventory:{observed:manifest.ledger.length,selected:c.selected,canonicalItems:c.exportedItems,referenceRecords:c.referenceRecords,consultation,auxiliary:applied.summary,...(dependencies?{typedDependencies:dependencies.summary}:{}),files:packFiles},
   requirements:{localPrivateBuild:true,networkOnFirstLaunch:false,manualImportOnFirstLaunch:false,idempotentBootstrap:true,preserveLocalChanges:true,failClosed:true},
   readiness:{status:'blocked',blockers:blocks,gates},complete:false,runtimeEligible:false,executable:false,activation:'review-required'});
 }
 function publicInitialCatalogSummary(c){
- return {schemaVersion:c.schemaVersion,commits:c.commits,fingerprint:c.fingerprint,inventory:{observed:c.inventory.observed,selected:c.inventory.selected,canonicalItems:c.inventory.canonicalItems,referenceRecords:c.inventory.referenceRecords,fileCount:c.inventory.files.length,...(c.inventory.typedDependencies?{typedDependencies:c.inventory.typedDependencies}:{})},readiness:c.readiness,complete:false,runtimeEligible:false,executable:false};
+ return {schemaVersion:c.schemaVersion,commits:c.commits,fingerprint:c.fingerprint,inventory:{observed:c.inventory.observed,selected:c.inventory.selected,canonicalItems:c.inventory.canonicalItems,referenceRecords:c.inventory.referenceRecords,fileCount:c.inventory.files.length,consultation:c.inventory.consultation,...(c.inventory.typedDependencies?{typedDependencies:c.inventory.typedDependencies}:{})},readiness:c.readiness,complete:false,runtimeEligible:false,executable:false};
 }
 function run(args){
- assert(args.length===6||args.length===7,'functionalInitialCatalogUsageInvalid');
- const [mainDir,brewDir,draftPath,selectionPath,dir,out,dispositionPath]=args,root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json'),read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
- const main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);verifyPinnedInputs(main,brew);
+ assert(args.length>=6&&args.length<=8,'functionalInitialCatalogUsageInvalid');
+ const [mainDir,brewDir,draftPath,selectionPath,dir,out,dispositionPath,consultationPath]=args,root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json'),read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
+ const main=openSnapshot(mainDir,lock.main.commit,{batchJson:true}),brew=openSnapshot(brewDir,lock.homebrew.commit,{batchJson:true});verifyPinnedInputs(main,brew);
  const draft=read(draftPath),doc=read(selectionPath);
  assert(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===draft.commits.application,'functionalInitialCatalogApplicationCommitMismatch');
  execFileSync('git',['-C',root,'diff','--quiet','HEAD','--'],{stdio:'ignore'});
  const plan=buildFunctionalInputPlan(main,brew,buildInventory(main,brew,lock.asOf),draft,doc.selection??doc);
  const {manifest,dependencies}=verifyReviewDirectory(dir,plan);
- const contract=buildInitialCatalogContract(plan,manifest,dispositionPath?read(dispositionPath):undefined,dependencies);
+ const consultation=consultationPath?read(consultationPath).pendingConsultation:undefined;
+ if(consultationPath)assert(consultation,'functionalInitialCatalogConsultationEvidenceMismatch');
+ const contract=buildInitialCatalogContract(plan,manifest,dispositionPath&&dispositionPath!=='-'?read(dispositionPath):undefined,dependencies,consultation);
  privateOutput(out,root,contract);console.log(JSON.stringify(publicInitialCatalogSummary(contract)));
 }
 module.exports={buildInitialCatalogContract,publicInitialCatalogSummary};

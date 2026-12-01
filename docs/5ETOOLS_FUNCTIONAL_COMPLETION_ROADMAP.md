@@ -671,3 +671,8 @@ Ver [5ETOOLS_FUNCTIONAL_OPTIONAL_SELECTOR_EVIDENCE.md](5ETOOLS_FUNCTIONAL_OPTION
 ## Handoff 19A.5t
 
 Ver [5ETOOLS_FUNCTIONAL_PENDING_CONSULTATION.md](5ETOOLS_FUNCTIONAL_PENDING_CONSULTATION.md). 63 candidatos de seleção confirmados; consulta privada offline dos registros outputless com verificação raw sob demanda. Próxima 19A.5u: aferição e contrato de consulta inicial. Gate 19A aberto.
+
+
+## Handoff 19A.5u
+
+Ver [5ETOOLS_FUNCTIONAL_CONSULTATION_COVERAGE.md](5ETOOLS_FUNCTIONAL_CONSULTATION_COVERAGE.md). 143108 indexados confirmados; contrato inicial distingue ocorrência representada, consulta verificada e prontidão mecânica. Próxima 19A.5v: aferição e overhead/persistência. Gate 19A aberto.

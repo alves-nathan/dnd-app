@@ -2,6 +2,8 @@
 // Offline, private consultation of selected outputless evidence only.
 // No cached payload, import pack, alias, approval or runtime grant.
 const {materializePending,writePrivatePending,readPendingValue}=require('./functional-pending-materialization');
+const {digest}=require('./integrated-review');
+const {createHash}=require('node:crypto');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const clone=x=>JSON.parse(JSON.stringify(x));
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
@@ -14,7 +16,7 @@ function titleOf(record){
 }
 function createPendingConsultation(plan,manifest,snapshots,reconciliation,{file,root}={}){
  assert((file===undefined&&root===undefined)||(typeof file==='string'&&typeof root==='string'),'functionalPendingConsultationOutputInvalid');
- const byCoordinate=new Map(),entries=[],byKind=Object.create(null);
+ const byCoordinate=new Map(),entries=[],byKind=Object.create(null),coverageHash=createHash('sha256');
  const observeRecord=(record,row)=>{
   assert(!byCoordinate.has(record.coordinate),'functionalPendingConsultationDuplicateCoordinate');
   const {value,...rest}=record;
@@ -22,6 +24,7 @@ function createPendingConsultation(plan,manifest,snapshots,reconciliation,{file,
   const entry={metadata,descriptor:clone(row),key:[metadata.title,metadata.kind,metadata.sourceId].join(' ').toLowerCase()};
   entries.push(entry);byCoordinate.set(metadata.coordinate,entry);
   byKind[metadata.kind]=(byKind[metadata.kind]||0)+1;
+  coverageHash.update(JSON.stringify([metadata.coordinate,metadata.inputFingerprint,metadata.status])+'\n');
  };
  // The materializer validates every selected outputless row and the complete
  // denominator. The observer is internal; no consultation object escapes
@@ -31,7 +34,8 @@ function createPendingConsultation(plan,manifest,snapshots,reconciliation,{file,
  assert(entries.length===materialization.rows&&byCoordinate.size===materialization.rows,'functionalPendingConsultationCoverageMismatch');
  entries.sort((a,b)=>cmp(a.metadata.title.toLowerCase(),b.metadata.title.toLowerCase())||cmp(a.metadata.coordinate,b.metadata.coordinate));
  const commits=clone(plan.commits);
- const summary={indexedRows:entries.length,byKind,materializationSha256:materialization.sha256,approval:false,complete:false,runtimeEligible:false,executable:false};
+ const body={schemaVersion:'dnd-upstream-pending-consultation-evidence.v1',commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint},indexedRows:entries.length,byKind,materializationSha256:materialization.sha256,coverageSha256:coverageHash.digest('hex'),approval:false,complete:false,runtimeEligible:false,executable:false};
+ const summary={...body,fingerprint:digest(body)};
  return {materialization,summary,
   search({query='',sourceId,kind,status,origin,limit=50,offset=0}={}){
    assert(typeof query==='string'&&[sourceId,kind,status,origin].every(v=>v===undefined||typeof v==='string')&&Number.isSafeInteger(limit)&&limit>=1&&limit<=200&&Number.isSafeInteger(offset)&&offset>=0,'functionalPendingConsultationQueryInvalid');
@@ -51,4 +55,8 @@ function createPendingConsultation(plan,manifest,snapshots,reconciliation,{file,
   }
  };
 }
-module.exports={createPendingConsultation};
+// Kind names can be arbitrary upstream root keys. Never log them.
+function publicPendingConsultationSummary(s){
+ return s?{indexedRows:s.indexedRows,materializationSha256:s.materializationSha256,coverageSha256:s.coverageSha256,fingerprint:s.fingerprint,approval:false,complete:false,runtimeEligible:false,executable:false}:undefined;
+}
+module.exports={createPendingConsultation,publicPendingConsultationSummary};

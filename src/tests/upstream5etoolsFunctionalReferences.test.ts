@@ -270,6 +270,27 @@ test('isolates exact nested Foundry adapters and builds a fail-closed private in
  expect(()=>buildInitialCatalogContract(bound,m,{...disposition,summary:{...disposition.summary,undecidedRows:0}})).toThrow('functionalInitialCatalogDispositionInvalid');
 });
 
+test('accounts for disjoint input coverage and binds pending consultation without clearing readiness blockers',()=>{
+ const {buildInitialCatalogContract,publicInitialCatalogSummary}=require('../../scripts/5etools/functional-initial-catalog-contract');
+ const {createPendingConsultation,publicPendingConsultationSummary}=require('../../scripts/5etools/functional-pending-consultation');
+ const {plan,inputs}=fixture(),packs=buildReferencePacks(plan,inputs),m=assembleReviewConversion(plan,[],stageImportV3,packs).manifest;
+ const reconciliationBody={schemaVersion:'dnd-upstream-identity-reconciliation.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:m.fingerprint},approval:false,executable:false,rows:[]};
+ const reconciliation={...reconciliationBody,fingerprint:digest(reconciliationBody)};
+ const snapshots=Object.fromEntries(['main','homebrew'].map(origin=>[origin,{commit:plan.commits[origin],files:new Map(inputs.filter(v=>v.descriptor.origin===origin).map(v=>[v.descriptor.path,v.descriptor.blob])),readJson:(path:string)=>Object.fromEntries(inputs.filter(v=>v.descriptor.origin===origin&&v.descriptor.path===path).map(v=>[v.descriptor.kind,[v.value]]))}]));
+ const evidence=createPendingConsultation(plan,m,snapshots,reconciliation).summary;
+ const before=buildInitialCatalogContract(plan,m),after=buildInitialCatalogContract(plan,m,undefined,undefined,evidence);
+ expect(before.inventory.consultation).toMatchObject({selectedRows:7,canonicalReviewRows:0,referenceReviewRows:5,pendingOutputlessRows:2,representedRows:5,verifiedPendingConsultationRows:0,remainingSelectedRows:2});
+ expect(after.inventory.consultation).toMatchObject({selectedRows:7,representedRows:5,verifiedPendingConsultationRows:2,reviewAccessibleRows:7,remainingSelectedRows:0,runtimeEligible:false});
+ expect(after.readiness).toEqual(before.readiness);
+ expect(after.bindings.pendingConsultation).toBe(evidence.fingerprint);
+ expect(publicInitialCatalogSummary(after).inventory.consultation).toEqual(after.inventory.consultation);
+ expect(publicPendingConsultationSummary(evidence)).not.toHaveProperty('byKind');
+ const {fingerprint,...body}=evidence,forged={...body,indexedRows:1};
+ expect(()=>buildInitialCatalogContract(plan,m,undefined,undefined,{...forged,fingerprint:digest(forged)})).toThrow('functionalInitialCatalogConsultationEvidenceMismatch');
+ const wrongCoverage={...body,coverageSha256:'0'.repeat(64)};
+ expect(()=>buildInitialCatalogContract(plan,m,undefined,undefined,{...wrongCoverage,fingerprint:digest(wrongCoverage)})).toThrow('functionalInitialCatalogConsultationEvidenceMismatch');
+});
+
 test('classifies exact auxiliary item entry, vehicle upgrade and language script collections',()=>{
  const {plan,inputs}=fixture();
  const specs=[['data/items-base.json','itemEntry','mechanicalReferencePending'],['data/items-base.json','itemTypeAdditionalEntries','mechanicalReferencePending'],['data/vehicles.json','vehicleUpgrade','mechanicalReferencePending'],['data/languages.json','languageScript','consultation'],['data/unknown.json','vehicleUpgrade','auxiliaryPending']];
