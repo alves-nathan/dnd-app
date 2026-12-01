@@ -751,3 +751,8 @@ Corpus aprovado: 13 optional features recuperadas, 196 consumidores beneficiados
 ## Handoff 19A.6h
 
 Ver [5ETOOLS_FUNCTIONAL_DEFINITION_DEPENDENCY_REVIEW.md](5ETOOLS_FUNCTIONAL_DEFINITION_DEPENDENCY_REVIEW.md). Qualificação de definições validadas na montagem/readback, sem grant; próxima 19A.6i: aferição e includes. Gate 19A aberto.
+
+
+## Handoff 19A.6i
+
+Ver [5ETOOLS_FUNCTIONAL_INCLUDE_COLLECTION_REVIEW.md](5ETOOLS_FUNCTIONAL_INCLUDE_COLLECTION_REVIEW.md). 75 definições qualificadas no corpus, includes integral sem merge. Próxima 19A.6j: aferição e estratégia de escala. Gate 19A aberto.

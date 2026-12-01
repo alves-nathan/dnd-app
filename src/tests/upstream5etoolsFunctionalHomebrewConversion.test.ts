@@ -616,3 +616,34 @@ test('qualifies a declared definition dependency only after exact reference pack
  const includeResult=assembleReviewConversion(plan,[include],stageImportV3,references);
  expect(includeResult.packs[0].items[0].metadata.homebrewDependencyDefinitionReview).toBeUndefined();
 });
+
+
+test('qualifies complete includes collections without copying or merging identities',()=>{
+ const f=fixture(),base=f.body.rows[0],targetPath='feat/provider.json';
+ const values=[{name:'Provider One',source:'PROVIDER',entries:['Fixture.']},{name:'Provider Two',source:'PROVIDER',entries:['Fixture.']}];
+ f.brewData['_generated/index-sources.json'].PROVIDER=targetPath;
+ f.brewData[targetPath]={_meta:{sources:[{json:'PROVIDER',full:'Provider'}],edition:'classic'},feat:values};
+ f.brew.files.set(targetPath,blob);
+ f.brewData[path]._meta.includes={feat:['PROVIDER']};
+ const rows=values.map((e,index)=>({...base,path:targetPath,index,sourceId:JSON.stringify(['homebrew','PROVIDER']),valueFingerprint:digest(e),homebrewReview:{...base.homebrewReview,sourceId:sourceId('PROVIDER'),path:targetPath}}));
+ const body={...f.body,rows:[...f.body.rows,...rows]},plan={...body,fingerprint:digest(body)};
+ const run=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3),before=JSON.stringify(run);
+ const result=assembleReviewConversion(plan,[run],stageImportV3);
+ const items=result.packs.flatMap((p:any)=>p.items),consumers=items.filter((i:any)=>i.provenance.path===path);
+ expect(items).toHaveLength(5);
+ expect(new Set(items.map((i:any)=>i.id)).size).toBe(5);
+ expect(consumers).toHaveLength(3);
+ for(const i of consumers)expect(i.metadata.homebrewIncludeCollectionReview).toMatchObject({status:'includeCollectionVerifiedReviewPending',collections:[{kind:'feat',origin:'homebrew',source:'PROVIDER',verifiedOccurrences:2,witnessFingerprint:expect.any(String)}],mergeSemantics:'notEstablished',runtimeEligible:false});
+ expect(result.manifest.ledger.filter((l:any)=>l.outputs.length&&JSON.parse(l.coordinate)[1]===path).every((l:any)=>l.diagnostics.includes('homebrewIncludeCollectionReviewPending')&&!l.diagnostics.includes('homebrewDependencyMaterializationPending'))).toBe(true);
+ expect(JSON.stringify(run)).toBe(before);
+ const {createIncludeCollectionReview}=require('../../scripts/5etools/functional-homebrew-include-collections');
+ const qualify=createIncludeCollectionReview(plan,items);
+ expect(qualify(consumers[0])).toEqual(consumers[0].metadata.homebrewIncludeCollectionReview);
+ expect(createIncludeCollectionReview(plan,items.filter((i:any)=>i.name!=='Provider Two'))(consumers[0])).toBeNull();
+ expect(createIncludeCollectionReview(plan,items.map((i:any)=>i.name==='Provider Two'?{...i,source:{...i.source,rulesEra:'2024'}}:i))(consumers[0])).toBeNull();
+ const restricted={...plan,rows:plan.rows.map(r=>r.path===targetPath&&r.index===1?{...r,disposition:'excluded'}:r)};
+ expect(createIncludeCollectionReview(restricted,items)(consumers[0])).toBeNull();
+ const forged=JSON.parse(JSON.stringify(run));
+ forged.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.provenance.path===path).metadata.homebrewIncludeCollectionReview={status:'forged'};
+ expect(()=>assembleReviewConversion(plan,[forged],stageImportV3)).toThrow('functionalHomebrewIncludeCollectionEvidenceMismatch');
+});

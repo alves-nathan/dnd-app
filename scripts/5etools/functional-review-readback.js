@@ -125,6 +125,15 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots}={}){
   }
  }else assert(m.referenceValidation==='notRun'&&!references.length&&!expectedRefs.size,'functionalReadbackReferenceMismatch');
  assert(fs.readdirSync(dir).length===seenFiles.size&&fs.readdirSync(dir).every(f=>seenFiles.has(f)),'functionalReadbackUnexpectedFile');
+ const includeReview=require('./functional-homebrew-include-collections').createIncludeCollectionReview(plan,canonicalPacks.flatMap(p=>p.items));
+ for(const p of canonicalPacks)for(const i of p.items){
+  const expected=includeReview(i),actual=i.metadata?.homebrewIncludeCollectionReview??null;
+  assert(digest(expected)===digest(actual),'functionalReadbackIncludeCollectionEvidenceMismatch');
+  if(expected){
+   const l=expectedItems.get(i.id).l;
+   assert(i.metadata.homebrewDependencyReview.materialization==='includeCollectionVerifiedReviewPending'&&i.metadata.reviewCodes.includes('homebrewIncludeCollectionReviewPending')&&l.diagnostics.includes('homebrewIncludeCollectionReviewPending'),'functionalReadbackIncludeCollectionEvidenceMismatch');
+  }
+ }
  const report=buildPendingReport(m);
  const dependencies=require('./functional-typed-dependencies').buildTypedDependencyReport(m,canonicalPacks);
  const rawDependencies=snapshots?require('./functional-raw-dependencies').buildRawDependencyReport(plan,m,canonicalPacks,snapshots,references):undefined;
