@@ -721,3 +721,8 @@ Ver [5ETOOLS_FUNCTIONAL_MULTISOURCE_REVIEW_PROPOSAL.md](5ETOOLS_FUNCTIONAL_MULTI
 ## Handoff 19A.6c
 
 Ver [5ETOOLS_FUNCTIONAL_DEPENDENCY_MATERIALIZATION_EVIDENCE.md](5ETOOLS_FUNCTIONAL_DEPENDENCY_MATERIALIZATION_EVIDENCE.md). Evidência de endpoints diretos e distinção de pendência de semântica, sem ampliar coortes. Próxima 19A.6d: aferição e materialização restante. Gate 19A aberto.
+
+
+## Handoff 19A.6d
+
+Ver [5ETOOLS_FUNCTIONAL_FILE_DEPENDENCY_READBACK.md](5ETOOLS_FUNCTIONAL_FILE_DEPENDENCY_READBACK.md). 554 refinamentos confirmados, 324 pendências; readback qualifica referências e localiza saídas ausentes. Próxima 19A.6e: correção baseada no resultado. Gate 19A aberto.

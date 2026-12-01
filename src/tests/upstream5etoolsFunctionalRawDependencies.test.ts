@@ -121,3 +121,24 @@ test('raw readback resolves explicit Main references from Brew while retaining o
  expect(report.summary).toMatchObject({explicitMainNamespaceEdges:1,explicitMainNamespaceResolved:1});
  expect(report).toMatchObject({semanticClosure:'notEstablished',runtimeEligible:false,executable:false});
 });
+
+
+test('readback distinguishes exact reference-only dependency endpoints from absent or incompatible canonical outputs',()=>{
+ const {buildFileDependencyReadback}=require('../../scripts/5etools/functional-file-dependency-readback');
+ const sourceId=JSON.stringify(['main','FIX']),file='data/fixture.json',blob='d'.repeat(40);
+ const rows=['feat','itemProperty','spell','action'].map((kind,index)=>({origin:'main',path:file,kind,index,blob,sourceId,disposition:'included',valueFingerprint:'fp'+index}));
+ const roots={records:rows.map(r=>({...r,key:JSON.stringify([r.kind,'fixture','fix'])}))};
+ const coordinate=(r:any)=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
+ const item=(r:any,era:string)=>({id:'item'+r.index,source:{rulesEra:era},provenance:{origin:'5etools',path:r.path,index:r.index,blob:r.blob,entityKey:r.key}});
+ const direct=item(roots.records[0],'2014'),wrongEra=item(roots.records[2],'2024');
+ const ref={...roots.records[1],id:'ref',usage:'definitionSupport'};
+ const ledger=rows.map((r,index)=>({coordinate:coordinate(r),sourceId,inputFingerprint:r.valueFingerprint,outputs:index===0?[{id:direct.id}]:index===2?[{id:wrongEra.id}]:[],...(index===1?{referenceOutput:{id:ref.id}}:{})}));
+ const edges=rows.map(r=>({field:'dependencies',kind:r.kind,source:'FIX',origin:'main',status:'mainSelectedScope',selectedOccurrences:1}));
+ const consumer={id:'consumer',source:{rulesEra:'2014'},provenance:{origin:'homebrew',path:'brew.json'},metadata:{homebrewDependencyReview:{scopeStatus:'scopeReady',activation:'review-required',runtimeEligible:false,edges}}};
+ const plan={commits:{},fingerprint:'plan',rows},manifest={fingerprint:'manifest',ledger};
+ const report=buildFileDependencyReadback(plan,manifest,[direct,wrongEra,consumer],roots,[ref]);
+ expect(report.summary).toMatchObject({consumerItems:1,groups:1,edges:4,byStatus:{directEndpointsReviewPending:1,referenceEndpointsReviewPending:1,outputOrEditionPending:2},targetOccurrences:{directOutput:1,definitionEvidence:1,editionReview:1,outputless:1},runtimeEligible:false});
+ expect(report.groups[0].edges[1]).toMatchObject({status:'referenceEndpointsReviewPending',witnesses:[{referenceId:'ref',status:'definitionEvidence'}],runtimeEligible:false});
+ expect(buildFileDependencyReadback(plan,manifest,[direct,wrongEra,consumer],roots,[]).summary.targetOccurrences).toMatchObject({outputless:2});
+ expect(report).toMatchObject({semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false});
+});
