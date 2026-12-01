@@ -276,7 +276,7 @@ test('accounts for disjoint input coverage and binds pending consultation withou
  const {plan,inputs}=fixture(),packs=buildReferencePacks(plan,inputs),m=assembleReviewConversion(plan,[],stageImportV3,packs).manifest;
  const reconciliationBody={schemaVersion:'dnd-upstream-identity-reconciliation.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:m.fingerprint},approval:false,executable:false,rows:[]};
  const reconciliation={...reconciliationBody,fingerprint:digest(reconciliationBody)};
- const snapshots=Object.fromEntries(['main','homebrew'].map(origin=>[origin,{commit:plan.commits[origin],files:new Map(inputs.filter(v=>v.descriptor.origin===origin).map(v=>[v.descriptor.path,v.descriptor.blob])),readJson:(path:string)=>Object.fromEntries(inputs.filter(v=>v.descriptor.origin===origin&&v.descriptor.path===path).map(v=>[v.descriptor.kind,[v.value]]))}]));
+ const snapshots=Object.fromEntries((['main','homebrew'] as const).map(origin=>[origin,{commit:plan.commits[origin],files:new Map(inputs.filter(v=>v.descriptor.origin===origin).map(v=>[v.descriptor.path,v.descriptor.blob])),readJson:(path:string)=>Object.fromEntries(inputs.filter(v=>v.descriptor.origin===origin&&v.descriptor.path===path).map(v=>[v.descriptor.kind,[v.value]]))}]));
  const evidence=createPendingConsultation(plan,m,snapshots,reconciliation).summary;
  const before=buildInitialCatalogContract(plan,m),after=buildInitialCatalogContract(plan,m,undefined,undefined,evidence);
  expect(before.inventory.consultation).toMatchObject({selectedRows:7,canonicalReviewRows:0,referenceReviewRows:5,pendingOutputlessRows:2,representedRows:5,verifiedPendingConsultationRows:0,remainingSelectedRows:2});

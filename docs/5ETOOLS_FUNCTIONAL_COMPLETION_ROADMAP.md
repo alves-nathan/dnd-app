@@ -676,3 +676,8 @@ Ver [5ETOOLS_FUNCTIONAL_PENDING_CONSULTATION.md](5ETOOLS_FUNCTIONAL_PENDING_CONS
 ## Handoff 19A.5u
 
 Ver [5ETOOLS_FUNCTIONAL_CONSULTATION_COVERAGE.md](5ETOOLS_FUNCTIONAL_CONSULTATION_COVERAGE.md). 143108 indexados confirmados; contrato inicial distingue ocorrência representada, consulta verificada e prontidão mecânica. Próxima 19A.5v: aferição e overhead/persistência. Gate 19A aberto.
+
+
+### Correção 19A.5u
+
+TS7053 em fixture de consulta corrigido por tupla literal. Auditoria real aprovada: 189681/189681 selecionadas com representação ou consulta privada verificada; não equivale à ativação ou cobertura do denominador observado. Próxima 19A.5v após Quality verde.
