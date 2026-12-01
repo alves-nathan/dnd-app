@@ -142,3 +142,26 @@ test('readback distinguishes exact reference-only dependency endpoints from abse
  expect(buildFileDependencyReadback(plan,manifest,[direct,wrongEra,consumer],roots,[]).summary.targetOccurrences).toMatchObject({outputless:2});
  expect(report).toMatchObject({semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false});
 });
+
+test('extracts exactly missing dependency roots as verified private repair inputs without promoting references',()=>{
+ const {buildFileDependencyReadback}=require('../../scripts/5etools/functional-file-dependency-readback');
+ const file='data/fixture.json',blob='d'.repeat(40),commit='a'.repeat(40),sourceId=JSON.stringify(['main','FIX']);
+ const values=[{name:'Private fixture',source:'FIX'},{name:'Other fixture',source:'FIX'}];
+ const rows=values.map((v,index)=>({origin:'main',path:file,kind:'spell',index,blob,rootArray:true,sourceId,disposition:'included',valueFingerprint:digest(v)}));
+ const coord=(r:any)=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
+ const roots={records:rows.map((r,index)=>({...r,key:identity('spell',values[index])}))};
+ const ledger=rows.map((r,index)=>({coordinate:coord(r),sourceId,inputFingerprint:r.valueFingerprint,outputs:[],status:index===0?'conversionPending':'mechanicalReferencePending',diagnostics:index===0?['unknownSchool','unrecognizedPrivateDiagnostic']:[],...(index===1?{referenceOutput:{id:'ref'}}:{})}));
+ const ref={...roots.records[1],id:'ref',usage:'mechanicalReferencePending'};
+ const edge={field:'dependencies',kind:'spell',source:'FIX',origin:'main',status:'mainSelectedScope',selectedOccurrences:2};
+ const consumer=(id:string)=>({id,source:{rulesEra:'2014'},provenance:{origin:'homebrew',path:'brew.json'},metadata:{homebrewDependencyReview:{scopeStatus:'scopeReady',activation:'review-required',runtimeEligible:false,edges:[edge]}}});
+ const plan={commits:{main:commit},fingerprint:'plan',rows},manifest={fingerprint:'manifest',ledger},snapshots={main:{commit,files:new Map([[file,blob]]),readJson:()=>({spell:values})}};
+ const report=buildFileDependencyReadback(plan,manifest,[consumer('one'),consumer('two')],roots,[ref],snapshots);
+ expect(report.summary.repairInputs).toMatchObject({uniqueTargets:1,affectedConsumers:2,byKind:{spell:1},byOrigin:{main:1},byLedgerStatus:{conversionPending:1},byDiagnostic:{unknownSchool:1,other:1},runtimeEligible:false});
+ expect(report.repairInputs.records).toEqual([expect.objectContaining({coordinate:coord(rows[0]),value:values[0],diagnostics:['unknownSchool','unrecognizedPrivateDiagnostic'],approval:false,runtimeEligible:false,executable:false})]);
+ expect(report.repairInputs.records[0].consumers[0].consumerIds).toEqual(['one','two']);
+ expect(JSON.stringify(report.summary)).not.toContain('Private fixture');
+ expect(JSON.stringify(report.summary)).not.toContain('unrecognizedPrivateDiagnostic');
+ expect(buildFileDependencyReadback(plan,manifest,[consumer('two'),consumer('one')],roots,[ref],snapshots)).toEqual(report);
+ values[0].name='Changed';
+ expect(()=>buildFileDependencyReadback(plan,manifest,[consumer('one')],roots,[ref],snapshots)).toThrow('functionalPendingMaterializationInputMismatch');
+});

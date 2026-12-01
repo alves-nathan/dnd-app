@@ -726,3 +726,8 @@ Ver [5ETOOLS_FUNCTIONAL_DEPENDENCY_MATERIALIZATION_EVIDENCE.md](5ETOOLS_FUNCTION
 ## Handoff 19A.6d
 
 Ver [5ETOOLS_FUNCTIONAL_FILE_DEPENDENCY_READBACK.md](5ETOOLS_FUNCTIONAL_FILE_DEPENDENCY_READBACK.md). 554 refinamentos confirmados, 324 pendências; readback qualifica referências e localiza saídas ausentes. Próxima 19A.6e: correção baseada no resultado. Gate 19A aberto.
+
+
+## Handoff 19A.6e
+
+Ver [5ETOOLS_FUNCTIONAL_FILE_DEPENDENCY_REPAIR_INPUTS.md](5ETOOLS_FUNCTIONAL_FILE_DEPENDENCY_REPAIR_INPUTS.md). Readback confirma 13 alvos outputless, 51 definições e 415 saídas diretas; entradas privadas verificadas de reparo e agregados por causa. Próxima 19A.6f: corrigir conversor identificado. Gate 19A aberto.

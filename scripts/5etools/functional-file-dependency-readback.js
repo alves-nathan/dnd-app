@@ -7,7 +7,11 @@ const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
 const key=(origin,source,kind)=>JSON.stringify([origin,source,kind]);
 const bump=(o,k,n=1)=>o[k]=(o[k]||0)+n;
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
-function buildFileDependencyReadback(plan,manifest,items,roots,referenceEndpoints){
+function buildFileDependencyReadback(plan,manifest,items,roots,referenceEndpoints,snapshots){
+ // Fixed public categories; arbitrary upstream kinds and IDs stay private.
+ const canonicalKinds=new Set(['class','subclass','classFeature','subclassFeature','spell','feat','optionalfeature','item','baseitem','magicvariant','monster','race','subrace','background','condition']);
+ const knownDiagnostics=new Set(['homebrewReviewRequired','homebrewClassStructuralReviewPending','homebrewClassEndpointPending','homebrewClassFeatureOwnerMismatch','homebrewClassGraphNotClosed','homebrewClassSourceBindingPending','homebrewIdentityPending','homebrewSpellNoResolvedClassPending','homebrewCopySemanticsReviewPending','homebrewCopyVersionOrTemplatePending','homebrewItemTypePending','homebrewCreatureStructurePending','homebrewOriginStructurePending','homebrewVariantBasePending','homebrewVariantBaseEndpointPending','homebrewVariantNoMaterializedBase','homebrewFileDependencyPending','homebrewSourceBindingPending','homebrewCandidateStagingPending','homebrewConversionPending','unsupportedVariantTransform','unsupportedSize','invalidAbilityScore','invalidComponents','invalidItemReference','unknownSchool','weaponDamageUnresolved','weaponDamageTypeUnresolved']);
+ const repairTargets=new Map();
  const rows=new Map(plan.rows.map(r=>[coord(r),r])),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),refs=new Map(referenceEndpoints.map(r=>[coord(r),r])),byId=new Map(items.map(i=>[i.id,i])),targets=new Map(),groups=new Map();
  for(const r of roots.records){
   const d=rows.get(coord(r));if(!d||d.disposition!=='included'||typeof d.sourceId!=='string')continue;
@@ -46,6 +50,16 @@ function buildFileDependencyReadback(plan,manifest,items,roots,referenceEndpoint
     else if(l.outputs.length)status='derivedOrNonMatchingOutput';
     else status='outputless';
     bump(counts,status);bump(summary.targetOccurrences,status);
+    if(status==='outputless'&&snapshots){
+     let target=repairTargets.get(k);
+     if(!target){
+      const value=require('./functional-pending-materialization').readPendingValue(d,snapshots[d.origin],plan.commits[d.origin]);
+      assert(!l.outputs.length&&!l.referenceOutput&&digest(value)===d.valueFingerprint,'functionalFileDependencyRepairTargetMismatch');
+      target={coordinate:k,origin:d.origin,path:d.path,kind:d.kind,index:d.index,blob:d.blob,sourceId:d.sourceId,inputFingerprint:d.valueFingerprint,identityKey:r.key,ledgerStatus:l.status,diagnostics:[...new Set(l.diagnostics??[])].sort(cmp),pendingWork:l.pendingWork??[],value,consumers:[],approval:false,runtimeEligible:false,executable:false};
+      repairTargets.set(k,target);
+     }
+     target.consumers.push({path:g.path,era:g.era,field:e.field,kind:e.kind,source:e.source,consumerIds:[...g.consumerIds].sort(cmp)});
+    }
     witnesses.push({coordinate:k,inputFingerprint:d.valueFingerprint,status,...(ref&&l.referenceOutput?.id===ref.id?{referenceId:ref.id}:{}),...(direct.length===1?{itemId:direct[0].id}:{})});
    }
    const covered=(counts.directOutput||0)+(counts.definitionEvidence||0)+(counts.consultationEvidence||0)+(counts.mechanicalReferenceEvidence||0);
@@ -57,7 +71,22 @@ function buildFileDependencyReadback(plan,manifest,items,roots,referenceEndpoint
   for(const status of new Set(edges.map(e=>e.status)))bump(summary.consumerItemsByStatus,status,g.consumerIds.length);
   results.push({path:g.path,era:g.era,consumerIds:g.consumerIds.sort(cmp),edges});
  }
- const body={schemaVersion:'dnd-upstream-file-dependency-readback.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint},summary,groups:results,scope:'privateDependencyEndpointEvidenceOnly',semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false};
+ const repairRecords=[...repairTargets.values()].sort((a,b)=>cmp(a.coordinate,b.coordinate));
+ const repairSummary={uniqueTargets:repairRecords.length,affectedConsumers:0,byOrigin:{},byKind:{},byLedgerStatus:{},byDiagnostic:{},runtimeEligible:false};
+ const affected=new Set();
+ for(const r of repairRecords){
+  bump(repairSummary.byOrigin,r.origin);
+  bump(repairSummary.byKind,canonicalKinds.has(r.kind)?r.kind:'other');
+  bump(repairSummary.byLedgerStatus,['homebrewPending','conversionPending','validationBlocked','partialReview','auxiliaryPending','mechanicalReferencePending'].includes(r.ledgerStatus)?r.ledgerStatus:'other');
+  for(const code of new Set(r.diagnostics.map(c=>knownDiagnostics.has(c)?c:'other')))bump(repairSummary.byDiagnostic,code);
+  for(const link of r.consumers)for(const id of link.consumerIds)affected.add(id);
+ }
+ repairSummary.affectedConsumers=affected.size;
+ if(snapshots)assert(repairRecords.reduce((n,r)=>n+r.consumers.length,0)===(summary.targetOccurrences.outputless||0),'functionalFileDependencyRepairCoverageMismatch');
+ const repairBody={schemaVersion:'dnd-upstream-file-dependency-repair-inputs.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint},summary:repairSummary,records:repairRecords,scope:'privateOutputlessDependencyRepairOnly',approval:false,complete:false,runtimeEligible:false,executable:false};
+ const repairInputs=snapshots?{...repairBody,fingerprint:digest(repairBody)}:undefined;
+ if(repairInputs)summary.repairInputs=repairSummary;
+ const body={schemaVersion:'dnd-upstream-file-dependency-readback.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint},summary,groups:results,...(repairInputs?{repairInputs}:{}),scope:'privateDependencyEndpointEvidenceOnly',semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};
 }
 module.exports={buildFileDependencyReadback};

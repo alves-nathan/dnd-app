@@ -103,7 +103,7 @@ function buildRawDependencyReport(plan,manifest,packs,snapshots,referencePacks=[
  const typed=require('./functional-typed-dependencies').buildTypedDependencyReport(manifest,packs);
  const items=packs.flatMap(p=>p.items),roots=selectedRootRecords(plan,snapshots),referenceEndpoints=collectReferenceEndpoints(plan,manifest,roots,referencePacks);
  const versions=collectVersionEndpoints(plan,manifest,roots,items),index=createRawNamespaceIndex(plan,createReferenceIndex([...roots.records,...versions.endpoints.values()],items,{referenceEndpoints,versionEndpoints:versions.endpoints}));
- const fileDependencies=require('./functional-file-dependency-readback').buildFileDependencyReadback(plan,manifest,items,roots,referenceEndpoints);
+ const fileDependencies=require('./functional-file-dependency-readback').buildFileDependencyReadback(plan,manifest,items,roots,referenceEndpoints,snapshots);
  const edges=[],byStatus=Object.create(null),byFamily=Object.create(null);
  for(const item of items){
   const add=(family,e)=>{
