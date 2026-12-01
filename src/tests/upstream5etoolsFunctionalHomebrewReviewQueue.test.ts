@@ -24,4 +24,24 @@ test('queues every source by file and unresolved qualification without approving
  expect(first.selected.map((x:any)=>x.selectionId)).toEqual([id('A')]);
  expect(prepareClassScaleBatch(draft,w,new Set(specs.map(([code])=>id(code))),{maxSourcesPerEra:16,maxRootRowsPerEra:1500}).selected).toEqual([]);
 });
+test('prioritizes complete multifile proposals and never selects part of a file',()=>{
+ const {prepareMultiSourceReviewProposal}=require('../../scripts/5etools/functional-homebrew-multisource-proposal');
+ const commits={main:'a',homebrew:'b',application:'c'},id=(code:string)=>JSON.stringify(['homebrew',code]);
+ const seal=(body:Record<string,unknown>)=>({...body,fingerprint:digest(body)});
+ const specs=[['A',5,'small',0],['B',4,'small',1],['C',20,'large',0],['D',15,'large',1],['E',3,'incomplete',0],['F',8,'dependent',0],['G',7,'dependent',1],['H',10,'new',0],['I',9,'new',1]] as const;
+ const draft=seal({schemaVersion:'dnd-upstream-functional-corpus.v1',commits,executable:false,sources:specs.map(([code,n])=>({id:id(code),origin:'homebrew',source:code,observations:{resolverRows:n,otherRootRows:0},coverage:{classFeature:{observed:n}}}))});
+ const candidates=specs.map(([code,,path,index])=>({selectionId:id(code),sourceId:'source:'+code,path:path+'.json',blob:'blob:'+path,status:'reviewRequired',editionCandidate:path==='new'?'2024':'2014',fingerprint:'fp:'+code,fileDeclarationCount:2,fileIndexCount:2,declarationIndex:index,dependencies:path==='dependent'?[{field:'dependencies',kind:'class',code:'PHB'}]:[]}));
+ const worksheet=seal({schemaVersion:'dnd-upstream-functional-review-worksheet.v1',commits,corpusFingerprint:draft.fingerprint,executable:false,counts:{selected:9,reviewRequired:9,identityPending:0},candidates});
+ const budget={maxFilesPerEra:1,maxRootRowsPerEra:35};
+ const r=prepareMultiSourceReviewProposal(draft,worksheet,[],budget);
+ expect(r.selected.map((m:any)=>m.selectionId)).toEqual(['C','D','H','I'].map(id));
+ expect(r.summary).toMatchObject({additionalSources:4,additionalFiles:2,byEra:{'2014':{eligibleFiles:2,selectedFiles:1,rootRows:35,budgetBlocked:1},'2024':{selectedFiles:1,rootRows:19}}});
+ expect(r.groups.every((g:any)=>g.sourceIds.length===2&&g.approval===false)).toBe(true);
+ expect(r.decisionsTemplate.decisions.every((d:any)=>d.approved===false&&d.rulesEra===null&&d.classification===null)).toBe(true);
+ expect(prepareMultiSourceReviewProposal(draft,worksheet,[id('C')],budget).selected.map((m:any)=>m.selectionId)).toEqual(['H','I','A','B'].map(id));
+ expect(prepareMultiSourceReviewProposal(draft,worksheet,[],{...budget,maxRootRowsPerEra:8}).selected).toEqual([]);
+ expect(prepareMultiSourceReviewProposal(draft,worksheet,[],budget)).toEqual(r);
+ expect(()=>prepareMultiSourceReviewProposal(draft,worksheet,[id('NO')],budget)).toThrow('functionalMultiSourceProposalPriorInvalid');
+ expect(JSON.stringify(r.summary)).not.toContain('large.json');
+});
 export {};

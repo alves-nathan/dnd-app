@@ -711,3 +711,8 @@ Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_REVIEW_QUEUE.md](5ETOOLS_FUNCTIONAL_HOMEBREW_RE
 ## Handoff 19A.6a
 
 Ver [5ETOOLS_FUNCTIONAL_DEPENDENCY_REVIEW_PROPOSAL.md](5ETOOLS_FUNCTIONAL_DEPENDENCY_REVIEW_PROPOSAL.md). Fila aferida e proposta privada de fechamento de dependências priorizada por classes, com expansão limitada. Próxima 19A.6b: aferição e avanço por rotas. Gate 19A aberto.
+
+
+## Handoff 19A.6b
+
+Ver [5ETOOLS_FUNCTIONAL_MULTISOURCE_REVIEW_PROPOSAL.md](5ETOOLS_FUNCTIONAL_MULTISOURCE_REVIEW_PROPOSAL.md). Propostas multifonte completas, expansão limitada e preservação dos controles. Próxima 19A.6c: aferição e materialização de dependências. Gate 19A aberto.
