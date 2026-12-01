@@ -278,6 +278,33 @@ test('builds a closed qualified class graph before spell projection and blocks i
  expect(incomplete.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'class',code:'homebrewClassEndpointPending'})]));
 });
 
+test('binds explicit optional feature owner contexts without granting them or interpreting prose and selectors',()=>{
+ const f=fixture(),base=f.body.rows[0],code='FIX';
+ const cls={name:'Fixture Owner',source:code,hd:{number:1,faces:8},proficiency:['str','wis'],classFeatures:['First|Fixture Owner|FIX|1']};
+ const feat={name:'First',source:code,className:cls.name,classSource:code,level:1,entries:[{type:'refOptionalfeature',optionalfeature:'Direct|FIX'},{type:'options',count:1,entries:[{type:'refOptionalfeature',optionalfeature:'Choice|FIX'},{type:'refOptionalfeature',optionalfeature:'Default'}]},'See {@optfeature Prose|FIX}.']};
+ const opts=['Direct','Choice','Default','Prose'].map(name=>({name,source:code,featureType:['EI'],entries:['Fixture.']}));
+ f.brewData[path].class=[cls];f.brewData[path].classFeature=[feat];f.brewData[path].optionalfeature=opts;
+ const specs=[{kind:'class',e:cls,index:0},{kind:'classFeature',e:feat,index:0},...opts.map((e,index)=>({kind:'optionalfeature',e,index}))];
+ const rows=[...f.body.rows,...specs.map(({kind,e,index})=>({...base,kind,index,valueFingerprint:digest(e)}))];
+ const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)},r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);return {plan,r};};
+ const {plan,r}=run(rows),result=assembleReviewConversion(plan,[r],stageImportV3),items=result.packs.flatMap((p:any)=>p.items),find=(name:string)=>items.find((i:any)=>i.name===name);
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ const direct=find('Direct'),choice=find('Choice'),owner=find(cls.name),grantor=find(feat.name);
+ expect(direct.metadata.homebrewOptionalFeatureOwnerReview).toMatchObject({status:'explicitOwnerContextReview',runtimeEligible:false,links:[{classId:owner.id,grantorId:grantor.id,level:1,uid:'Direct|FIX',context:'structuredReference',path:'/entries/0/optionalfeature'}]});
+ expect(choice.metadata.homebrewOptionalFeatureOwnerReview.links[0]).toMatchObject({context:'choiceReference',path:'/entries/1/entries/0/optionalfeature'});
+ expect(find('Default').metadata.homebrewOptionalFeatureOwnerReview).toBeUndefined();
+ expect(find('Prose').metadata.homebrewOptionalFeatureOwnerReview).toBeUndefined();
+ expect(direct.payload).not.toHaveProperty('classId');
+ expect(owner.payload.featureIds).toEqual([grantor.id]);
+ expect(r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'optionalfeature',index:0,code:'homebrewOptionalFeatureOwnerContextReviewPending'}),expect.objectContaining({kind:'optionalfeature',index:2,code:'homebrewOptionalFeatureOwnerPending'})]));
+ expect(run([...rows].reverse()).r).toEqual(r);
+ const rejected=run(rows.map(v=>v.kind==='classFeature'?{...v,disposition:'excluded'}:v)).r;
+ expect(rejected.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name==='Direct').metadata.homebrewOptionalFeatureOwnerReview).toBeUndefined();
+ const tampered=JSON.parse(JSON.stringify(r));
+ tampered.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.id===direct.id).metadata.homebrewOptionalFeatureOwnerReview.links[0].level=2;
+ expect(()=>assembleReviewConversion(plan,[tampered],stageImportV3)).toThrow('functionalHomebrewOptionalOwnerEvidenceMismatch');
+});
+
 test('projects origins with exact parent evidence and isolates custom conditions from official aliases',()=>{
  const f=fixture(),base=f.body.rows[0],race={name:'Fixture Species',source:'FIX',size:['M'],speed:30,ability:[{dex:2}],languageProficiencies:[{common:true}],entries:[{type:'entries',name:'Parent Trait',entries:['Fixture.']}]};
  const subrace={name:'Branch',source:'FIX',raceName:race.name,raceSource:'FIX',ability:[{wis:1}],entries:[{type:'entries',name:'Child Trait',entries:['Fixture.']}]};

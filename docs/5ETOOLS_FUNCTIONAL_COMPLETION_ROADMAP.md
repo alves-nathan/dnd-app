@@ -656,3 +656,8 @@ Ver [5ETOOLS_FUNCTIONAL_SPELL_MISSING_CLASS.md](5ETOOLS_FUNCTIONAL_SPELL_MISSING
 ## Handoff 19A.5q
 
 Ver [5ETOOLS_FUNCTIONAL_REFERENCE_SINGLE_PASS.md](5ETOOLS_FUNCTIONAL_REFERENCE_SINGLE_PASS.md). Magia recuperada, auditoria 8m53s. Conversão de referências em passagem única com verificação integral, sem alterar coortes. Próxima 19A.5r: aferição e vínculos explícitos de optionalfeature. Gate 19A aberto.
+
+
+## Handoff 19A.5r
+
+Ver [5ETOOLS_FUNCTIONAL_OPTIONAL_OWNER_EVIDENCE.md](5ETOOLS_FUNCTIONAL_OPTIONAL_OWNER_EVIDENCE.md). Paridade de contagens confirmada; contexto explícito de owner de optionalfeature, sem grant. Próxima 19A.5s: aferição e ampliação baseada em evidência. Gate 19A aberto.

@@ -28,7 +28,7 @@ const deferredReviewOwners=Object.freeze({
  itemKindCollisionReviewPending:'19B/19D',itemKindEvidenceConflictPending:'19A',
  itemKindProjectionPending:'19A',
  homebrewFeaturePrerequisiteReviewPending:'19C/19D',homebrewFeatureGrantReviewPending:'19C/19D',
- homebrewOptionalFeatureOwnerPending:'19D',homebrewFeatureReferencePending:'19A.3/19D',
+ homebrewOptionalFeatureOwnerPending:'19D',homebrewOptionalFeatureOwnerContextReviewPending:'19D',homebrewFeatureReferencePending:'19A.3/19D',
  homebrewItemMechanicsReviewPending:'19C/19D',homebrewItemReferencePending:'19A.3/19D',
  homebrewSpellAccessReviewPending:'19C/19D',homebrewSpellReferencePending:'19A.3/19D',
  homebrewDependencyMaterializationPending:'19A.3/19D',homebrewCopySemanticsReviewPending:'19C/19D',homebrewVariantSemanticsReviewPending:'19C/19D',
@@ -108,6 +108,8 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
  packs.sort((a,b)=>cmp(a.id,b.id));
  const all=packs.flatMap(p=>p.items),validationCodes={};
  const emittedById=new Map(all.map(i=>[i.id,i]));
+ const optionalOwners=require('./functional-homebrew-optional-owners').buildOptionalFeatureOwnerEvidence(all,rows);
+ for(const i of all)if(i.provenance.origin==='homebrew')assert(digest(i.metadata?.homebrewOptionalFeatureOwnerReview??null)===digest(optionalOwners.get(i.id)??null),'functionalHomebrewOptionalOwnerEvidenceMismatch');
  for(const i of all)if(i.metadata?.homebrewOriginParent){
   const b=i.metadata.homebrewOriginParent,target=emittedById.get(b.endpointId),p=target?.provenance;
   assert(target?.kind==='species'&&target.source.rulesEra===i.source.rulesEra&&p&&originFor(p)===b.origin&&p.commit===b.commit&&p.path===b.path&&p.index===b.index&&p.blob===b.blob&&p.entityKey===b.key,'functionalHomebrewOriginEndpointMismatch');

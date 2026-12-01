@@ -136,7 +136,7 @@ function featureProjection(raw,s,meta,commit){
   homebrewPolicy:{sourceId:s.id,sourceFingerprint:s.fingerprint,classification:s.classification,classificationProvisional:false,distribution:'blocked',activation:'review-required'}};
  return item;
 }
-function featureReview(item,edges,index){
+function featureReview(item,edges,index,ownerEvidence){
  const raw=item.payload.mechanics.upstreamFeature,tree=item.payload.mechanics.prerequisiteTree,codes=new Set();
  const grantFields=['additionalSpells','optionalfeatureProgression','featProgression','consumes','skillProficiencies','toolProficiencies','languageProficiencies','weaponProficiencies','armorProficiencies','expertise','savingThrowProficiencies','skillToolLanguageProficiencies'].filter(k=>Object.hasOwn(raw,k));
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({
@@ -144,7 +144,10 @@ function featureReview(item,edges,index){
  }));
  if(tree)codes.add('homebrewFeaturePrerequisiteReviewPending');
  if(grantFields.length)codes.add('homebrewFeatureGrantReviewPending');
- if(item.kind==='feature')codes.add('homebrewOptionalFeatureOwnerPending');
+ if(item.kind==='feature'){
+  if(ownerEvidence){item.metadata.homebrewOptionalFeatureOwnerReview=ownerEvidence;codes.add('homebrewOptionalFeatureOwnerContextReviewPending');}
+  else codes.add('homebrewOptionalFeatureOwnerPending');
+ }
  if(links.some(e=>e.status!=='resolvedIdentity'))codes.add('homebrewFeatureReferencePending');
  if(codes.size||links.length)item.metadata.homebrewFeatureReview={activation:'review-required',runtimeEligible:false,grantFields,links,
   ...(tree?{prerequisite:compilePrerequisite(tree,item,index)}:{})};
@@ -258,10 +261,11 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
   }
  }
  const allItems=[...mainItems,...emitted.map(e=>e.item)],fullIndex=createReferenceIndex(records,allItems);
+ const optionalOwners=require('./functional-homebrew-optional-owners').buildOptionalFeatureOwnerEvidence(allItems,rows);
  for(const {row,item,isFeature,isItem,isClass,isOrigin,isCreature,dependency} of emitted){
   const index=createQualifiedReviewIndex(records,allItems,dependencyScope,row.path,item.source.rulesEra,fullIndex);
   const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
-  const reviewCodes=isCreature?creatureReview(item,edges,row,{scope:dependencyScope,rows,groupRecords,commits:plan.commits}):isOrigin?originReview(item,edges):isClass?classGraphReview(item,edges):isFeature?featureReview(item,edges,index):isItem?itemReview(item,edges):spellReview(item,edges);
+  const reviewCodes=isCreature?creatureReview(item,edges,row,{scope:dependencyScope,rows,groupRecords,commits:plan.commits}):isOrigin?originReview(item,edges):isClass?classGraphReview(item,edges):isFeature?featureReview(item,edges,index,optionalOwners.get(item.id)):isItem?itemReview(item,edges):spellReview(item,edges);
   if(item.metadata.homebrewCopyReview)reviewCodes.push('homebrewCopySemanticsReviewPending');
   if(item.metadata.homebrewVariantReview)reviewCodes.push('homebrewVariantSemanticsReviewPending');
   if(dependency?.edges.length){
