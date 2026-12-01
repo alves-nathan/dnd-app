@@ -28,7 +28,7 @@ const deferredReviewOwners=Object.freeze({
  itemKindCollisionReviewPending:'19B/19D',itemKindEvidenceConflictPending:'19A',
  itemKindProjectionPending:'19A',
  homebrewFeaturePrerequisiteReviewPending:'19C/19D',homebrewFeatureGrantReviewPending:'19C/19D',
- homebrewOptionalFeatureOwnerPending:'19D',homebrewOptionalFeatureOwnerContextReviewPending:'19D',homebrewFeatureReferencePending:'19A.3/19D',
+ homebrewOptionalFeatureOwnerPending:'19D',homebrewOptionalFeatureOwnerContextReviewPending:'19D',homebrewOptionalFeatureSelectorCandidatePending:'19C/19D',homebrewFeatureReferencePending:'19A.3/19D',
  homebrewItemMechanicsReviewPending:'19C/19D',homebrewItemReferencePending:'19A.3/19D',
  homebrewSpellAccessReviewPending:'19C/19D',homebrewSpellReferencePending:'19A.3/19D',
  homebrewDependencyMaterializationPending:'19A.3/19D',homebrewCopySemanticsReviewPending:'19C/19D',homebrewVariantSemanticsReviewPending:'19C/19D',

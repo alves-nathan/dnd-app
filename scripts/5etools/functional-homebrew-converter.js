@@ -145,7 +145,7 @@ function featureReview(item,edges,index,ownerEvidence){
  if(tree)codes.add('homebrewFeaturePrerequisiteReviewPending');
  if(grantFields.length)codes.add('homebrewFeatureGrantReviewPending');
  if(item.kind==='feature'){
-  if(ownerEvidence){item.metadata.homebrewOptionalFeatureOwnerReview=ownerEvidence;codes.add('homebrewOptionalFeatureOwnerContextReviewPending');}
+  if(ownerEvidence){item.metadata.homebrewOptionalFeatureOwnerReview=ownerEvidence;codes.add(ownerEvidence.status==='explicitOwnerContextReview'?'homebrewOptionalFeatureOwnerContextReviewPending':'homebrewOptionalFeatureSelectorCandidatePending');}
   else codes.add('homebrewOptionalFeatureOwnerPending');
  }
  if(links.some(e=>e.status!=='resolvedIdentity'))codes.add('homebrewFeatureReferencePending');

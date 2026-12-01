@@ -3,6 +3,7 @@
 // an owner context, but never prove acquisition, selection or execution.
 const {digest}=require('./integrated-review');
 const {identity}=require('./resolver');
+const {normalizeSchedule}=require('./semantic-eligibility');
 const rec=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const coord=(p,k)=>JSON.stringify(['homebrew',p.path,k,p.index]);
@@ -16,12 +17,39 @@ function qualified(item,kind,rows){
  return {p,raw,row};
 }
 function buildOptionalFeatureOwnerEvidence(items,rows){
- const byId=new Map(items.map(i=>[i.id,i])),targets=new Map(),out=new Map();
+ const byId=new Map(items.map(i=>[i.id,i])),targets=new Map(),out=new Map(),selectors=new Map();
  for(const item of items){
   if(item.kind!=='feature'||!item.payload?.mechanics?.upstreamFeature)continue;
   const q=qualified(item,'optionalfeature',rows);if(!q)continue;
   const k=key(q.p,item.source.rulesEra,q.raw.name,q.raw.source);
   targets.set(k,targets.has(k)?null:item);
+ }
+ // Index only uniquely emitted local targets with a single exact category.
+ // Category equality is candidate evidence, not proof of class access.
+ for(const target of targets.values()){
+  if(!target)continue;
+  const q=qualified(target,'optionalfeature',rows),codes=q.raw.featureType;
+  if(!Array.isArray(codes)||codes.length!==1||typeof codes[0]!=='string'||!codes[0]||codes[0].trim()!==codes[0]||/[{}#*|\r\n]/.test(codes[0]))continue;
+  const k=key(q.p,target.source.rulesEra,codes[0],q.raw.source),list=selectors.get(k)||[];
+  list.push(target);selectors.set(k,list);
+ }
+ for(const owner of items){
+  if(!['class','subclass'].includes(owner.kind))continue;
+  const q=qualified(owner,owner.kind,rows);
+  if(!q||!Array.isArray(q.raw.optionalfeatureProgression))continue;
+  const cls=owner.kind==='class'?owner:byId.get(owner.payload.classId);
+  if(!qualified(cls,'class',rows)||cls.kind!=='class'||cls.source.rulesEra!==owner.source.rulesEra)continue;
+  for(const [ordinal,v] of q.raw.optionalfeatureProgression.entries()){
+   if(!rec(v)||Object.keys(v).some(k=>!['name','featureType','progression'].includes(k))||!Array.isArray(v.featureType)||v.featureType.length!==1||typeof v.featureType[0]!=='string')continue;
+   const schedule=normalizeSchedule(v.progression);
+   if(schedule.status!=='structured'||!(schedule.scope==='context'?schedule.count>0:schedule.entries.some(e=>e.count>0)))continue;
+   const code=v.featureType[0];
+   for(const target of selectors.get(key(q.p,owner.source.rulesEra,code,q.raw.source))||[]){
+    const list=out.get(target.id)||[];
+    list.push({grantorId:owner.id,classId:cls.id,...(owner.kind==='subclass'?{subclassId:owner.id}:{}),path:'/optionalfeatureProgression/'+ordinal,context:'selectorCandidate',selector:{field:'featureType',code},schedule,inputFingerprint:q.row.valueFingerprint});
+    out.set(target.id,list);
+   }
+  }
  }
  for(const item of items){
   const kind=item.payload?.sourceType;
@@ -54,7 +82,7 @@ function buildOptionalFeatureOwnerEvidence(items,rows){
   }
   walk(q.raw.entries,'/entries',false,0);
  }
- for(const [id,links] of out)out.set(id,{activation:'review-required',runtimeEligible:false,status:'explicitOwnerContextReview',links:links.sort((a,b)=>cmp(a.grantorId,b.grantorId)||cmp(a.path,b.path))});
+ for(const [id,links] of out)out.set(id,{activation:'review-required',runtimeEligible:false,status:links.some(v=>v.context!=='selectorCandidate')?'explicitOwnerContextReview':'selectorCandidateReview',links:links.sort((a,b)=>cmp(a.grantorId,b.grantorId)||cmp(a.path,b.path))});
  return out;
 }
 module.exports={buildOptionalFeatureOwnerEvidence};

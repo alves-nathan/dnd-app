@@ -661,3 +661,8 @@ Ver [5ETOOLS_FUNCTIONAL_REFERENCE_SINGLE_PASS.md](5ETOOLS_FUNCTIONAL_REFERENCE_S
 ## Handoff 19A.5r
 
 Ver [5ETOOLS_FUNCTIONAL_OPTIONAL_OWNER_EVIDENCE.md](5ETOOLS_FUNCTIONAL_OPTIONAL_OWNER_EVIDENCE.md). Paridade de contagens confirmada; contexto explícito de owner de optionalfeature, sem grant. Próxima 19A.5s: aferição e ampliação baseada em evidência. Gate 19A aberto.
+
+
+## Handoff 19A.5s
+
+Ver [5ETOOLS_FUNCTIONAL_OPTIONAL_SELECTOR_EVIDENCE.md](5ETOOLS_FUNCTIONAL_OPTIONAL_SELECTOR_EVIDENCE.md). 24 contextos explícitos confirmados; candidatos locais de progressão sem grant. Próxima 19A.5t: aferição e consulta privada de pendentes. Gate 19A aberto.

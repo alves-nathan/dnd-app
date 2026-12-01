@@ -305,6 +305,29 @@ test('binds explicit optional feature owner contexts without granting them or in
  expect(()=>assembleReviewConversion(plan,[tampered],stageImportV3)).toThrow('functionalHomebrewOptionalOwnerEvidenceMismatch');
 });
 
+test('preserves local optional feature selector candidates with structured schedules but no automatic selection',()=>{
+ const f=fixture(),base=f.body.rows[0],code='FIX';
+ const cls={name:'Selector Owner',source:code,hd:{number:1,faces:8},proficiency:['str','wis'],classFeatures:['First|Selector Owner|FIX|1'],optionalfeatureProgression:[{name:'Choices',featureType:['LOCAL'],progression:{'1':1,'3':2}},{name:'Ambiguous',featureType:['MULTI','OTHER'],progression:{'1':1}},{name:'Decreasing',featureType:['BAD'],progression:{'1':2,'3':1}},{name:'Zero',featureType:['ZERO'],progression:{'1':0}}]};
+ const feat={name:'First',source:code,className:cls.name,classSource:code,level:1,entries:['Fixture.']};
+ const opts=[['Eligible',['LOCAL']],['Multi',['MULTI']],['Bad',['BAD']],['Zero',['ZERO']],['Multiple categories',['LOCAL','OTHER']]].map(([name,featureType])=>({name,featureType,source:code,entries:['Fixture.']}));
+ f.brewData[path].class=[cls];f.brewData[path].classFeature=[feat];f.brewData[path].optionalfeature=opts;
+ const specs=[{kind:'class',e:cls,index:0},{kind:'classFeature',e:feat,index:0},...opts.map((e,index)=>({kind:'optionalfeature',e,index}))];
+ const rows=[...f.body.rows,...specs.map(({kind,e,index})=>({...base,kind,index,valueFingerprint:digest(e)}))];
+ const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)},r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);return {plan,r};};
+ const {plan,r}=run(rows),result=assembleReviewConversion(plan,[r],stageImportV3),items=result.packs.flatMap((p:any)=>p.items),find=(name:string)=>items.find((i:any)=>i.name===name);
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ const target=find('Eligible'),owner=find(cls.name);
+ expect(target.metadata.homebrewOptionalFeatureOwnerReview).toMatchObject({status:'selectorCandidateReview',runtimeEligible:false,links:[{grantorId:owner.id,classId:owner.id,context:'selectorCandidate',path:'/optionalfeatureProgression/0',selector:{field:'featureType',code:'LOCAL'},schedule:{status:'structured',scope:'level',entries:[{level:1,count:1},{level:3,count:2}]}}]});
+ for(const name of ['Multi','Bad','Zero','Multiple categories'])expect(find(name).metadata.homebrewOptionalFeatureOwnerReview).toBeUndefined();
+ expect(target.payload).not.toHaveProperty('classId');
+ expect(owner.payload.featureIds).not.toContain(target.id);
+ expect(r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'optionalfeature',index:0,code:'homebrewOptionalFeatureSelectorCandidatePending'})]));
+ expect(run([...rows].reverse()).r).toEqual(r);
+ const tampered=JSON.parse(JSON.stringify(r));
+ tampered.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.id===target.id).metadata.homebrewOptionalFeatureOwnerReview.links[0].schedule.entries[0].count=9;
+ expect(()=>assembleReviewConversion(plan,[tampered],stageImportV3)).toThrow('functionalHomebrewOptionalOwnerEvidenceMismatch');
+});
+
 test('projects origins with exact parent evidence and isolates custom conditions from official aliases',()=>{
  const f=fixture(),base=f.body.rows[0],race={name:'Fixture Species',source:'FIX',size:['M'],speed:30,ability:[{dex:2}],languageProficiencies:[{common:true}],entries:[{type:'entries',name:'Parent Trait',entries:['Fixture.']}]};
  const subrace={name:'Branch',source:'FIX',raceName:race.name,raceSource:'FIX',ability:[{wis:1}],entries:[{type:'entries',name:'Child Trait',entries:['Fixture.']}]};
