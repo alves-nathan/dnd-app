@@ -731,3 +731,8 @@ Ver [5ETOOLS_FUNCTIONAL_FILE_DEPENDENCY_READBACK.md](5ETOOLS_FUNCTIONAL_FILE_DEP
 ## Handoff 19A.6e
 
 Ver [5ETOOLS_FUNCTIONAL_FILE_DEPENDENCY_REPAIR_INPUTS.md](5ETOOLS_FUNCTIONAL_FILE_DEPENDENCY_REPAIR_INPUTS.md). Readback confirma 13 alvos outputless, 51 definições e 415 saídas diretas; entradas privadas verificadas de reparo e agregados por causa. Próxima 19A.6f: corrigir conversor identificado. Gate 19A aberto.
+
+
+## Handoff 19A.6f
+
+Ver [5ETOOLS_FUNCTIONAL_OPTIONAL_FEATURE_TYPE_REVIEW.md](5ETOOLS_FUNCTIONAL_OPTIONAL_FEATURE_TYPE_REVIEW.md). 13 alvos optionalfeature; projeção genérica estritamente ligada ao raw e diagnóstico detalhado. Próxima 19A.6g: aferição e correção dos remanescentes. Gate 19A aberto.

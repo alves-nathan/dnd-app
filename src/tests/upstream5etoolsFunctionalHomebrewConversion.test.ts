@@ -523,3 +523,33 @@ test('dependency evidence distinguishes direct output, missing, ambiguous, editi
  expect(run([{...item,metadata:{variantTemplateKey:'variant'}}])).toMatchObject({materialization:'pending',edges:[{endpointEvidence:{counts:{missingOutput:1}}}]});
  expect(run([item],'2014',{...edge,field:'includes',status:'homebrewIncludeScope'})).toMatchObject({materialization:'pending',edges:[{endpointEvidence:{status:'verifiedDirectOutputs'}}]});
 });
+
+
+test('retains direct reviewed optional features with unqualified type evidence without assigning a family',()=>{
+ const f=fixture(),base=f.body.rows[0];
+ const common={source:'FIX',entries:['Fixture.']};
+ const raw=[{...common,name:'Missing type'},{...common,name:'Empty type',featureType:[]},{...common,name:'Scalar type',featureType:'EI'},{...common,name:'Malformed type',featureType:{code:'EI'}},{...common,name:'Mixed type',featureType:['EI',1]},{...common,name:'No entries',entries:null},{...common,name:'Known type',featureType:['EI']}];
+ f.brewData[path].optionalfeature=raw;
+ const rows=raw.map((e,index)=>({...base,kind:'optionalfeature',index,valueFingerprint:digest(e)}));
+ const body={...f.body,rows:[...f.body.rows,...rows]},plan={...body,fingerprint:digest(body)};
+ const run=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3),result=assembleReviewConversion(plan,[run],stageImportV3);
+ const items=result.packs.flatMap((p:any)=>p.items),find=(name:string)=>items.find((i:any)=>i.name===name);
+ for(const [index,reason] of ['missing','empty','scalar'].entries()){
+  const item=find(raw[index].name);
+  expect(item).toMatchObject({kind:'feature',payload:{sourceType:'optionalFeature',mechanics:{upstreamFeature:raw[index],featureFamilies:[]}},metadata:{homebrewOptionalFeatureTypeReview:{reason,inputFingerprint:rows[index].valueFingerprint,classification:'notEstablished',activation:'review-required',runtimeEligible:false}}});
+  expect(item.metadata.reviewCodes).toContain('homebrewOptionalFeatureTypeReviewPending');
+  expect(item.payload).not.toHaveProperty('classId');
+  expect(item.payload).not.toHaveProperty('featureIds');
+ }
+ expect(find('Malformed type')).toBeUndefined();
+ expect(find('Mixed type')).toBeUndefined();
+ expect(find('No entries')).toBeUndefined();
+ expect(find('Known type').payload.sourceType).toBe('eldritchInvocation');
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ const changed=JSON.parse(JSON.stringify(run));
+ const target=changed.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name==='Scalar type');
+ target.metadata.homebrewOptionalFeatureTypeReview.reason='missing';
+ expect(()=>assembleReviewConversion(plan,[changed],stageImportV3)).toThrow('functionalHomebrewOptionalFeatureTypeEvidenceMismatch');
+ const feature=require('../../scripts/5etools/feature-converter');
+ expect(()=>feature.convert({kind:'optionalfeature'},{entity:raw[0]}, {rulesEra:'2014'},brewCommit)).toThrow('invalidFeatureType');
+});

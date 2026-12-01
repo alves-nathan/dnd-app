@@ -107,7 +107,15 @@ function simpleAbility(plan){
   if(!a.choice&&a.fixed.length===1)return [{abilities:[a.fixed[0].ability],amount:a.fixed[0].amount,max:a.max}];
   return undefined;
 }
-function convert(r,resolved,source,commit){
+// Only a limited, non-executable review projection of missing, empty or
+// scalar category evidence. Malformed objects/mixed arrays stay blocked.
+function unqualifiedOptionalFeatureType(e){
+ if(!own(e,'featureType'))return 'missing';
+ if(Array.isArray(e.featureType)&&e.featureType.length===0)return 'empty';
+ if(typeof e.featureType==='string'&&e.featureType.trim()&&e.featureType.trim()===e.featureType)return 'scalar';
+ return null;
+}
+function convert(r,resolved,source,commit,{allowUnqualifiedOptionalFeature=false}={}){
   const e=resolved.entity,kind=r.kind==='feat'?'feat':'feature';
   const notes=new Set(['effectSemanticsPending','precedencePending']);
   if(source.rulesEra==='unknown')notes.add('rulesEraPending');
@@ -126,12 +134,20 @@ function convert(r,resolved,source,commit){
     else notes.add('featCategoryPending');
     if(simple)payload.abilityScoreIncrease=simple;
   }else{
-    if(!Array.isArray(e.featureType)||!e.featureType.length||!e.featureType.every(x=>typeof x==='string'))fail('invalidFeatureType');
-    const known=[...new Set(e.featureType.map(x=>families[x]||'optionalFeature'))];
-    payload.sourceType=known.length===1?known[0]:'optionalFeature';
-    mechanics.featureFamilies=e.featureType.map(code=>({code,family:families[code]||'unknown'}));
+    if(!Array.isArray(e.featureType)||!e.featureType.length||!e.featureType.every(x=>typeof x==='string')){
+      const reason=allowUnqualifiedOptionalFeature&&unqualifiedOptionalFeatureType(e);
+      if(!reason)fail('invalidFeatureType');
+      payload.sourceType='optionalFeature';
+      mechanics.featureFamilies=[];
+      notes.add('homebrewOptionalFeatureTypeReviewPending');
+      notes.add('featureFamilyPending');
+    }else{
+      const known=[...new Set(e.featureType.map(x=>families[x]||'optionalFeature'))];
+      payload.sourceType=known.length===1?known[0]:'optionalFeature';
+      mechanics.featureFamilies=e.featureType.map(code=>({code,family:families[code]||'unknown'}));
+      if(known.includes('optionalFeature'))notes.add('featureFamilyPending');
+    }
     notes.add('optionalFeatureProgressionPending');
-    if(known.includes('optionalFeature'))notes.add('featureFamilyPending');
   }
   if(e.additionalSpells)notes.add('spellGrantChoicesPending');
   if(e.optionalfeatureProgression||e.featProgression)notes.add('selectionProgressionPending');
@@ -177,7 +193,7 @@ function buildPilot(snapshot,codes=Object.keys(pilot)){
   }
   return {commit:snapshot.commit,packs,counts,diagnostics,activation:'review-required'};
 }
-module.exports={buildPilot,convert,pilot,prerequisite,flatPrerequisite,abilityPlan,simpleAbility,physicalId};
+module.exports={buildPilot,convert,unqualifiedOptionalFeatureType,pilot,prerequisite,flatPrerequisite,abilityPlan,simpleAbility,physicalId};
 if(require.main===module){
   try{
     const [root,out,ref]=process.argv.slice(2);if(!root||!out)fail('usage');

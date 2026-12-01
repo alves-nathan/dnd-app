@@ -28,7 +28,7 @@ const deferredReviewOwners=Object.freeze({
  itemKindCollisionReviewPending:'19B/19D',itemKindEvidenceConflictPending:'19A',
  itemKindProjectionPending:'19A',
  homebrewFeaturePrerequisiteReviewPending:'19C/19D',homebrewFeatureGrantReviewPending:'19C/19D',
- homebrewOptionalFeatureOwnerPending:'19D',homebrewOptionalFeatureOwnerContextReviewPending:'19D',homebrewOptionalFeatureSelectorCandidatePending:'19C/19D',homebrewFeatureReferencePending:'19A.3/19D',
+ homebrewOptionalFeatureTypeReviewPending:'19C/19D',homebrewOptionalFeatureOwnerPending:'19D',homebrewOptionalFeatureOwnerContextReviewPending:'19D',homebrewOptionalFeatureSelectorCandidatePending:'19C/19D',homebrewFeatureReferencePending:'19A.3/19D',
  homebrewItemMechanicsReviewPending:'19C/19D',homebrewItemReferencePending:'19A.3/19D',
  homebrewSpellAccessReviewPending:'19C/19D',homebrewSpellReferencePending:'19A.3/19D',
  homebrewDependencyMaterializationPending:'19A.3/19D',homebrewDependencyEndpointsReviewPending:'19C/19D',homebrewCopySemanticsReviewPending:'19C/19D',homebrewVariantSemanticsReviewPending:'19C/19D',
@@ -94,6 +94,11 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
      assert(r.disposition==='included'&&b&&b.path===p.path&&b.blob===p.blob&&item.source.id===b.sourceId&&item.source.contentType===b.classification&&item.source.rulesEra===b.rulesEra&&
       item.identity.precedenceScope==='homebrew-source:'+b.sourceId&&item.source.precedenceScope===item.identity.precedenceScope&&(kind==='magicvariant'?require('./functional-homebrew-variants').verifyVariantOutput(r,item,rows,plan.commits):!item.metadata?.homebrewVariantReview&&item.id===require('./homebrew-policy').physicalCandidateId({kind,key:p.entityKey}))&&
       digest(item.metadata?.homebrewReview)===digest(b)&&(require('./functional-homebrew-origins').originKinds.has(kind)?require('./functional-homebrew-origins').verifyOriginOutput(r,item,rows,plan.commits):require('./functional-homebrew-copy').verifyCopyOutput(r,item,rows,plan.commits))&&(kind!=='monster'||require('./functional-homebrew-creatures').verifyCreatureOutput(r,item,rows,plan.commits))&&(item.metadata?.homebrewSpellAccess?.policy!=='explicitClassIdentityMissing'||kind==='spell'&&digest(item.payload?.mechanics?.upstreamSpellRecord)===r.valueFingerprint)&&item.metadata?.homebrewPolicy?.classificationProvisional===false&&pack.metadata.distribution==='blocked'&&pack.metadata.localOnly===true,'functionalHomebrewOutputBindingMismatch');
+    }
+    if(origin==='homebrew'&&kind==='optionalfeature'){
+     const raw=item.payload?.mechanics?.upstreamFeature,evidence=item.metadata?.homebrewOptionalFeatureTypeReview;
+     const reason=raw&&!item.metadata?.homebrewCopyReview?require('./feature-converter').unqualifiedOptionalFeatureType(raw):null;
+     if(reason||evidence)assert(reason&&digest(raw)===r.valueFingerprint&&digest(evidence)===digest({reason,inputFingerprint:r.valueFingerprint,classification:'notEstablished',activation:'review-required',runtimeEligible:false})&&item.kind==='feature'&&item.payload.sourceType==='optionalFeature'&&Array.isArray(item.payload.mechanics.featureFamilies)&&item.payload.mechanics.featureFamilies.length===0&&item.metadata.reviewCodes.includes('homebrewOptionalFeatureTypeReviewPending')&&item.provenance.lineage.length===0,'functionalHomebrewOptionalFeatureTypeEvidenceMismatch');
     }
     assert(typeof item.id==='string'&&!ids.has(item.id),'functionalConversionDuplicateItem');
     ids.add(item.id);

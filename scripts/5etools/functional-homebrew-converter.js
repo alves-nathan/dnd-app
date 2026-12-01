@@ -124,11 +124,13 @@ function itemReview(item,edges){
  if(codes.size)item.metadata.homebrewItemReview={activation:'review-required',runtimeEligible:false,links,reviewCodes:notes};
  return [...codes].sort(cmp);
 }
-function featureProjection(raw,s,meta,commit){
+function featureProjection(raw,s,meta,commit,{row,copyEvidence}={}){
  const e=raw.entity;
  if(['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k)))fail('copyOrVariantPending');
  if(e.reprintedAs?.length||e.additionalSources?.length||e.otherSources?.length)fail('publicationRelationshipPending');
- const source=sourceProjection(s,meta),item=feature.convert(raw,{entity:e,lineage:[]},source,commit);
+ const source=sourceProjection(s,meta),reason=raw.kind==='optionalfeature'&&!copyEvidence&&row?.homebrewReview&&digest(e)===row.valueFingerprint?feature.unqualifiedOptionalFeatureType(e):null;
+ const item=feature.convert(raw,{entity:e,lineage:[]},source,commit,{allowUnqualifiedOptionalFeature:!!reason});
+ if(reason)item.metadata.homebrewOptionalFeatureTypeReview={reason,inputFingerprint:row.valueFingerprint,classification:'notEstablished',activation:'review-required',runtimeEligible:false};
  item.id=physicalCandidateId(raw);
  item.precedence={relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[],basis:'homebrewEditorialReviewPending'};
  item.provenance={...item.provenance,origin:'homebrew',repository:'TheGiddyLimit/homebrew',commit,resolverVersion:'19A.3c'};
@@ -142,6 +144,7 @@ function featureReview(item,edges,index,ownerEvidence){
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({
   path:e.path,status:e.status,...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.targetId&&e.status==='resolvedIdentity'?{targetId:e.targetId}:{}),activation:'review-required'
  }));
+ if(item.metadata.homebrewOptionalFeatureTypeReview)codes.add('homebrewOptionalFeatureTypeReviewPending');
  if(tree)codes.add('homebrewFeaturePrerequisiteReviewPending');
  if(grantFields.length)codes.add('homebrewFeatureGrantReviewPending');
  if(item.kind==='feature'){
@@ -242,7 +245,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    }
    const isFeature=featureKinds.has(raw.kind),isItem=itemKinds.has(raw.kind),isOrigin=originKinds.has(raw.kind),isCreature=raw.kind==='monster';
    const resolved=isOrigin?{entity:raw.entity,lineage:[]}:copyResolver.resolve(raw),projection={...raw,entity:resolved.entity};
-   const item=isCreature?creatureProjection(raw,resolved,s,declaration.metadata,brew.commit):isOrigin?originProjection(raw,s,declaration.metadata,brew.commit,{row,records,items:[...mainItems,...emitted.map(e=>e.item)],scope:dependencyScope,rows,commits:plan.commits,byCoordinate,parentKeys}):isFeature?featureProjection(projection,s,declaration.metadata,brew.commit):isItem?itemProjection(projection,s,declaration.metadata,defs,brew.commit):spellProjection(projection,s,declaration.metadata,index,brew.commit,resolved.copyEvidence);
+   const item=isCreature?creatureProjection(raw,resolved,s,declaration.metadata,brew.commit):isOrigin?originProjection(raw,s,declaration.metadata,brew.commit,{row,records,items:[...mainItems,...emitted.map(e=>e.item)],scope:dependencyScope,rows,commits:plan.commits,byCoordinate,parentKeys}):isFeature?featureProjection(projection,s,declaration.metadata,brew.commit,{row,copyEvidence:resolved.copyEvidence}):isItem?itemProjection(projection,s,declaration.metadata,defs,brew.commit):spellProjection(projection,s,declaration.metadata,index,brew.commit,resolved.copyEvidence);
    if(resolved.copyEvidence){item.provenance.lineage=resolved.lineage;item.metadata.homebrewCopyReview=resolved.copyEvidence;}
    const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
    // Review links after all approved canonical candidates have staged.
