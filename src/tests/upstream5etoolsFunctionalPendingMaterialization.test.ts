@@ -3,6 +3,8 @@ const {digest}=require('../../scripts/5etools/integrated-review');
 const {materializePending}=require('../../scripts/5etools/functional-pending-materialization');
 const {createPendingConsultation}=require('../../scripts/5etools/functional-pending-consultation');
 const {createHash}=require('node:crypto');
+const fs=require('node:fs'),os=require('node:os'),nodePath=require('node:path');
+const {openPendingArchive}=require('../../scripts/5etools/functional-pending-archive');
 const seal=(body:Record<string,unknown>)=>({...body,fingerprint:digest(body)});
 test('materializes only selected outputless observations and binds every record',()=>{
  const commits={main:'a'.repeat(40),homebrew:'b'.repeat(40),application:'c'.repeat(40)};
@@ -42,6 +44,25 @@ test('materializes only selected outputless observations and binds every record'
  expect(consultation.search().results[0].title).toBe('Unresolved');
  const raw=consultation.get(row.coordinate);raw.value.name='Changed locally';
  expect(consultation.get(row.coordinate).value.name).toBe('Unresolved');
+ const dir=fs.mkdtempSync(nodePath.join(os.tmpdir(),'dnd-private-archive-')),file=nodePath.join(dir,'pending.jsonl'),root=process.cwd(),bytes=lines.join('');
+ try{
+  fs.writeFileSync(file,bytes);
+  const reopened=openPendingArchive(file,root,plan,manifest,reconciliation,summary);
+  expect(reopened.summary).toMatchObject({indexedRows:1,runtimeEligible:false,approval:false});
+  expect(reopened.search({query:'unresolved'})).toEqual(consultation.search({query:'unresolved'}));
+  expect(reopened.get(row.coordinate)).toEqual(consultation.get(row.coordinate));
+  expect(reopened.get(ledger[1].coordinate)).toBeNull();
+  const wrong=bytes.replace('Unresolved','UnresolveX');
+  fs.writeFileSync(file,wrong);
+  expect(()=>reopened.get(row.coordinate)).toThrow('functionalPendingArchiveChanged');
+  expect(()=>openPendingArchive(file,root,plan,manifest,reconciliation,summary)).toThrow('functionalPendingArchiveRecordMismatch');
+  fs.writeFileSync(file,bytes.slice(0,-1));
+  expect(()=>openPendingArchive(file,root,plan,manifest,reconciliation,summary)).toThrow('functionalPendingArchiveTruncated');
+  fs.writeFileSync(file,bytes+'{}\n');
+  expect(()=>openPendingArchive(file,root,plan,manifest,reconciliation,summary)).toThrow('functionalPendingArchiveTrailingData');
+  fs.writeFileSync(file,bytes);
+  expect(()=>openPendingArchive(file,root,plan,manifest,reconciliation,{...summary,sha256:'0'.repeat(64)})).toThrow('functionalPendingArchiveFooterMismatch');
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
  values[0]={...values[0],name:'Tampered'};
  expect(()=>consultation.get(row.coordinate)).toThrow('functionalPendingMaterializationInputMismatch');
  expect(()=>materializePending(plan,manifest,snapshots,reconciliation)).toThrow('functionalPendingMaterializationInputMismatch');

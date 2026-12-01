@@ -691,3 +691,8 @@ Ver [5ETOOLS_FUNCTIONAL_UNATTRIBUTED_EVIDENCE.md](5ETOOLS_FUNCTIONAL_UNATTRIBUTE
 ## Handoff 19A.5w
 
 Ver [5ETOOLS_FUNCTIONAL_OBSERVED_COVERAGE.md](5ETOOLS_FUNCTIONAL_OBSERVED_COVERAGE.md). 5778 evidências confirmadas; contrato observado sem promoção e sessão de disposição neutra sem reconstruções redundantes. Próxima 19A.5x: aferição e plano de fechamento/persistência. Gate 19A aberto.
+
+
+## Handoff 19A.5x
+
+Ver [5ETOOLS_FUNCTIONAL_PERSISTED_CONSULTATION.md](5ETOOLS_FUNCTIONAL_PERSISTED_CONSULTATION.md). Cobertura observada integral confirmada; reabertura privada do JSONL e matriz de fechamento. Próxima 19A.5y: integração CLI e aferição real, sem promoção. Gate 19A aberto.
