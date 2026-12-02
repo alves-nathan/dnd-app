@@ -63,12 +63,33 @@ const mainFileIndexes=new Map([
 ]);
 const mainLookupPaths=new Set(['data/generated/gendata-subclass-lookup.json','data/generated/gendata-spell-source-lookup.json']);
 const accessKinds=new Set(['class','classVariant','subclass','feat','reward','background','optionalfeature','race']);
+// Only file metadata shapes inspected in the pinned Main snapshot.
+// Declaration strings are opaque: class dependencies can be filenames' stems,
+// not source codes. No target resolution, source assignment or copy execution.
+function mainMetadataKinds(path){
+ if(/^data\/bestiary\/bestiary-[a-z0-9-]+\.json$/.test(path))return new Set(['monster']);
+ if(/^data\/class\/class-[a-z0-9-]+\.json$/.test(path))return new Set(['class','subclass','classFeature','subclassFeature']);
+ if(path==='data/magicvariants.json')return new Set(['magicvariant']);
+ return null;
+}
+function classifyMainFileMetadata(r,v){
+ const kinds=mainMetadataKinds(r.path);
+ if(!kinds||!rec(v)||!Object.keys(v).length)return null;
+ const kindMap=(m,check)=>nonemptyMap(m,(x,k)=>kinds.has(k)&&check(x));
+ return Object.entries(v).every(([k,x])=>{
+  if(k==='dependencies')return kindMap(x,stringList);
+  if(k==='internalCopies')return stringList(x)&&x.every(kind=>kinds.has(kind));
+  if(k==='otherSources')return kindMap(x,m=>nonemptyMap(m,exactText));
+  return false;
+ })?'mainFileMetadataSupport':null;
+}
 function isMainResidualSupport(r){
  if(r.origin!=='main'||r.sourceId!==JSON.stringify(['main',null])||r.attribution!=='unattributed'||r.disposition!=='sharedSupportPending'||r.rootArray!==false||r.index!==null)return false;
- return r.lane==='supportValue'&&(mainFileIndexes.has(r.path)||mainLookupPaths.has(r.path))||r.lane==='supportMetadata'&&r.path==='data/generated/bookref-dmscreen-index.json'&&r.kind==='_meta';
+ return r.lane==='supportValue'&&(mainFileIndexes.has(r.path)||mainLookupPaths.has(r.path))||r.lane==='supportMetadata'&&r.kind==='_meta'&&(r.path==='data/generated/bookref-dmscreen-index.json'||mainMetadataKinds(r.path)!==null);
 }
 const nonemptyMap=(v,check)=>rec(v)&&Object.keys(v).length>0&&Object.entries(v).every(([k,x])=>exactText(k)&&check(x,k));
 function classifyMainResidualSupport(r,v,snapshot){
+ if(r.lane==='supportMetadata'&&r.kind==='_meta'&&mainMetadataKinds(r.path))return classifyMainFileMetadata(r,v);
  if(mainFileIndexes.has(r.path)){
   const prefix=mainFileIndexes.get(r.path),dir=r.path.slice(0,r.path.lastIndexOf('/')+1);
   return exactText(r.kind)&&exactText(v)&&relativePath(v)&&!v.includes('/')&&v.startsWith(prefix)&&v.endsWith('.json')&&v.length>prefix.length+5&&snapshot?.files.has(dir+v)?'mainFileIndexSupport':null;

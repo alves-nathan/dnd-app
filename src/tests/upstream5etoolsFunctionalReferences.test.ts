@@ -722,3 +722,43 @@ test('retains exact Main file indices and generated lookup evidence without infe
  data['data/spells/index.json'].FIX='spells-missing.json';
  expect(()=>buildNeutralSupportEvidence(next,result.manifest,snapshots)).toThrow('functionalNeutralSupportInputMismatch');
 });
+
+
+test('preserves observed Main file metadata declarations without assigning ownership or resolving targets',()=>{
+ const {classifyNeutralSupport,buildNeutralSupportEvidence}=require('../../scripts/5etools/functional-neutral-support-evidence');
+ const {buildUnattributedEvidence}=require('../../scripts/5etools/functional-unattributed-evidence');
+ const {prepareNeutralDisposition}=require('../../scripts/5etools/functional-neutral-support-disposition');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40);
+ const monster={dependencies:{monster:['FIX']},internalCopies:['monster'],otherSources:{monster:{FIX:'OTHER'}}};
+ const cls={dependencies:{class:['fixture-class'],subclassFeature:['fixture-class']}};
+ const variant={internalCopies:['magicvariant']};
+ const data:Record<string,any>={'data/bestiary/bestiary-fixture.json':{_meta:monster},'data/class/class-fixture.json':{_meta:cls},'data/magicvariants.json':{_meta:variant},'data/reference-fixture.json':{_meta:{sources:['Fixture']}}};
+ const snapshot={commit:commits.main,files:new Map(Object.keys(data).map(p=>[p,p==='data/reference-fixture.json'?'d'.repeat(40):blob] as [string,string])),readJson:(p:string)=>data[p]};
+ const base={origin:'main',blob,kind:'_meta',index:null,rootArray:false,lane:'supportMetadata',sourceId:JSON.stringify(['main',null]),attribution:'unattributed',disposition:'sharedSupportPending'};
+ const extra=[['data/bestiary/bestiary-fixture.json',monster],['data/class/class-fixture.json',cls],['data/magicvariants.json',variant]] as const;
+ const rows=extra.map(([path,value])=>{
+  const row={...base,path,valueFingerprint:digest(value)};
+  expect(classifyNeutralSupport(row,value,snapshot)).toBe('mainFileMetadataSupport');
+  expect(classifyNeutralSupport({...row,sourceId:JSON.stringify(['main','FIX'])},value,snapshot)).toBeNull();
+  return row;
+ });
+ expect(classifyNeutralSupport({...rows[0],path:'data/spells/spells-fixture.json'},monster,snapshot)).toBeNull();
+ expect(classifyNeutralSupport({...rows[0],lane:'supportValue'},monster,snapshot)).toBeNull();
+ expect(classifyNeutralSupport(rows[0],{...monster,sources:[{json:'FIX'}]},snapshot)).toBeNull();
+ expect(classifyNeutralSupport(rows[0],{dependencies:{class:['FIX']}},snapshot)).toBeNull();
+ expect(classifyNeutralSupport(rows[0],{dependencies:{monster:[]}},snapshot)).toBeNull();
+ expect(classifyNeutralSupport(rows[0],{otherSources:{monster:{FIX:42}}},snapshot)).toBeNull();
+ expect(classifyNeutralSupport(rows[0],{internalCopies:['monster','spell']},snapshot)).toBeNull();
+ expect(classifyNeutralSupport(rows[0],{},snapshot)).toBeNull();
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...rows]},next={...extended,fingerprint:digest(extended)};
+ const result=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)),snapshots={main:snapshot};
+ const neutral=buildNeutralSupportEvidence(next,result.manifest,snapshots);
+ expect(neutral.summary).toMatchObject({preserved:3,byCategory:{mainFileMetadataSupport:3}});
+ expect(neutral.records.every((r:any)=>r.activation==='review-required'&&r.mechanicallyExecutable===false)).toBe(true);
+ expect(buildUnattributedEvidence(next,result.manifest,snapshots).summary.byClassification.classifiedNeutralSupport).toBe(3);
+ expect(result.manifest.counts.sharedSupportPending).toBe(4);
+ const prepared=prepareNeutralDisposition(next,result.manifest,snapshots,neutral);
+ expect(prepared.worksheet.candidates.every((g:any)=>g.role==='dependencySupport'&&g.allowedDispositions.includes('requireDependencySupport')&&!g.allowedDispositions.includes('retainTechnicalEvidence'))).toBe(true);
+ data['data/class/class-fixture.json']._meta={dependencies:{class:['tampered']}};
+ expect(()=>buildNeutralSupportEvidence(next,result.manifest,snapshots)).toThrow('functionalNeutralSupportInputMismatch');
+});

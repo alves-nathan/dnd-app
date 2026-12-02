@@ -28,7 +28,8 @@ const roles={
  mainFileIndexSupport:'dependencySupport',
  mainSubclassLookupSupport:'dependencySupport',
  mainSpellAccessLookupSupport:'dependencySupport',
- dmScreenMetadataSupport:'publicationSupport'
+ dmScreenMetadataSupport:'publicationSupport',
+ mainFileMetadataSupport:'dependencySupport'
 };
 function prepareNeutralDisposition(plan,manifest,snapshots,evidence){
  const rebuilt=buildNeutralSupportEvidence(plan,manifest,snapshots);

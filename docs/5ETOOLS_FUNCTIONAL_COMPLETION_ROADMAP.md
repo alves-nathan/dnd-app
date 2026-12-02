@@ -851,3 +851,8 @@ Ver [5ETOOLS_FUNCTIONAL_MAIN_RESIDUAL_COLLECTIONS.md](5ETOOLS_FUNCTIONAL_MAIN_RE
 ## Handoff 19A.7b
 
 Ver [5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_SUPPORT.md](5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_SUPPORT.md). 5323/5778 classificados e 15 lotes equivalentes a 4429 grupos confirmados. Índices Main classificados com contrato estrito. Próxima 19A.7c: metadata residual e aferição conjunta. Gate 19A aberto.
+
+
+## Handoff 19A.7c
+
+Ver [5ETOOLS_FUNCTIONAL_MAIN_FILE_METADATA.md](5ETOOLS_FUNCTIONAL_MAIN_FILE_METADATA.md). Metadados Main de dependências, cópias internas e referências entre fontes preservados sob contrato estrito; auditoria conjunta 7b/7c solicitada. Próxima 19A.7d: aferição, inventário residual e plano de disposição real. Gate 19A aberto.
