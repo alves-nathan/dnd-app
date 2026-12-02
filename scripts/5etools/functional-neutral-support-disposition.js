@@ -15,7 +15,9 @@ const roles={
  lootTableSupport:'mechanicalSupport',
  publicationReferenceSupport:'publicationSupport',
  tagRedirectSupport:'dependencySupport',
- spellSourceIndexSupport:'dependencySupport'
+ spellSourceIndexSupport:'dependencySupport',
+ homebrewSourceIndexSupport:'dependencySupport',
+ homebrewSharedDeclarationSupport:'dependencySupport'
 };
 function prepareNeutralDisposition(plan,manifest,snapshots,evidence){
  const rebuilt=buildNeutralSupportEvidence(plan,manifest,snapshots);

@@ -1,5 +1,5 @@
 'use strict';
-// Source-neutral preservation of explicitly identified Main support data.
+// Source-neutral preservation of explicitly identified Main and Brew support data.
 // This is not a source decision, canonical pack, or mechanical activation.
 const {digest}=require('./integrated-review');
 const {buildAttributionWorksheet}=require('./functional-attribution-worksheet');
@@ -19,7 +19,21 @@ const objectRules=new Map([
  ['data/spells/sources.json',new Map(['AAG','AI','AitFR-AVT','FTD','IDRotF','LLK','PHB','SatO','SCC','TCE','XGE','BMT','XPHB','FRHoF','EFA','AU','WoW'].map(k=>[k,'spellSourceIndexSupport']))],
  ['data/magicvariants.json',new Map([['linkedLootTables','lootTableSupport']])]
 ]);
-function classifyNeutralSupport(r){
+const rec=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const text=v=>typeof v==='string'&&v.trim().length>0;
+function isBrewSupportCandidate(r){
+ return r.origin==='homebrew'&&r.sourceId===JSON.stringify(['homebrew',null])&&r.attribution==='unattributed'&&r.disposition==='sharedSupportPending'&&r.lane==='supportMetadata'&&r.rootArray===false&&r.index===null&&
+  (r.path==='_generated/index-sources.json'||r.kind==='_meta'&&/^[^_/][^/]*\\/.+\\.json$/.test(r.path));
+}
+// Validate the exact observed support role, never the correctness of its
+// ownership, aliases, dependency targets or editorial declarations.
+function classifyNeutralSupport(r,value,snapshot){
+ if(isBrewSupportCandidate(r)){
+  if(r.path==='_generated/index-sources.json'){
+   return text(r.kind)&&r.kind.trim()===r.kind&&text(value)&&!value.startsWith('/')&&!value.includes('\\\\')&&value.split('/').every(s=>s&&s!=='.'&&s!=='..')&&snapshot?.files.has(value)?'homebrewSourceIndexSupport':null;
+  }
+  return rec(value)&&Array.isArray(value.sources)&&value.sources.length>0&&value.sources.every(s=>rec(s)&&text(s.json)&&s.json.trim()===s.json)?'homebrewSharedDeclarationSupport':null;
+ }
  if(r.origin!=='main'||r.sourceId!==JSON.stringify(['main',null])||r.attribution!=='unattributed')return null;
  if(r.rootArray===true&&r.lane==='otherCollection'&&r.disposition==='sourcePending')return arrayRules.get(r.path)?.get(r.kind)||null;
  if(r.rootArray===false&&r.index===null&&r.lane==='supportValue'&&r.disposition==='sharedSupportPending')return objectRules.get(r.path)?.get(r.kind)||null;
@@ -30,12 +44,16 @@ function buildNeutralSupportEvidence(plan,manifest,snapshots,worksheet){
  if(worksheet)assert(digest(worksheet)===digest(rebuilt),'functionalNeutralSupportWorksheetMismatch');
  const pending=new Set(rebuilt.candidates.flatMap(g=>g.rows.map(r=>r.coordinate))),records=[],byCategory={};let lastPath=null,json;
  for(const r of plan.rows){
-  const category=classifyNeutralSupport(r);if(!category)continue;
-  const key=coord(r),snapshot=snapshots.main;
-  assert(pending.has(key)&&snapshot&&snapshot.commit===plan.commits.main&&snapshot.files.get(r.path)===r.blob,'functionalNeutralSupportSnapshotMismatch');
-  if(lastPath!==r.path){json=snapshot.readJson(r.path);lastPath=r.path;}
+  const mainCategory=classifyNeutralSupport(r);
+  if(!mainCategory&&!isBrewSupportCandidate(r))continue;
+  const key=coord(r),snapshot=snapshots[r.origin],fileKey=JSON.stringify([r.origin,r.path]);
+  assert(pending.has(key)&&snapshot&&snapshot.commit===plan.commits[r.origin]&&snapshot.files.get(r.path)===r.blob,'functionalNeutralSupportSnapshotMismatch');
+  if(lastPath!==fileKey){json=snapshot.readJson(r.path);lastPath=fileKey;}
   const value=r.rootArray?json?.[r.kind]?.[r.index]:json?.[r.kind];
-  assert(value!==undefined&&value!==null&&typeof value==='object'&&!Array.isArray(value)&&digest(value)===r.valueFingerprint,'functionalNeutralSupportInputMismatch');
+  assert(value!==undefined&&digest(value)===r.valueFingerprint,'functionalNeutralSupportInputMismatch');
+  const category=mainCategory??classifyNeutralSupport(r,value,snapshot);
+  if(!category)continue;
+  assert(r.origin==='homebrew'||rec(value),'functionalNeutralSupportInputMismatch');
   records.push({coordinate:key,origin:r.origin,path:r.path,kind:r.kind,index:r.index,blob:r.blob,sourceId:r.sourceId,inputFingerprint:r.valueFingerprint,category,content:value,activation:'review-required',mechanicallyExecutable:false});
   bump(byCategory,category);
  }

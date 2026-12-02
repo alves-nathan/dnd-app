@@ -28,7 +28,7 @@ function buildUnattributedEvidence(plan,manifest,snapshots,worksheet){
    if(fileKey!==lastFile){json=snapshot.readJson(r.path);lastFile=fileKey;}
    return json;
   });
-  const category=classifyNeutralSupport(r),classification=category?'classifiedNeutralSupport':'unclassifiedAttributionEvidence';
+  const category=classifyNeutralSupport(r,value,snapshot),classification=category?'classifiedNeutralSupport':'unclassifiedAttributionEvidence';
   records.push({coordinate,origin:r.origin,path:r.path,kind:r.kind,index:r.index,blob:r.blob,sourceId:r.sourceId,inputFingerprint:r.valueFingerprint,status:r.disposition,attribution:r.attribution,groupId:group.groupId,context:group.context,classification,...(category?{category}:{}),value,ownership:'notEstablished',selected:false,approval:false,runtimeEligible:false,executable:false});
   bump(byOrigin,r.origin);bump(byStatus,r.disposition);bump(byContext,group.context);bump(byClassification,classification);
   pending.delete(coordinate);

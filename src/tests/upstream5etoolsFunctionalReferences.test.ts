@@ -579,3 +579,32 @@ test('isolated physical source never becomes a canonical or definition endpoint'
  expect(result.manifest.counts).toMatchObject({homebrewPending:2,definitionSupportReview:0,mechanicalReferencePending:0,referenceRecords:2,exportedItems:0});
  expect(result.manifest.ledger.every((r:any)=>r.status==='homebrewPending'&&!r.outputs.length&&r.referenceOutput.usage==='mechanicalReferencePending')).toBe(true);
 });
+
+
+test('classifies exact unowned Homebrew index and declaration support without assigning ownership',()=>{
+ const {classifyNeutralSupport,buildNeutralSupportEvidence}=require('../../scripts/5etools/functional-neutral-support-evidence');
+ const {buildUnattributedEvidence}=require('../../scripts/5etools/functional-unattributed-evidence');
+ const {prepareNeutralDisposition}=require('../../scripts/5etools/functional-neutral-support-disposition');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40),file='spell/shared.json',index='_generated/index-sources.json';
+ const meta={sources:[{json:'A',full:'A'},{json:'B',full:'B'}],edition:'classic',dependencies:{spell:['PHB']}};
+ const data:Record<string,any>={[index]:{A:file,B:'spell/missing.json'},[file]:{_meta:meta}};
+ const base={origin:'homebrew',blob,index:null,rootArray:false,lane:'supportMetadata',sourceId:JSON.stringify(['homebrew',null]),attribution:'unattributed',disposition:'sharedSupportPending'};
+ const added=[{...base,path:index,kind:'A',valueFingerprint:digest(file)},{...base,path:index,kind:'B',valueFingerprint:digest(data[index].B)},{...base,path:file,kind:'_meta',valueFingerprint:digest(meta)}];
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...added]},next={...extended,fingerprint:digest(extended)};
+ const result=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs));
+ const homebrew={commit:commits.homebrew,files:new Map([[index,blob],[file,blob]]),readJson:(p:string)=>data[p]};
+ const snapshots={homebrew};
+ expect(classifyNeutralSupport(added[0],file,homebrew)).toBe('homebrewSourceIndexSupport');
+ expect(classifyNeutralSupport(added[1],data[index].B,homebrew)).toBeNull();
+ expect(classifyNeutralSupport(added[2],meta,homebrew)).toBe('homebrewSharedDeclarationSupport');
+ expect(classifyNeutralSupport(added[2],{sources:[{json:''}]},homebrew)).toBeNull();
+ expect(classifyNeutralSupport({...added[2],sourceId:JSON.stringify(['homebrew','A'])},meta,homebrew)).toBeNull();
+ const neutral=buildNeutralSupportEvidence(next,result.manifest,snapshots);
+ expect(neutral.summary).toMatchObject({preserved:2,byCategory:{homebrewSourceIndexSupport:1,homebrewSharedDeclarationSupport:1}});
+ expect(neutral.records.every((r:any)=>r.sourceId===base.sourceId&&r.mechanicallyExecutable===false)).toBe(true);
+ expect(result.manifest.counts.sharedSupportPending).toBe(4);
+ const prepared=prepareNeutralDisposition(next,result.manifest,snapshots,neutral);
+ expect(prepared.worksheet.candidates.every((g:any)=>g.role==='dependencySupport'&&g.allowedDispositions.includes('requireDependencySupport')&&!g.allowedDispositions.includes('retainTechnicalEvidence'))).toBe(true);
+ data[index].A='spell/changed.json';
+ expect(()=>buildNeutralSupportEvidence(next,result.manifest,snapshots)).toThrow('functionalNeutralSupportInputMismatch');
+});

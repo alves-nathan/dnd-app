@@ -826,3 +826,8 @@ Ver [5ETOOLS_FUNCTIONAL_MULTI_PHYSICAL_DECLARATION_REVIEW.md](5ETOOLS_FUNCTIONAL
 ## Handoff 19A.6w
 
 Ver [5ETOOLS_FUNCTIONAL_ISOLATED_PHYSICAL_REVIEW.md](5ETOOLS_FUNCTIONAL_ISOLATED_PHYSICAL_REVIEW.md). Sete fontes com declaração literal no arquivo, sem recuperação completa; rota isolada exclusivamente referencial e ensaio descartável. Próxima 19A.6x: aferir e priorizar atribuição. Gate 19A aberto.
+
+
+## Handoff 19A.6x
+
+Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_SHARED_SUPPORT.md](5ETOOLS_FUNCTIONAL_HOMEBREW_SHARED_SUPPORT.md). Sete identidades isoladas recuperadas, 31 referências novas; classificação conservadora de índice e declarações compartilhadas Homebrew. Próxima 19A.6y: aferir e priorizar atribuição residual. Gate 19A aberto.
