@@ -27,9 +27,12 @@ function isBrewContentPath(p){
  const parts=p.split('/'),first=parts[0],last=parts[parts.length-1];
  return parts.length>1&&!first.startsWith('_')&&last.length>5&&last.endsWith('.json');
 }
+const generatedPaths=new Set(['_generated/index-sources.json','_generated/index-meta.json','_generated/index-props.json','_generated/index-timestamps.json']);
+const exactText=v=>text(v)&&v.trim()===v;
+const stringList=v=>Array.isArray(v)&&v.length>0&&v.every(exactText);
 function isBrewSupportCandidate(r){
  return r.origin==='homebrew'&&r.sourceId===JSON.stringify(['homebrew',null])&&r.attribution==='unattributed'&&r.disposition==='sharedSupportPending'&&r.lane==='supportMetadata'&&r.rootArray===false&&r.index===null&&
-  (r.path==='_generated/index-sources.json'||r.kind==='_meta'&&isBrewContentPath(r.path));
+  (generatedPaths.has(r.path)||r.kind==='_meta'&&isBrewContentPath(r.path));
 }
 // Validate the exact observed support role, never the correctness of its
 // ownership, aliases, dependency targets or editorial declarations.
@@ -37,6 +40,17 @@ function classifyNeutralSupport(r,value,snapshot){
  if(isBrewSupportCandidate(r)){
   if(r.path==='_generated/index-sources.json'){
    return text(r.kind)&&r.kind.trim()===r.kind&&relativePath(value)&&snapshot?.files.has(value)?'homebrewSourceIndexSupport':null;
+  }
+  if(r.path==='_generated/index-timestamps.json'){
+   return isBrewContentPath(r.kind)&&snapshot?.files.has(r.kind)&&rec(value)&&Object.hasOwn(value,'a')&&Object.hasOwn(value,'m')&&Object.entries(value).every(([k,v])=>['a','m','p'].includes(k)&&Number.isSafeInteger(v)&&v>=0)?'homebrewTimestampIndexSupport':null;
+  }
+  if(r.path==='_generated/index-props.json'){
+   return exactText(r.kind)&&rec(value)&&Object.keys(value).length>0&&Object.entries(value).every(([p,dir])=>isBrewContentPath(p)&&snapshot?.files.has(p)&&exactText(dir)&&p.split('/')[0]===dir)?'homebrewPropertyIndexSupport':null;
+  }
+  if(r.path==='_generated/index-meta.json'){
+   // Basenames in this index are not paths or source codes. Only classify
+   // the observed metadata shape; never derive ownership or rules edition.
+   return exactText(r.kind)&&relativePath(r.kind)&&!r.kind.includes('/')&&r.kind.endsWith('.json')&&rec(value)&&stringList(value.n)&&stringList(value.a)&&[0,1].includes(value.e)&&Object.entries(value).every(([k,v])=>['n','a','e'].includes(k)||k==='s'&&exactText(v)||k==='p'&&Number.isSafeInteger(v)&&v>=0)?'homebrewMetadataIndexSupport':null;
   }
   return rec(value)&&Array.isArray(value.sources)&&value.sources.length>0&&value.sources.every(s=>rec(s)&&text(s.json)&&s.json.trim()===s.json)?'homebrewSharedDeclarationSupport':null;
  }

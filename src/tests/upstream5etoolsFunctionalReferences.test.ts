@@ -615,3 +615,25 @@ test('classifies exact unowned Homebrew index and declaration support without as
  data[index].A='spell/changed.json';
  expect(()=>buildNeutralSupportEvidence(next,result.manifest,snapshots)).toThrow('functionalNeutralSupportInputMismatch');
 });
+
+
+test('qualifies generated Homebrew metadata, property and timestamp support without inferring ownership',()=>{
+ const {classifyNeutralSupport}=require('../../scripts/5etools/functional-neutral-support-evidence');
+ const file='spell/fixture.json',snapshot={files:new Map([[file,'d'.repeat(40)]])};
+ const base={origin:'homebrew',sourceId:JSON.stringify(['homebrew',null]),attribution:'unattributed',disposition:'sharedSupportPending',lane:'supportMetadata',rootArray:false,index:null};
+ const meta={...base,path:'_generated/index-meta.json',kind:'fixture.json'};
+ const props={...base,path:'_generated/index-props.json',kind:'spell'};
+ const times={...base,path:'_generated/index-timestamps.json',kind:file};
+ expect(classifyNeutralSupport(meta,{n:['Fixture'],a:['FIX'],e:0},snapshot)).toBe('homebrewMetadataIndexSupport');
+ expect(classifyNeutralSupport(meta,{n:['Fixture'],a:['FIX'],e:1,s:'wip',p:1},snapshot)).toBe('homebrewMetadataIndexSupport');
+ expect(classifyNeutralSupport(meta,{n:['Fixture'],a:['FIX'],e:2},snapshot)).toBeNull();
+ expect(classifyNeutralSupport({...meta,kind:'spell/fixture.json'},{n:['Fixture'],a:['FIX'],e:0},snapshot)).toBeNull();
+ expect(classifyNeutralSupport(props,{[file]:'spell'},snapshot)).toBe('homebrewPropertyIndexSupport');
+ expect(classifyNeutralSupport(props,{[file]:'item'},snapshot)).toBeNull();
+ expect(classifyNeutralSupport(props,{'spell/missing.json':'spell'},snapshot)).toBeNull();
+ expect(classifyNeutralSupport(times,{a:0,m:100,p:50},snapshot)).toBe('homebrewTimestampIndexSupport');
+ expect(classifyNeutralSupport(times,{a:0,m:-1},snapshot)).toBeNull();
+ expect(classifyNeutralSupport(times,{a:0},snapshot)).toBeNull();
+ expect(classifyNeutralSupport({...times,kind:'spell/missing.json'},{a:0,m:100},snapshot)).toBeNull();
+ expect(classifyNeutralSupport({...times,sourceId:JSON.stringify(['homebrew','FIX'])},{a:0,m:100},snapshot)).toBeNull();
+});

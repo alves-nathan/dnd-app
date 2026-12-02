@@ -831,3 +831,8 @@ Ver [5ETOOLS_FUNCTIONAL_ISOLATED_PHYSICAL_REVIEW.md](5ETOOLS_FUNCTIONAL_ISOLATED
 ## Handoff 19A.6x
 
 Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_SHARED_SUPPORT.md](5ETOOLS_FUNCTIONAL_HOMEBREW_SHARED_SUPPORT.md). Sete identidades isoladas recuperadas, 31 referências novas; classificação conservadora de índice e declarações compartilhadas Homebrew. Próxima 19A.6y: aferir e priorizar atribuição residual. Gate 19A aberto.
+
+
+## Handoff 19A.6y
+
+Ver [5ETOOLS_FUNCTIONAL_GENERATED_SUPPORT_REVIEW.md](5ETOOLS_FUNCTIONAL_GENERATED_SUPPORT_REVIEW.md). 6x.1 checks aprovados; índices gerados de metadata, propriedades e timestamps classificados por shape estrito, residual agregado. Próxima 19A.6z: aferir e tratar residual. Gate 19A aberto.

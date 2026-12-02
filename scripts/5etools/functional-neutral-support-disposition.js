@@ -17,7 +17,10 @@ const roles={
  tagRedirectSupport:'dependencySupport',
  spellSourceIndexSupport:'dependencySupport',
  homebrewSourceIndexSupport:'dependencySupport',
- homebrewSharedDeclarationSupport:'dependencySupport'
+ homebrewSharedDeclarationSupport:'dependencySupport',
+ homebrewTimestampIndexSupport:'technicalEvidence',
+ homebrewPropertyIndexSupport:'dependencySupport',
+ homebrewMetadataIndexSupport:'publicationSupport'
 };
 function prepareNeutralDisposition(plan,manifest,snapshots,evidence){
  const rebuilt=buildNeutralSupportEvidence(plan,manifest,snapshots);
