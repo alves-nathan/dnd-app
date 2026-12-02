@@ -21,6 +21,22 @@ function canonicalKey(kind,e){
  if(kind.endsWith('Feature'))parts.push(String(Number(e.level)));
  return JSON.stringify(parts);
 }
+function classPublicationEvidence(e,row){
+ const observed={};
+ for(const field of ['reprintedAs','additionalSources','otherSources']){
+  if(!Object.hasOwn(e,field))continue;
+  if(!Array.isArray(e[field]))fail('homebrewClassPublicationStructurePending');
+  if(e[field].length)observed[field]=clone(e[field]);
+ }
+ return Object.keys(observed).length?{status:'publicationRelationshipPending',observed,inputFingerprint:row.valueFingerprint,activation:'review-required',runtimeEligible:false}:null;
+}
+function verifyClassPublicationOutput(row,item){
+ const raw=item.payload?.mechanics?.upstreamClassRecord;
+ if(!raw||digest(raw)!==row.valueFingerprint||item.provenance.lineage?.length!==0)return false;
+ let expected;try{expected=classPublicationEvidence(raw,row);}catch{return false;}
+ if(digest(expected)!==digest(item.metadata?.homebrewClassPublicationReview??null))return false;
+ return !expected||item.metadata.reviewCodes?.includes('homebrewClassPublicationRelationshipPending')&&item.precedence.relation==='unresolved'&&item.precedence.supersedes.length===0&&item.precedence.reprints.length===0&&item.precedence.coexistsWith.length===0;
+}
 function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKeys,manifest,scope,mainItems,commit,validate}){
  const nodes=new Map(),diagnostics=[],ordered=eligible.filter(r=>kinds.has(r.kind)).sort((a,b)=>cmp(coord(a),coord(b)));
  const block=(row,code)=>diagnostics.push({row,code});
@@ -33,10 +49,12 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
    const d=file?.declarations.find(v=>v.index===b.declarationIndex&&v.code===code);
    if(!d||file.blob!==row.blob||b.path!==row.path||b.blob!==row.blob||file.metaIssues.length||scope.nodes.get(row.path)?.status!=='scopeReady')fail('homebrewClassSourceBindingPending');
    const e=raw.entity;
-   if(['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k))||e.reprintedAs?.length||e.additionalSources?.length||e.otherSources?.length)fail('homebrewClassStructuralReviewPending');
+   if(['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k)))fail('homebrewClassStructuralReviewPending');
+   const publication=classPublicationEvidence(e,row);
    if(!['2014','2024'].includes(b.rulesEra)||e.edition!==undefined&&e.edition!==(b.rulesEra==='2014'?'classic':'one'))fail('homebrewClassEditionPending');
    const source=sourceProjection({id:b.sourceId,code,classification:b.classification,rulesEra:b.rulesEra,precedenceScope:'homebrew-source:'+b.sourceId,publication:{precision:'unknown',date:null,year:null,evidence:'publication-not-established'},review:{usagePolicy:'localReviewOnly'}},d.metadata);
    const notes=new Set(['effectSemanticsPending','classRuntimeIntegrationPending','precedencePending','homebrewLocalReviewOnly','distributionBlocked','homebrewClassGraphReviewPending']);
+   if(publication)notes.add('homebrewClassPublicationRelationshipPending');
    const kind=raw.kind.endsWith('Feature')?'feature':raw.kind,payload={mechanics:{upstreamClassRecord:clone(e)}};
    if(raw.kind==='class')Object.assign(payload,projectClass(e,notes));
    if(kind==='feature'){
@@ -50,7 +68,7 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
     identity:{canonicalKey:canonicalKey(raw.kind,e),precedenceScope:source.precedenceScope},
     precedence:{relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[],basis:'homebrewEditorialReviewPending'},
     provenance:{origin:'homebrew',repository:'TheGiddyLimit/homebrew',commit,blob:row.blob,path:row.path,entityKey:raw.key,index:row.index,sourceCode:code,resolverVersion:'19A.3c.7',lineage:[]},
-    payload,metadata:{reviewCodes:[...notes].sort(cmp),upstreamReprintedAs:[],homebrewReview:b,
+    payload,metadata:{reviewCodes:[...notes].sort(cmp),upstreamReprintedAs:[],homebrewReview:b,...(publication?{homebrewClassPublicationReview:publication}:{}),
      homebrewPolicy:{sourceId:b.sourceId,sourceFingerprint:b.sourceFingerprint,classification:b.classification,classificationProvisional:false,distribution:'blocked',activation:'review-required'}}};
    nodes.set(item.id,{row,raw,item,deps:new Set()});
   }catch(e){block(row,e.code||'homebrewClassProjectionPending');}
@@ -130,6 +148,6 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
 function classGraphReview(item,edges){
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.status==='resolvedIdentity'&&e.targetId?{targetId:e.targetId}:{}),activation:'review-required'}));
  item.metadata.homebrewClassGraphReview={activation:'review-required',runtimeEligible:false,links};
- return ['homebrewClassGraphReviewPending',...(links.some(e=>e.status!=='resolvedIdentity')?['homebrewClassReferencePending']:[])];
+ return ['homebrewClassGraphReviewPending',...(item.metadata.homebrewClassPublicationReview?['homebrewClassPublicationRelationshipPending']:[]),...(links.some(e=>e.status!=='resolvedIdentity')?['homebrewClassReferencePending']:[])];
 }
-module.exports={classKinds:kinds,buildHomebrewClassGraph,classGraphReview};
+module.exports={classKinds:kinds,buildHomebrewClassGraph,classGraphReview,verifyClassPublicationOutput};

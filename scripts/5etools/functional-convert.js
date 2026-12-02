@@ -32,7 +32,7 @@ const deferredReviewOwners=Object.freeze({
  homebrewItemMechanicsReviewPending:'19C/19D',homebrewItemReferencePending:'19A.3/19D',
  homebrewSpellAccessReviewPending:'19C/19D',homebrewSpellReferencePending:'19A.3/19D',
  homebrewIncludeCollectionReviewPending:'19D',homebrewDependencyDefinitionReviewPending:'19C/19D',homebrewDependencyMaterializationPending:'19A.3/19D',homebrewDependencyEndpointsReviewPending:'19C/19D',homebrewCopySemanticsReviewPending:'19C/19D',homebrewVariantSemanticsReviewPending:'19C/19D',
- homebrewClassGraphReviewPending:'19C/19D',homebrewClassReferencePending:'19A.3/19D',homebrewOriginSemanticsReviewPending:'19C/19D',homebrewOriginReferencePending:'19A.3/19D',
+ homebrewClassPublicationRelationshipPending:'19D',homebrewClassGraphReviewPending:'19C/19D',homebrewClassReferencePending:'19A.3/19D',homebrewOriginSemanticsReviewPending:'19C/19D',homebrewOriginReferencePending:'19A.3/19D',
  homebrewCreatureSemanticsReviewPending:'19C/19D',homebrewCreatureReferencePending:'19A.3/19D',homebrewCreatureLegendaryGroupPending:'19A.3/19D'
 });
 function pendingWorkFor(status,diagnostics,reference){
@@ -96,6 +96,7 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
       digest(item.metadata?.homebrewReview)===digest(b)&&(require('./functional-homebrew-origins').originKinds.has(kind)?require('./functional-homebrew-origins').verifyOriginOutput(r,item,rows,plan.commits):require('./functional-homebrew-copy').verifyCopyOutput(r,item,rows,plan.commits))&&(kind!=='monster'||require('./functional-homebrew-creatures').verifyCreatureOutput(r,item,rows,plan.commits))&&(item.metadata?.homebrewSpellAccess?.policy!=='explicitClassIdentityMissing'||kind==='spell'&&digest(item.payload?.mechanics?.upstreamSpellRecord)===r.valueFingerprint)&&item.metadata?.homebrewPolicy?.classificationProvisional===false&&pack.metadata.distribution==='blocked'&&pack.metadata.localOnly===true,'functionalHomebrewOutputBindingMismatch');
     }
     if(origin==='homebrew'&&['feat','optionalfeature','spell','item','baseitem'].includes(kind))assert(require('./functional-homebrew-converter').verifyDirectPublicationOutput(r,item),['feat','optionalfeature'].includes(kind)?'functionalHomebrewFeaturePublicationEvidenceMismatch':'functionalHomebrewPublicationEvidenceMismatch');
+    if(origin==='homebrew'&&require('./functional-homebrew-classes').classKinds.has(kind))assert(require('./functional-homebrew-classes').verifyClassPublicationOutput(r,item),'functionalHomebrewClassPublicationEvidenceMismatch');
     if(origin==='homebrew'&&kind==='optionalfeature'){
      const raw=item.payload?.mechanics?.upstreamFeature,evidence=item.metadata?.homebrewOptionalFeatureTypeReview;
      const reason=raw&&!item.metadata?.homebrewCopyReview?require('./feature-converter').unqualifiedOptionalFeatureType(raw):null;

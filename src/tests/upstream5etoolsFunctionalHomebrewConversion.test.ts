@@ -676,3 +676,35 @@ test('preserves direct feat, spell and equipment editorial relationships without
  expect(items.find((i:any)=>i.name===malformed.name)).toBeUndefined();
  expect(run.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'homebrewItemPublicationStructurePending'})]));
 });
+
+
+test('retains class graph editorial annotations without bypassing owner or progression closure',()=>{
+ const f=fixture(),base=f.body.rows[0],code='FIX',publication={reprintedAs:['Other|PHB'],additionalSources:[{source:'PHB',page:1}],otherSources:[{source:'XPHB',page:2}]};
+ const cls={name:'Editorial Class',source:code,hd:{number:1,faces:8},proficiency:['str','wis'],classFeatures:['First|Editorial Class|FIX|1'],...publication};
+ const feat={name:'First',source:code,className:cls.name,classSource:code,level:1,entries:['Fixture.'],...publication};
+ const sub={name:'Editorial Subclass',shortName:'Sub',source:code,className:cls.name,classSource:code,subclassFeatures:['Sub First|Editorial Class|FIX|Sub|FIX|3'],...publication};
+ const subfeat={name:'Sub First',source:code,className:cls.name,classSource:code,subclassShortName:'Sub',subclassSource:code,level:3,entries:['Fixture.'],...publication};
+ const specs=[{kind:'class',e:cls},{kind:'classFeature',e:feat},{kind:'subclass',e:sub},{kind:'subclassFeature',e:subfeat}];
+ for(const {kind,e} of specs)f.brewData[path][kind]=[e];
+ const rows=[...f.body.rows,...specs.map(({kind,e})=>({...base,kind,index:0,valueFingerprint:digest(e)}))];
+ const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)},r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);return {plan,r};};
+ const {plan,r}=run(rows),result=assembleReviewConversion(plan,[r],stageImportV3);
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ const graph=result.packs.flatMap((p:any)=>p.items).filter((i:any)=>i.payload.mechanics?.upstreamClassRecord);
+ expect(graph).toHaveLength(4);
+ for(const {e} of specs){
+  const i=graph.find((v:any)=>v.name===e.name);
+  expect(i.metadata.homebrewClassPublicationReview).toEqual({status:'publicationRelationshipPending',observed:publication,inputFingerprint:digest(e),activation:'review-required',runtimeEligible:false});
+  expect(i.precedence).toMatchObject({relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[]});
+ }
+ const changed=JSON.parse(JSON.stringify(r));
+ delete changed.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===cls.name).metadata.homebrewClassPublicationReview;
+ expect(()=>assembleReviewConversion(plan,[changed],stageImportV3)).toThrow('functionalHomebrewClassPublicationEvidenceMismatch');
+ const incomplete=run(rows.map(v=>v.kind==='classFeature'?{...v,disposition:'excluded'}:v));
+ expect(incomplete.r.result.packs.flatMap((p:any)=>p.items).some((i:any)=>i.kind==='class')).toBe(false);
+ const invalid={...feat,otherSources:'PHB'};
+ f.brewData[path].classFeature=[invalid];
+ const malformed=run(rows.map(v=>v.kind==='classFeature'?{...v,valueFingerprint:digest(invalid)}:v));
+ expect(malformed.r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'classFeature',code:'homebrewClassPublicationStructurePending'})]));
+ expect(malformed.r.result.packs.flatMap((p:any)=>p.items).some((i:any)=>i.kind==='class')).toBe(false);
+});

@@ -29,7 +29,7 @@ function originProjection(raw,s,meta,commit,ctx){
  }else{
   let parent;
   if(kind==='subrace'){
-   const {records,items,scope,rows,commits}=ctx,index=createReferenceIndex(records,items);
+   const {records,items,scope,rows,commits}=ctx,index=ctx.parentIndex??createReferenceIndex(records,items);
    const lookup=createQualifiedReviewIndex(records,items,scope,raw.path,source.rulesEra,index);
    const result=lookup.lookup('homebrew',['race'],{name:e.raceName,source:e.raceSource}),target=index.byId.get(result.targetId);
    if(result.status!=='resolvedIdentity'||!target||target.kind!=='species'||target.source.rulesEra!==source.rulesEra)fail('homebrewSubraceParentPending');

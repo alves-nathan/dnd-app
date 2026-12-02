@@ -233,6 +233,9 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
  const classEndpoints=[...mainItems,...graph.nodes.map(n=>n.item)],classIndex=graph.nodes.length?createReferenceIndex(records,classEndpoints):mainIndex;
  const parentKeys=new Set(eligible.filter(r=>r.kind==='subrace').map(r=>byCoordinate.get(coord(r))?.entity).filter(e=>e&&nonempty(e.raceName)&&nonempty(e.raceSource)).map(e=>JSON.stringify(['race',e.raceName.trim().toLowerCase(),e.raceSource.trim().toLowerCase()])));
  const order=r=>r.kind==='magicvariant'?2:r.kind==='subrace'?1:0;
+ // All direct race projections precede subraces; later subrace/variant
+ // outputs cannot change a race-key lookup. Reuse the exact same index.
+ let subraceParentIndex;
  for(const row of eligible.filter(r=>!classKinds.has(r.kind)).sort((a,b)=>order(a)-order(b)||cmp(coord(a),coord(b)))){
   counts.attempted++;
   try{
@@ -277,7 +280,8 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    }
    const isFeature=featureKinds.has(raw.kind),isItem=itemKinds.has(raw.kind),isOrigin=originKinds.has(raw.kind),isCreature=raw.kind==='monster';
    const resolved=isOrigin?{entity:raw.entity,lineage:[]}:copyResolver.resolve(raw),projection={...raw,entity:resolved.entity};
-   const item=isCreature?creatureProjection(raw,resolved,s,declaration.metadata,brew.commit):isOrigin?originProjection(raw,s,declaration.metadata,brew.commit,{row,records,items:[...mainItems,...emitted.map(e=>e.item)],scope:dependencyScope,rows,commits:plan.commits,byCoordinate,parentKeys}):isFeature?featureProjection(projection,s,declaration.metadata,brew.commit,{row,copyEvidence:resolved.copyEvidence}):isItem?itemProjection(projection,s,declaration.metadata,defs,brew.commit,{row,copyEvidence:resolved.copyEvidence}):spellProjection(projection,s,declaration.metadata,index,brew.commit,resolved.copyEvidence,row);
+   if(raw.kind==='subrace'&&!subraceParentIndex)subraceParentIndex=createReferenceIndex(records,[...mainItems,...emitted.map(e=>e.item)]);
+   const item=isCreature?creatureProjection(raw,resolved,s,declaration.metadata,brew.commit):isOrigin?originProjection(raw,s,declaration.metadata,brew.commit,{row,records,items:[...mainItems,...emitted.map(e=>e.item)],scope:dependencyScope,rows,commits:plan.commits,byCoordinate,parentKeys,parentIndex:subraceParentIndex}):isFeature?featureProjection(projection,s,declaration.metadata,brew.commit,{row,copyEvidence:resolved.copyEvidence}):isItem?itemProjection(projection,s,declaration.metadata,defs,brew.commit,{row,copyEvidence:resolved.copyEvidence}):spellProjection(projection,s,declaration.metadata,index,brew.commit,resolved.copyEvidence,row);
    if(resolved.copyEvidence){item.provenance.lineage=resolved.lineage;item.metadata.homebrewCopyReview=resolved.copyEvidence;}
    const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
    // Review links after all approved canonical candidates have staged.
