@@ -21,6 +21,7 @@ const roles={
  homebrewTimestampIndexSupport:'technicalEvidence',
  homebrewPropertyIndexSupport:'dependencySupport',
  homebrewMetadataIndexSupport:'publicationSupport',
+ homebrewSchemaDeclarationSupport:'technicalEvidence',
  changelogTechnicalSupport:'technicalEvidence',
  lifeTrinketSupport:'mechanicalSupport',
  creatureFeatureParameterSupport:'mechanicalSupport',

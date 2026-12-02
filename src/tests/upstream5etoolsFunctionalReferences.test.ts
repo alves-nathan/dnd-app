@@ -831,3 +831,42 @@ test('classifies observed extended Main copy metadata and preserves nonempty Bre
  expect(JSON.stringify(unowned.summary)).not.toContain('private-');
  expect(unowned.summary.byClassification.classifiedNeutralSupport).toBe(15);
 });
+
+
+test('preserves observed Main metadata and exact Brew schema declarations as non-executable evidence',()=>{
+ const {classifyNeutralSupport,buildNeutralSupportEvidence}=require('../../scripts/5etools/functional-neutral-support-evidence');
+ const {buildUnattributedEvidence}=require('../../scripts/5etools/functional-unattributed-evidence');
+ const {prepareNeutralDisposition}=require('../../scripts/5etools/functional-neutral-support-disposition');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40);
+ const cases=[['data/bestiary/legendarygroups.json','legendaryGroup'],['data/bestiary/template.json','monsterTemplate'],['data/decks.json','deck']] as const;
+ const base={origin:'main',blob,kind:'_meta',index:null,rootArray:false,lane:'supportMetadata',sourceId:JSON.stringify(['main',null]),attribution:'unattributed',disposition:'sharedSupportPending'};
+ const data:Record<string,any>={'data/reference-fixture.json':{_meta:{sources:['Fixture']}}};
+ const rows=cases.map(([path,kind])=>{
+  const value={internalCopies:[kind]},row={...base,path,valueFingerprint:digest(value)};
+  data[path]={_meta:value};
+  expect(classifyNeutralSupport(row,value)).toBe('mainFileMetadataSupport');
+  expect(classifyNeutralSupport(row,{internalCopies:[kind,'spell']})).toBeNull();
+  return row;
+ });
+ const uri='https://raw.githubusercontent.com/TheGiddyLimit/5etools-utils/master/schema/brew-fast/homebrew.json',brewPath='class/fixture.json';
+ const schemaRow={...base,origin:'homebrew',sourceId:JSON.stringify(['homebrew',null]),path:brewPath,kind:'$schema',lane:'supportValue',valueFingerprint:digest(uri)};
+ expect(classifyNeutralSupport(schemaRow,uri)).toBe('homebrewSchemaDeclarationSupport');
+ expect(classifyNeutralSupport(schemaRow,uri+'?fixture')).toBeNull();
+ expect(classifyNeutralSupport(schemaRow,'https://example.com/schema.json')).toBeNull();
+ expect(classifyNeutralSupport({...schemaRow,path:'_generated/fixture.json'},uri)).toBeNull();
+ expect(classifyNeutralSupport({...schemaRow,path:'class/../fixture.json'},uri)).toBeNull();
+ expect(classifyNeutralSupport({...schemaRow,lane:'supportMetadata'},uri)).toBeNull();
+ expect(classifyNeutralSupport({...schemaRow,sourceId:JSON.stringify(['homebrew','FIX'])},uri)).toBeNull();
+ const main={commit:commits.main,files:new Map(Object.keys(data).map(p=>[p,p==='data/reference-fixture.json'?'d'.repeat(40):blob] as [string,string])),readJson:(p:string)=>data[p]};
+ const brewData={$schema:uri},homebrew={commit:commits.homebrew,files:new Map([[brewPath,blob]]),readJson:()=>brewData};
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...rows,schemaRow]},next={...extended,fingerprint:digest(extended)};
+ const result=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)),snapshots={main,homebrew};
+ const neutral=buildNeutralSupportEvidence(next,result.manifest,snapshots);
+ expect(neutral.summary).toMatchObject({preserved:4,byCategory:{mainFileMetadataSupport:3,homebrewSchemaDeclarationSupport:1}});
+ expect(neutral.records.find((r:any)=>r.path===brewPath)).toMatchObject({content:uri,activation:'review-required',mechanicallyExecutable:false});
+ expect(buildUnattributedEvidence(next,result.manifest,snapshots).summary.byClassification.classifiedNeutralSupport).toBe(4);
+ const prepared=prepareNeutralDisposition(next,result.manifest,snapshots,neutral);
+ expect(prepared.worksheet.candidates.find((g:any)=>g.category==='homebrewSchemaDeclarationSupport')).toMatchObject({role:'technicalEvidence',allowedDispositions:expect.arrayContaining(['retainTechnicalEvidence'])});
+ brewData.$schema='https://example.com/changed.json';
+ expect(()=>buildNeutralSupportEvidence(next,result.manifest,snapshots)).toThrow('functionalNeutralSupportInputMismatch');
+});

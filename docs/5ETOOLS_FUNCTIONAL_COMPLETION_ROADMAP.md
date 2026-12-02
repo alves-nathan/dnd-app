@@ -866,3 +866,8 @@ Ver [5ETOOLS_FUNCTIONAL_NEUTRAL_REVIEW_GUIDE.md](5ETOOLS_FUNCTIONAL_NEUTRAL_REVI
 ## Handoff 19A.7e
 
 Ver [5ETOOLS_FUNCTIONAL_EXTENDED_METADATA_SUPPORT.md](5ETOOLS_FUNCTIONAL_EXTENDED_METADATA_SUPPORT.md). Ampliação Main por caminhos/kinds observados e preservação literal de display name Brew com whitespace; diagnóstico de suportes raiz Brew. Próxima 19A.7f: aferição e casos residuais. Gate 19A aberto.
+
+
+## Handoff 19A.7f
+
+Ver [5ETOOLS_FUNCTIONAL_SCHEMA_DECLARATION_SUPPORT.md](5ETOOLS_FUNCTIONAL_SCHEMA_DECLARATION_SUPPORT.md). 5722/5778 classificados confirmados, três metadados Main e declaração técnica Brew tratados com guard exato. Próxima 19A.7g: diagnóstico privado de remanescentes e disposição explícita. Gate 19A aberto.
