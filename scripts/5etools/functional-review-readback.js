@@ -105,7 +105,8 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots}={}){
  }
  if(m.referenceValidation==='inputBound'){
   assert(m.physicalFallback===undefined||m.physicalFallback==='inputBound','functionalReadbackPhysicalFallbackInvalid');
-  const fallbackCoordinates=m.physicalFallback==='inputBound'?require('./functional-homebrew-physical-route').physicalFallbackCoordinates(plan,new Set(m.ledger.filter(l=>l.outputs.length).map(l=>l.coordinate))):undefined;
+  assert(m.canonicalFallback===undefined||m.canonicalFallback==='inputBound','functionalReadbackCanonicalFallbackInvalid');
+  const fallbackCoordinates=require('./functional-homebrew-physical-route').reviewFallbackCoordinates(plan,new Set(m.ledger.filter(l=>l.outputs.length).map(l=>l.coordinate)),{physical:m.physicalFallback==='inputBound',canonical:m.canonicalFallback==='inputBound'});
   if(fallbackCoordinates)for(const k of fallbackCoordinates){
    const l=ledger.get(k);
    assert(l?.status==='homebrewPending'&&l.referenceOutput?.usage==='mechanicalReferencePending'&&!l.outputs.length,'functionalReadbackPhysicalFallbackInvalid');
@@ -128,7 +129,7 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots}={}){
     assert(i.metadata.homebrewDependencyReview.materialization==='definitionEndpointsVerifiedReviewPending'&&i.metadata.reviewCodes.includes('homebrewDependencyDefinitionReviewPending')&&l.diagnostics.includes('homebrewDependencyDefinitionReviewPending'),'functionalReadbackDefinitionDependencyEvidenceMismatch');
    }
   }
- }else assert(m.referenceValidation==='notRun'&&!references.length&&!expectedRefs.size,'functionalReadbackReferenceMismatch');
+ }else assert(m.referenceValidation==='notRun'&&!references.length&&!expectedRefs.size&&m.canonicalFallback===undefined&&m.physicalFallback===undefined,'functionalReadbackReferenceMismatch');
  assert(fs.readdirSync(dir).length===seenFiles.size&&fs.readdirSync(dir).every(f=>seenFiles.has(f)),'functionalReadbackUnexpectedFile');
  const includeReview=require('./functional-homebrew-include-collections').createIncludeCollectionReview(plan,canonicalPacks.flatMap(p=>p.items));
  for(const p of canonicalPacks)for(const i of p.items){

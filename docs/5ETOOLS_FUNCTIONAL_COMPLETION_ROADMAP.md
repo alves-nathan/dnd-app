@@ -791,3 +791,8 @@ Ver [5ETOOLS_FUNCTIONAL_CUSTOM_ITEM_TYPE_REVIEW.md](5ETOOLS_FUNCTIONAL_CUSTOM_IT
 ## Handoff 19A.6p
 
 Ver [5ETOOLS_FUNCTIONAL_UNLISTED_SPELL_REVIEW.md](5ETOOLS_FUNCTIONAL_UNLISTED_SPELL_REVIEW.md). Dois tipos custom recuperados nos controles; preservação de spells sem lista direta exclusivamente V3 e diagnósticos residuais. Próxima 19A.6q: aferição e decisão de preservação não projetável. Gate 19A aberto.
+
+
+## Handoff 19A.6q
+
+Ver [5ETOOLS_FUNCTIONAL_CANONICAL_FALLBACK_REVIEW.md](5ETOOLS_FUNCTIONAL_CANONICAL_FALLBACK_REVIEW.md). 303 spells recuperadas globalmente, 33 na onda 2; fallback consultável para raízes canônicas vinculadas sem saída, mantém homebrewPending. Próxima 19A.6r: aferição e execução privada de ondas. Gate 19A aberto.

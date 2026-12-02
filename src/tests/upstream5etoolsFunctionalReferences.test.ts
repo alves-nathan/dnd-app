@@ -524,3 +524,35 @@ test('incremental v3 reconstructs unchanged reference records with new plan bind
   expect(fs.existsSync(bad)).toBe(false);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test('preserves reviewed canonical conversion gaps as reference-only without clearing pending obligations',()=>{
+ const {reviewFallbackCoordinates}=require('../../scripts/5etools/functional-homebrew-physical-route');
+ const root='spell/fixture.json',blob='d'.repeat(40),sourceId=JSON.stringify(['homebrew','BREW']);
+ const binding={sourceId:'fixture-brew',path:root,blob,rulesEra:'2014',classification:'homebrew',activation:'review-required',distribution:'blocked'};
+ const values=[{name:'Unmapped School',source:'BREW',school:'CUSTOM'},{name:'Not Reviewed',source:'BREW'},{name:'Excluded',source:'BREW'},{name:'Ordinary Definition',source:'BREW',abbreviation:'X'}];
+ const rows=values.map((value,index)=>({origin:'homebrew',path:root,blob,kind:index===3?'itemType':'spell',index,rootArray:true,lane:'resolverEntity',sourceId,attribution:'explicitRecord',disposition:index===2?'excluded':'included',valueFingerprint:digest(value),...(index!==1?{homebrewReview:binding}:{})}));
+ const body={schemaVersion:'dnd-upstream-functional-input-plan.v1',scope:'privateConversionInputs',executable:false,commits,bindings:{corpus:'fixture',scope:'fixture'},rows},plan={...body,fingerprint:digest(body)};
+ const inputs=rows.filter(r=>r.disposition==='included').map(r=>({descriptor:r,value:values[r.index]}));
+ const k=JSON.stringify(['homebrew',root,'spell',0]);
+ const fallbackCoordinates=reviewFallbackCoordinates(plan,new Set(),{canonical:true});
+ expect([...fallbackCoordinates]).toEqual([k]);
+ expect(reviewFallbackCoordinates(plan,new Set([k]),{canonical:true}).size).toBe(0);
+ const refs=buildReferencePacks(plan,inputs,{fallbackCoordinates});
+ const result=assembleReviewConversion(plan,[],stageImportV3,refs,{preserveCanonicalFallback:true});
+ expect(result.manifest).toMatchObject({canonicalFallback:'inputBound',counts:{homebrewPending:2,definitionSupportReview:1,mechanicalReferencePending:0,referenceRecords:2,exportedItems:0},complete:false,runtimeEligible:false});
+ const l=result.manifest.ledger.find((r:any)=>r.coordinate===k);
+ expect(l).toMatchObject({status:'homebrewPending',outputs:[],referenceOutput:{usage:'mechanicalReferencePending'},pendingWork:[{code:'homebrewPending',owner:'19A.3'}]});
+ const index=createReferenceIndex(plan,refs,{fallbackCoordinates});
+ const found=index.search({query:'Unmapped School'}).results[0];
+ expect(index.get(found.id)).toMatchObject({mechanicallyExecutable:false,content:values[0],provenance:{canonicalConversionFallback:true}});
+ expect(index.search({query:'Not Reviewed'}).total).toBe(0);
+ expect(()=>assembleReviewConversion(plan,[],stageImportV3,refs)).toThrow('functionalReferenceRecordInvalid');
+ expect(()=>assembleReviewConversion(plan,[],stageImportV3,buildReferencePacks(plan,inputs),{preserveCanonicalFallback:true})).toThrow('functionalReferenceCoverageMismatch');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dnd-canonical-fallback-')),out=path.join(dir,'review');
+ try{
+  writePrivateReviewConversion(result,out,process.cwd());
+  const {verifyReviewDirectory}=require('../../scripts/5etools/functional-review-readback');
+  expect(verifyReviewDirectory(out,plan,{expectedFingerprint:result.manifest.fingerprint}).summary).toMatchObject({references:2,items:0,inputBound:true,runtimeEligible:false});
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
