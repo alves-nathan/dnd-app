@@ -648,3 +648,40 @@ test('qualifies generated Homebrew metadata, property and timestamp support with
  expect(classifyNeutralSupport({...times,kind:'spell/missing.json'},{a:0,m:100},snapshot)).toBeNull();
  expect(classifyNeutralSupport({...times,sourceId:JSON.stringify(['homebrew','FIX'])},{a:0,m:100},snapshot)).toBeNull();
 });
+
+
+test('classifies observed source-neutral Main collections by exact path, lane and record shape',()=>{
+ const {classifyNeutralSupport,buildNeutralSupportEvidence}=require('../../scripts/5etools/functional-neutral-support-evidence');
+ const {buildUnattributedEvidence}=require('../../scripts/5etools/functional-unattributed-evidence');
+ const {prepareNeutralDisposition}=require('../../scripts/5etools/functional-neutral-support-disposition');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40);
+ const changes={ver:'1.0.0',date:'2020-01-01',txt:'Fixture release'},trinket='A fixture trinket',feature={name:'Fixture feature',example:'Example',effect:'Effect',hp:'10'},index={id:0,b:1,s:2,p:3,h:'Fixture'};
+ const files:Record<string,any>={'data/changelog.json':[changes],'data/life.json':{lifeTrinket:[trinket]},'data/monsterfeatures.json':{monsterfeatures:[feature]},'data/generated/bookref-dmscreen-index.json':{data:[index]}};
+ const base={origin:'main',blob,index:0,rootArray:true,lane:'otherCollection',sourceId:JSON.stringify(['main',null]),attribution:'unattributed',disposition:'sourcePending'};
+ const extra=[['data/changelog.json','$root',changes,'changelogTechnicalSupport'],['data/life.json','lifeTrinket',trinket,'lifeTrinketSupport'],['data/monsterfeatures.json','monsterfeatures',feature,'creatureFeatureParameterSupport'],['data/generated/bookref-dmscreen-index.json','data',index,'dmScreenIndexSupport']] as const;
+ const rows=extra.map(([path,kind,value,category])=>{
+  const row={...base,path,kind,valueFingerprint:digest(value)};
+  expect(classifyNeutralSupport(row,value)).toBe(category);
+  expect(classifyNeutralSupport({...row,path:'data/unrelated.json'},value)).toBeNull();
+  expect(classifyNeutralSupport({...row,sourceId:JSON.stringify(['main','FIX'])},value)).toBeNull();
+  expect(classifyNeutralSupport(row,null)).toBeNull();
+  return row;
+ });
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...rows]},next={...extended,fingerprint:digest(extended)};
+ const result=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs));
+ const snapshots={main:{commit:commits.main,files:new Map(Object.keys(files).map(p=>[p,blob])),readJson:(p:string)=>p==='data/reference-fixture.json'?{_meta:{sources:['Fixture']}}:files[p]}};
+ snapshots.main.files.set('data/reference-fixture.json','d'.repeat(40));
+ const neutral=buildNeutralSupportEvidence(next,result.manifest,snapshots);
+ expect(neutral.summary).toMatchObject({preserved:4,byCategory:{changelogTechnicalSupport:1,lifeTrinketSupport:1,creatureFeatureParameterSupport:1,dmScreenIndexSupport:1}});
+ const raw=buildUnattributedEvidence(next,result.manifest,snapshots);
+ expect(raw.summary.byClassification.classifiedNeutralSupport).toBe(4);
+ expect(raw.records.find((r:any)=>r.kind==='lifeTrinket').value).toBe(trinket);
+ const prepared=prepareNeutralDisposition(next,result.manifest,snapshots,neutral);
+ expect(prepared.worksheet.candidates.filter((g:any)=>g.allowedDispositions.includes('retainTechnicalEvidence')).map((g:any)=>g.category)).toEqual(['changelogTechnicalSupport']);
+ expect(result.manifest.counts.sourcePending).toBe(4);
+ expect(classifyNeutralSupport(rows[0],{...changes,source:'FIX'})).toBeNull();
+ expect(classifyNeutralSupport(rows[2],{...feature,hp:10})).toBeNull();
+ expect(classifyNeutralSupport(rows[3],{...index,p:'3'})).toBeNull();
+ files['data/life.json'].lifeTrinket[0]='Tampered';
+ expect(()=>buildNeutralSupportEvidence(next,result.manifest,snapshots)).toThrow('functionalNeutralSupportInputMismatch');
+});

@@ -20,7 +20,11 @@ const roles={
  homebrewSharedDeclarationSupport:'dependencySupport',
  homebrewTimestampIndexSupport:'technicalEvidence',
  homebrewPropertyIndexSupport:'dependencySupport',
- homebrewMetadataIndexSupport:'publicationSupport'
+ homebrewMetadataIndexSupport:'publicationSupport',
+ changelogTechnicalSupport:'technicalEvidence',
+ lifeTrinketSupport:'mechanicalSupport',
+ creatureFeatureParameterSupport:'mechanicalSupport',
+ dmScreenIndexSupport:'dependencySupport'
 };
 function prepareNeutralDisposition(plan,manifest,snapshots,evidence){
  const rebuilt=buildNeutralSupportEvidence(plan,manifest,snapshots);

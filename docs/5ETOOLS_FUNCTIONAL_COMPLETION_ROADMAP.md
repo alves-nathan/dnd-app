@@ -841,3 +841,8 @@ Ver [5ETOOLS_FUNCTIONAL_GENERATED_SUPPORT_REVIEW.md](5ETOOLS_FUNCTIONAL_GENERATE
 ## Handoff 19A.6z
 
 Ver [5ETOOLS_FUNCTIONAL_NEUTRAL_SUPPORT_BATCHES.md](5ETOOLS_FUNCTIONAL_NEUTRAL_SUPPORT_BATCHES.md). 4498/5778 suporte classificado, 1280 residual; composição explícita por lote. Próxima 19A.7a: tratar residual de coleções e suporte. Gate 19A aberto.
+
+
+## Handoff 19A.7a
+
+Ver [5ETOOLS_FUNCTIONAL_MAIN_RESIDUAL_COLLECTIONS.md](5ETOOLS_FUNCTIONAL_MAIN_RESIDUAL_COLLECTIONS.md). Quatro estruturas Main somam 825 registros sem source; classificação exata e ensaio de paridade dos lotes. Próxima 19A.7b: aferir e investigar outros suportes. Gate 19A aberto.

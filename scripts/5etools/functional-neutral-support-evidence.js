@@ -36,7 +36,25 @@ function isBrewSupportCandidate(r){
 }
 // Validate the exact observed support role, never the correctness of its
 // ownership, aliases, dependency targets or editorial declarations.
+const mainResidualCollections=new Map([
+ ['data/changelog.json','$root'],
+ ['data/life.json','lifeTrinket'],
+ ['data/monsterfeatures.json','monsterfeatures'],
+ ['data/generated/bookref-dmscreen-index.json','data']
+]);
+function isMainResidualCollection(r){
+ return r.origin==='main'&&r.sourceId===JSON.stringify(['main',null])&&r.attribution==='unattributed'&&r.disposition==='sourcePending'&&r.lane==='otherCollection'&&r.rootArray===true&&Number.isSafeInteger(r.index)&&r.index>=0&&mainResidualCollections.get(r.path)===r.kind;
+}
+function classifyMainResidualCollection(r,v){
+ if(r.path==='data/life.json')return text(v)?'lifeTrinketSupport':null;
+ if(!rec(v))return null;
+ if(r.path==='data/changelog.json')return text(v.ver)&&text(v.date)&&typeof v.txt==='string'&&Object.entries(v).every(([k,x])=>['ver','date','txt','title','titleAlt'].includes(k)&&typeof x==='string')?'changelogTechnicalSupport':null;
+ if(r.path==='data/monsterfeatures.json')return text(v.name)&&typeof v.example==='string'&&typeof v.effect==='string'&&Object.entries(v).every(([k,x])=>k==='hasNumberParam'?typeof x==='boolean':['name','example','effect','dpr','attackBonus','ac','hp'].includes(k)&&typeof x==='string')?'creatureFeatureParameterSupport':null;
+ if(r.path==='data/generated/bookref-dmscreen-index.json')return Object.keys(v).length===5&&typeof v.h==='string'&&['id','b','s','p'].every(k=>Number.isSafeInteger(v[k])&&v[k]>=0)?'dmScreenIndexSupport':null;
+ return null;
+}
 function classifyNeutralSupport(r,value,snapshot){
+ if(isMainResidualCollection(r))return classifyMainResidualCollection(r,value);
  if(isBrewSupportCandidate(r)){
   if(r.path==='_generated/index-sources.json'){
    return text(r.kind)&&r.kind.trim()===r.kind&&relativePath(value)&&snapshot?.files.has(value)?'homebrewSourceIndexSupport':null;
@@ -65,15 +83,16 @@ function buildNeutralSupportEvidence(plan,manifest,snapshots,worksheet){
  const pending=new Set(rebuilt.candidates.flatMap(g=>g.rows.map(r=>r.coordinate))),records=[],byCategory={};let lastPath=null,json;
  for(const r of plan.rows){
   const mainCategory=classifyNeutralSupport(r);
-  if(!mainCategory&&!isBrewSupportCandidate(r))continue;
+  if(!mainCategory&&!isBrewSupportCandidate(r)&&!isMainResidualCollection(r))continue;
   const key=coord(r),snapshot=snapshots[r.origin],fileKey=JSON.stringify([r.origin,r.path]);
   assert(pending.has(key)&&snapshot&&snapshot.commit===plan.commits[r.origin]&&snapshot.files.get(r.path)===r.blob,'functionalNeutralSupportSnapshotMismatch');
   if(lastPath!==fileKey){json=snapshot.readJson(r.path);lastPath=fileKey;}
-  const value=r.rootArray?json?.[r.kind]?.[r.index]:json?.[r.kind];
+  const root=r.kind==='$root'&&!rec(json)?json:json?.[r.kind];
+  const value=r.rootArray?root?.[r.index]:root;
   assert(value!==undefined&&digest(value)===r.valueFingerprint,'functionalNeutralSupportInputMismatch');
   const category=mainCategory??classifyNeutralSupport(r,value,snapshot);
   if(!category)continue;
-  assert(r.origin==='homebrew'||rec(value),'functionalNeutralSupportInputMismatch');
+  assert(r.origin==='homebrew'||rec(value)||category==='lifeTrinketSupport'&&text(value),'functionalNeutralSupportInputMismatch');
   records.push({coordinate:key,origin:r.origin,path:r.path,kind:r.kind,index:r.index,blob:r.blob,sourceId:r.sourceId,inputFingerprint:r.valueFingerprint,category,content:value,activation:'review-required',mechanicallyExecutable:false});
   bump(byCategory,category);
  }
