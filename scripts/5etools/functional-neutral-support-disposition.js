@@ -154,7 +154,7 @@ function applyVerifiedWorksheet(worksheet,doc){
 }
 function run(args){
  const [mode,mainDir,brewDir,draftPath,selectionPath,dir,...rest]=args;
- assert(['prepare','prepare-batches'].includes(mode)&&rest.length===1||['apply','apply-batches'].includes(mode)&&rest.length===3,'functionalNeutralDispositionUsageInvalid');
+ assert(['prepare','prepare-batches','prepare-residual'].includes(mode)&&rest.length===1||['apply','apply-batches'].includes(mode)&&rest.length===3,'functionalNeutralDispositionUsageInvalid');
  const root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json'),read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
  const {openSnapshot,buildInventory}=require('./inventory'),{verifyPinnedInputs}=require('./functional-corpus'),{buildFunctionalInputPlan}=require('./functional-input-plan'),{verifyReviewDirectory}=require('./functional-review-readback'),{privateOutput}=require('./functional-homebrew-review-workflow');
  const main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);verifyPinnedInputs(main,brew);
@@ -162,7 +162,10 @@ function run(args){
  assert(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===draft.commits.application,'functionalNeutralDispositionApplicationCommitMismatch');
  execFileSync('git',['-C',root,'diff','--quiet','HEAD','--'],{stdio:'ignore'});
  const plan=buildFunctionalInputPlan(main,brew,buildInventory(main,brew,lock.asOf),draft,doc.selection??doc),{manifest}=verifyReviewDirectory(dir,plan),snapshots={main,homebrew:brew};
- if(mode==='prepare'){
+ if(mode==='prepare-residual'){
+  const {residualReview}=require('./functional-unattributed-evidence').buildAttributionEvidenceAndResidual(plan,manifest,snapshots);
+  privateOutput(rest[0],root,residualReview);console.log(JSON.stringify(residualReview.summary));
+ }else if(mode==='prepare'){
   const r=prepareNeutralDisposition(plan,manifest,snapshots);privateOutput(rest[0],root,r);console.log(JSON.stringify(r.worksheet.summary));
  }else if(mode==='prepare-batches'){
   const session=createNeutralDispositionSession(plan,manifest,snapshots),batches=session.prepareBatches();

@@ -435,6 +435,18 @@ test('retains every unattributed observation privately without inventing ownersh
  const m=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)).manifest;
  const snapshots={main:{commit:next.commits.main,files:new Map([[file,blob],['data/unknown.json',blob],[existingShared.path,existingShared.blob]]),readJson:(p:string)=>p===file?{cr:[support]}:p==='data/unknown.json'?{unknownCollection:[unknown]}:{_meta:shared}}};
  const w=buildAttributionWorksheet(next,m),report=buildUnattributedEvidence(next,m,snapshots,w);
+ const {buildAttributionEvidenceAndResidual}=require('../../scripts/5etools/functional-unattributed-evidence');
+ const projected=buildAttributionEvidenceAndResidual(next,m,snapshots,w),residual=projected.residualReview;
+ expect(projected.evidence).toEqual(report);
+ expect(residual).toMatchObject({schemaVersion:'dnd-upstream-functional-residual-review.v1',bindings:{inputPlan:next.fingerprint,manifest:m.fingerprint,worksheet:w.fingerprint,unattributedEvidence:report.fingerprint},summary:{observedPending:3,classified:1,residual:2,decisionsRecorded:0},scope:'privateResidualReviewOnly',approval:false,complete:false,runtimeEligible:false,executable:false});
+ expect(residual.records).toHaveLength(2);
+ expect(residual.records.find((r:any)=>r.kind==='unknownCollection')).toMatchObject({value:unknown,decision:null,ownership:'notEstablished',allowedActions:['keepPending','inspectStructure','seekAttributionEvidence'],approval:false,runtimeEligible:false,executable:false});
+ expect(residual.records.some((r:any)=>r.kind==='cr')).toBe(false);
+ expect(JSON.stringify(residual.summary)).not.toContain('PRIVATE-FIXTURE-CONTENT');
+ expect(JSON.stringify(residual.summary)).not.toContain('data/unknown.json');
+ const {fingerprint:residualFingerprint,...residualBody}=residual;
+ expect(digest(residualBody)).toBe(residualFingerprint);
+ expect(buildAttributionEvidenceAndResidual(next,m,snapshots,w)).toEqual(projected);
  expect(report.summary).toMatchObject({rows:3,byStatus:{sourcePending:2,sharedSupportPending:1},byClassification:{classifiedNeutralSupport:1,unclassifiedAttributionEvidence:2},selected:false,approval:false,runtimeEligible:false});
  expect(report.records.find((r:any)=>r.kind==='unknownCollection')).toMatchObject({value:unknown,sourceId:JSON.stringify(['main',null]),ownership:'notEstablished',selected:false,executable:false});
  expect(report.records.find((r:any)=>r.kind==='cr')).toMatchObject({category:'challengeRatingSupport'});
@@ -455,6 +467,7 @@ test('retains every unattributed observation privately without inventing ownersh
  expect(()=>buildUnattributedEvidence(next,m,snapshots,{...w,fingerprint:'stale'})).toThrow('functionalUnattributedWorksheetMismatch');
  unknown[0]='Tampered';
  expect(()=>buildUnattributedEvidence(next,m,snapshots,w)).toThrow('functionalPendingMaterializationInputMismatch');
+ expect(()=>buildAttributionEvidenceAndResidual(next,m,snapshots,w)).toThrow('functionalPendingMaterializationInputMismatch');
 });
 
 test('requires explicit bound disposition for neutral support and never retires mechanical support as technical evidence',()=>{

@@ -871,3 +871,8 @@ Ver [5ETOOLS_FUNCTIONAL_EXTENDED_METADATA_SUPPORT.md](5ETOOLS_FUNCTIONAL_EXTENDE
 ## Handoff 19A.7f
 
 Ver [5ETOOLS_FUNCTIONAL_SCHEMA_DECLARATION_SUPPORT.md](5ETOOLS_FUNCTIONAL_SCHEMA_DECLARATION_SUPPORT.md). 5722/5778 classificados confirmados, três metadados Main e declaração técnica Brew tratados com guard exato. Próxima 19A.7g: diagnóstico privado de remanescentes e disposição explícita. Gate 19A aberto.
+
+
+## Handoff 19A.7g
+
+Ver [5ETOOLS_FUNCTIONAL_PRIVATE_RESIDUAL_REVIEW.md](5ETOOLS_FUNCTIONAL_PRIVATE_RESIDUAL_REVIEW.md). Inventário privado dos registros residuais vinculado a readback e worksheet, sem decisão implícita; auditoria conjunta 7f/7g. Próxima 19A.7h: aferir remanescentes e definir disposição explícita ou bloqueio por evidência insuficiente. Gate 19A aberto.
