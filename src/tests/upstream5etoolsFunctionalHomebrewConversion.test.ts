@@ -774,3 +774,29 @@ test('uses a qualified local item type only as a generic equipment category and 
  const excluded=collectFunctionalHomebrew(f.main,f.brew,{...excludedBody,fingerprint:digest(excludedBody)},[],stageImportV3);
  expect(excluded.result.packs.flatMap((p:any)=>p.items).some((v:any)=>v.name===gear.name)).toBe(false);
 });
+
+
+test('retains direct spells without observed class lists only in V3 review',()=>{
+ const f=fixture(),base=f.body.rows[0];
+ const common={source:'FIX',level:1,school:'V',time:[{number:1,unit:'action'}],range:{type:'point',distance:{type:'feet',amount:30}},components:{v:true},duration:[{type:'instant'}],entries:['Fixture.']};
+ const spells=[{...common,name:'No Classes'},{...common,name:'Alternative Only',classes:{fromSubclass:[{class:{name:'Wizard',source:'PHB'},subclass:{name:'Fixture',source:'FIX'}}]}},{...common,name:'Empty Direct',classes:{fromClassList:[]}},{...common,name:'Malformed Direct',classes:{fromClassList:null}},{...common,name:'Unqualified Direct',classes:{fromClassList:[{name:'Wizard'}]}},{...common,name:'Unknown School',school:'CUSTOM'}];
+ f.brewData[path].spell=spells;
+ const body={...f.body,rows:[...f.body.rows,...spells.map((e,index)=>({...base,kind:'spell',index,valueFingerprint:digest(e)}))]},plan={...body,fingerprint:digest(body)};
+ const run=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3),result=assembleReviewConversion(plan,[run],stageImportV3);
+ const items=result.packs.flatMap((p:any)=>p.items),find=(n:string)=>items.find((i:any)=>i.name===n);
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ for(const [index,observation] of ['classesAbsent','directListAbsent','directListEmpty'].entries()){
+  const item=find(spells[index].name);
+  expect(item.payload.classes).toEqual([]);
+  expect(item.payload.classIds).toEqual([]);
+  expect(item.metadata.homebrewSpellAccess).toMatchObject({policy:'directClassListNotObserved',listObservation:observation,direct:[],runtimeEligible:false});
+  const pack=result.packs.find((p:any)=>p.items.some((i:any)=>i.id===item.id));
+  const staged=stageImportV3({...pack,items:[item]});
+  expect(staged).toMatchObject({ok:true,projectionExcludedIds:[item.id],issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_UNLISTED_CLASS_REVIEW_REQUIRED'})])});
+  const forged=JSON.parse(JSON.stringify({...pack,items:[item]}));
+  forged.items[0].metadata.homebrewSpellAccess.listObservation='forged';
+  expect(stageImportV3(forged)).toMatchObject({ok:false,issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_UNLISTED_CLASS_EVIDENCE_REQUIRED'})])});
+ }
+ expect(spells.slice(3).every(e=>!find(e.name))).toBe(true);
+ expect(run.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'spell',index:4,code:'homebrewSpellAccessBlocked_classAccessQualifierPending'}),expect.objectContaining({kind:'spell',index:5,code:'homebrewSpellSchoolCustomCodePending'})]));
+});

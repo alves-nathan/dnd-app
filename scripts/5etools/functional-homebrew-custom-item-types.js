@@ -38,7 +38,9 @@ function createCustomItemTypeReview(records,rows,scope){
  }
  return (raw,row,copyEvidence,era)=>{
   const e=raw.entity,uid=explicitUid(e);
-  if(!uid||!row?.homebrewReview||copyEvidence||!['item','baseitem'].includes(raw.kind)||row.kind!==raw.kind||digest(e)!==row.valueFingerprint||!mundaneGeneric(e))return {reason:'homebrewItemTypeCustomIneligible'};
+  if(!uid)return {reason:'homebrewItemTypeCustomUnqualifiedUid'};
+  if(!row?.homebrewReview||copyEvidence||!['item','baseitem'].includes(raw.kind)||row.kind!==raw.kind||digest(e)!==row.valueFingerprint)return {reason:'homebrewItemTypeCustomNonDirect'};
+  if(!mundaneGeneric(e))return {reason:'homebrewItemTypeCustomNonGeneric'};
   const matches=candidates.get(typeKey(...uid))||[];
   if(!matches.length)return {reason:'homebrewItemTypeCustomUnobserved'};
   if(matches.length!==1)return {reason:'homebrewItemTypeCustomAmbiguous'};

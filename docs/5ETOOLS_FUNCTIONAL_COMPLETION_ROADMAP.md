@@ -786,3 +786,8 @@ Ver [5ETOOLS_FUNCTIONAL_ORIGIN_PUBLICATION_REVIEW.md](5ETOOLS_FUNCTIONAL_ORIGIN_
 ## Handoff 19A.6o
 
 Ver [5ETOOLS_FUNCTIONAL_CUSTOM_ITEM_TYPE_REVIEW.md](5ETOOLS_FUNCTIONAL_CUSTOM_ITEM_TYPE_REVIEW.md). Onda 2: 206→166 outputless, 40 origins recuperados; qualificação restrita de tipos custom e diagnóstico residual. Próxima 19A.6p: aferir e priorizar bloqueios restantes. Gate 19A aberto.
+
+
+## Handoff 19A.6p
+
+Ver [5ETOOLS_FUNCTIONAL_UNLISTED_SPELL_REVIEW.md](5ETOOLS_FUNCTIONAL_UNLISTED_SPELL_REVIEW.md). Dois tipos custom recuperados nos controles; preservação de spells sem lista direta exclusivamente V3 e diagnósticos residuais. Próxima 19A.6q: aferição e decisão de preservação não projetável. Gate 19A aberto.
