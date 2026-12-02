@@ -184,3 +184,30 @@ test('applies exact privately reviewed standalone waves via the canonical decisi
  expect(rejected.selection.homebrewReviewDecisions).toEqual([]);
  expect(rejected.waveSummary).toMatchObject({reviewed:1,approved:0,declined:1});
 });
+
+
+test('composes complete file review packages and retains dependency closure as unresolved',()=>{
+ const f=fixture(),{applyGroupedReview}=require('../../scripts/5etools/functional-homebrew-review-workflow');
+ const {prepareGroupedReviewPackages}=require('../../scripts/5etools/functional-homebrew-grouped-review');
+ const id=JSON.stringify(['homebrew','OTHER']);
+ f.data[f.file]._meta.sources.push({json:'OTHER',full:'Other Fixture'});
+ f.data[f.file].spell.push({name:'Other Spell',source:'OTHER'});
+ f.data['_generated/index-sources.json'].OTHER=f.file;
+ const {fingerprint,...body}=f.draft;
+ const draftBody={...body,sources:[...body.sources,{id,origin:'homebrew',source:'OTHER'}].map(s=>({...s,observations:{resolverRows:1,otherRootRows:0},coverage:{spell:{observed:1}}}))};
+ const draft={...draftBody,fingerprint:digest(draftBody)},selection={...f.selection,corpusFingerprint:draft.fingerprint,decisions:[...f.selection.decisions,{sourceId:id,disposition:'include',reason:'fixture'}]};
+ const args=[f.snapshot,f.inventory,draft,selection],{worksheet}=prepareReview(...args);
+ const proposal=prepareGroupedReviewPackages(draft,worksheet),g=proposal.groups[0];
+ expect(proposal.summary).toMatchObject({groups:1,sources:2,byRoute:{multiSourceReview:{groups:1,sources:2}}});
+ expect(g).toMatchObject({route:'multiSourceReview',dependencyClosure:'notEstablished',approval:false});
+ const approvals=g.decisionsTemplate.decisions.map((d:any)=>({...d,approved:true,reviewer:'fixture',evidence:'fixture',classification:'homebrew',rulesEra:'2024'}));
+ const batch={groupId:g.groupId,packageFingerprint:g.fingerprint,decisions:{...g.decisionsTemplate,decisions:approvals}};
+ const doc={schemaVersion:'dnd-upstream-grouped-review-decisions.v1',proposalFingerprint:proposal.fingerprint,batches:[batch]};
+ const result=applyGroupedReview(...args,worksheet,doc);
+ expect(result.reviewSummary.approved).toBe(2);
+ expect(result.groupSummary).toMatchObject({groups:1,reviewed:2,totalApproved:2,dependencyClosure:'notEstablished',runtimeEligible:false});
+ expect(()=>applyGroupedReview(...args,worksheet,{...doc,batches:[{...batch,decisions:{...batch.decisions,decisions:approvals.slice(1)}}]})).toThrow('functionalWaveDecisionIncomplete');
+ expect(()=>applyGroupedReview(...args,worksheet,{...doc,batches:[{...batch,packageFingerprint:'stale'}]})).toThrow('functionalWaveDecisionWaveMismatch');
+ expect(()=>applyGroupedReview(...args,worksheet,{...doc,batches:[batch,batch]})).toThrow('functionalWaveDecisionWaveMismatch');
+ expect(()=>applyGroupedReview(f.snapshot,f.inventory,draft,result.selection,worksheet,doc)).toThrow('functionalWaveDecisionSourceMismatch');
+});

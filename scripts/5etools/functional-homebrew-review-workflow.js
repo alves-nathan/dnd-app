@@ -50,6 +50,14 @@ function applyStandaloneWaves(snapshot,inventory,draft,selection,worksheet,batch
  const result=applyReview(snapshot,inventory,draft,selection,worksheet,composed.decisionsDoc);
  return {...result,waveSummary:composed.summary};
 }
+function applyGroupedReview(snapshot,inventory,draft,selection,worksheet,doc){
+ const rebuilt=prepareReview(snapshot,inventory,draft,selection);
+ assert(digest(worksheet)===digest(rebuilt.worksheet),'functionalReviewWorksheetStale');
+ const {prepareGroupedReviewPackages,composeGroupedReviewDecisions}=require('./functional-homebrew-grouped-review');
+ const composed=composeGroupedReviewDecisions(draft,worksheet,prepareGroupedReviewPackages(draft,worksheet),doc,selection.homebrewReviewDecisions??[]);
+ const result=applyReview(snapshot,inventory,draft,selection,worksheet,composed.decisionsDoc);
+ return {...result,groupSummary:composed.summary};
+}
 function privateOutput(file,root,value){
  const parent=fs.realpathSync(path.dirname(path.resolve(file))),rel=path.relative(fs.realpathSync(root),parent);
  assert(rel&&(rel==='..'||rel.startsWith('..'+path.sep)||path.isAbsolute(rel)),'functionalReviewOutputMustBeOutsideRepository');
@@ -57,7 +65,7 @@ function privateOutput(file,root,value){
 }
 function run(args){
  const [mode,mainDir,brewDir,draftPath,selectionPath,...rest]=args;
- assert(['prepare','plan'].includes(mode)&&rest.length===1||['apply','apply-waves'].includes(mode)&&rest.length===3,'functionalReviewUsageInvalid');
+ assert(['prepare','plan'].includes(mode)&&rest.length===1||['apply','apply-waves','apply-groups'].includes(mode)&&rest.length===3,'functionalReviewUsageInvalid');
  const root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json'),read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
  const main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);verifyPinnedInputs(main,brew);
  const draft=read(draftPath),doc=read(selectionPath),selection=doc.selection??doc,inventory=buildInventory(main,brew,lock.asOf);
@@ -70,12 +78,13 @@ function run(args){
    const dependencyProposal=require('./functional-homebrew-dependency-proposal').prepareDependencyReviewProposal(draft,result.worksheet);
    const multiSourceProposal=require('./functional-homebrew-multisource-proposal').prepareMultiSourceReviewProposal(draft,result.worksheet);
    const standaloneWaves=require('./functional-homebrew-standalone-waves').prepareStandaloneReviewWaves(draft,result.worksheet);
-   privateOutput(rest[0],root,{...result,reviewQueue,dependencyProposal,multiSourceProposal,standaloneWaves});console.log(JSON.stringify({counts:result.worksheet.counts,reviewQueue:reviewQueue.summary,dependencyProposal:dependencyProposal.summary,multiSourceProposal:multiSourceProposal.summary,standaloneWaves:standaloneWaves.summary,executable:false}));
+   const groupedReview=require('./functional-homebrew-grouped-review').prepareGroupedReviewPackages(draft,result.worksheet);
+   privateOutput(rest[0],root,{...result,reviewQueue,dependencyProposal,multiSourceProposal,standaloneWaves,groupedReview});console.log(JSON.stringify({counts:result.worksheet.counts,reviewQueue:reviewQueue.summary,dependencyProposal:dependencyProposal.summary,multiSourceProposal:multiSourceProposal.summary,standaloneWaves:standaloneWaves.summary,groupedReview:groupedReview.summary,executable:false}));
   }else{privateOutput(rest[0],root,result);console.log(JSON.stringify({...result.worksheet.counts,executable:false}));}
  }else{
-  const worksheetDoc=read(rest[0]),apply=mode==='apply-waves'?applyStandaloneWaves:applyReview,result=apply(brew,inventory,draft,selection,worksheetDoc.worksheet??worksheetDoc,read(rest[1]));
-  privateOutput(rest[2],root,result);console.log(JSON.stringify({...result.reviewSummary,...(result.waveSummary?{waves:result.waveSummary}:{})}));
+  const worksheetDoc=read(rest[0]),apply=mode==='apply-waves'?applyStandaloneWaves:mode==='apply-groups'?applyGroupedReview:applyReview,result=apply(brew,inventory,draft,selection,worksheetDoc.worksheet??worksheetDoc,read(rest[1]));
+  privateOutput(rest[2],root,result);console.log(JSON.stringify({...result.reviewSummary,...(result.waveSummary?{waves:result.waveSummary}:{}),...(result.groupSummary?{groups:result.groupSummary}:{})}));
  }
 }
-module.exports={prepareReview,applyReview,applyStandaloneWaves,privateOutput};
+module.exports={prepareReview,applyReview,applyStandaloneWaves,applyGroupedReview,privateOutput};
 if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalReviewFailed');process.exitCode=1;}}

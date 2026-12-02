@@ -28,6 +28,12 @@ function composeStandaloneWaveDecisions(draft,worksheet,proposal,batchDoc,priorD
  const {fingerprint,...body}=proposal;
  assert(proposal.schemaVersion==='dnd-upstream-standalone-review-waves.v1'&&proposal.approval===false&&proposal.executable===false&&digest(body)===fingerprint&&proposal.bindings.corpus===draft.fingerprint&&proposal.bindings.worksheet===worksheet.fingerprint&&digest(proposal.commits)===digest(draft.commits),'functionalWaveDecisionProposalMismatch');
  assert(batchDoc?.schemaVersion==='dnd-upstream-standalone-wave-decisions.v1'&&batchDoc.proposalFingerprint===fingerprint&&Array.isArray(batchDoc.batches)&&batchDoc.batches.length>0&&Array.isArray(priorDecisions),'functionalWaveDecisionDocumentInvalid');
+ return composeReviewBatches(draft,worksheet,batchDoc.batches,priorDecisions,batch=>{
+  const wave=proposal.waves.find(w=>w.editionCandidate===batch?.editionCandidate&&w.ordinal===batch?.ordinal);
+  return wave&&wave.fingerprint===batch.waveFingerprint?{key:JSON.stringify([wave.editionCandidate,wave.ordinal]),members:wave.members,editionCandidate:wave.editionCandidate,decisionsTemplate:wave.decisionsTemplate}:null;
+ });
+}
+function composeReviewBatches(draft,worksheet,batches,priorDecisions,resolveBatch){
  const template=buildDecisionTemplate(draft,worksheet),allowed=new Map(template.decisions.map(d=>[d.sourceId,d]));
  const combined=new Map(),priorIds=new Set(),seenWaves=new Set(),seenSources=new Set();
  for(const d of priorDecisions){
@@ -35,10 +41,9 @@ function composeStandaloneWaveDecisions(draft,worksheet,proposal,batchDoc,priorD
   combined.set(d.sourceId,d);priorIds.add(d.sourceId);
  }
  let reviewed=0,approved=0,declined=0;
- for(const batch of batchDoc.batches){
-  const wave=proposal.waves.find(w=>w.editionCandidate===batch?.editionCandidate&&w.ordinal===batch?.ordinal);
-  const key=JSON.stringify([batch?.editionCandidate,batch?.ordinal]);
-  assert(wave&&!seenWaves.has(key)&&wave.fingerprint===batch.waveFingerprint,'functionalWaveDecisionWaveMismatch');
+ for(const batch of batches){
+  const wave=resolveBatch(batch),key=wave?.key;
+  assert(wave&&!seenWaves.has(key),'functionalWaveDecisionWaveMismatch');
   seenWaves.add(key);
   const expected=buildDecisionTemplate(draft,worksheet,wave.members.map(m=>m.sourceId));
   assert(digest(wave.decisionsTemplate)===digest(expected),'functionalWaveDecisionTemplateMismatch');
@@ -57,4 +62,4 @@ function composeStandaloneWaveDecisions(draft,worksheet,proposal,batchDoc,priorD
  }
  return {decisionsDoc:{...template,decisions:[...combined.values()].sort((a,b)=>cmp(a.sourceId,b.sourceId))},summary:{waves:seenWaves.size,reviewed,approved,declined,priorApproved:priorIds.size,totalApproved:combined.size,complete:false,runtimeEligible:false,executable:false}};
 }
-module.exports={buildDecisionTemplate,decisionBindingMatches,composeStandaloneWaveDecisions};
+module.exports={buildDecisionTemplate,decisionBindingMatches,composeStandaloneWaveDecisions,composeReviewBatches};

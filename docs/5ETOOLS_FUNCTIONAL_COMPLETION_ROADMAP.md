@@ -801,3 +801,8 @@ Ver [5ETOOLS_FUNCTIONAL_CANONICAL_FALLBACK_REVIEW.md](5ETOOLS_FUNCTIONAL_CANONIC
 ## Handoff 19A.6r
 
 Ver [5ETOOLS_FUNCTIONAL_PRIVATE_WAVE_DECISIONS.md](5ETOOLS_FUNCTIONAL_PRIVATE_WAVE_DECISIONS.md). Fallback +492 refs, sem mudança mecânica; templates centralizados e apply-waves privado com decisões explícitas. Próxima 19A.6s: validar fluxo real e ampliar revisão em escala. Gate 19A aberto.
+
+
+## Handoff 19A.6s
+
+Ver [5ETOOLS_FUNCTIONAL_GROUPED_REVIEW_DECISIONS.md](5ETOOLS_FUNCTIONAL_GROUPED_REVIEW_DECISIONS.md). Pacotes completos por arquivo e composição pinned de ondas/grupos com paridade de decisões sintéticas, uma conversão. Próxima 19A.6t: aferir e preparar prontidão. Gate 19A aberto.
