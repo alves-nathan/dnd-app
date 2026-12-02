@@ -151,3 +151,36 @@ test('prioritizes complete dependency proposals by class workload without approv
  expect(prepareDependencyReviewProposal(draft,worksheet,[id('Q')],{maxFilesPerEra:1,maxRootRowsPerEra:5}).selected.map((v:any)=>v.selectionId)).toEqual([id('B')]);
  expect(()=>prepareDependencyReviewProposal(draft,worksheet,[id('NO')],budget)).toThrow('functionalDependencyReviewProposalPriorInvalid');
 });
+
+
+test('applies exact privately reviewed standalone waves via the canonical decision contract',()=>{
+ const f=fixture(),{applyStandaloneWaves}=require('../../scripts/5etools/functional-homebrew-review-workflow');
+ const {prepareStandaloneReviewWaves}=require('../../scripts/5etools/functional-homebrew-standalone-waves');
+ const {prepareDependencyReviewProposal}=require('../../scripts/5etools/functional-homebrew-dependency-proposal');
+ const {prepareMultiSourceReviewProposal}=require('../../scripts/5etools/functional-homebrew-multisource-proposal');
+ const {fingerprint,...body}=f.draft;
+ const draftBody={...body,sources:body.sources.map(s=>({...s,observations:{resolverRows:1,otherRootRows:0},coverage:{spell:{observed:1}}}))};
+ const draft={...draftBody,fingerprint:digest(draftBody)},selection={...f.selection,corpusFingerprint:draft.fingerprint};
+ const args=[f.snapshot,f.inventory,draft,selection],{worksheet,decisionsTemplate}=prepareReview(...args);
+ const proposal=prepareStandaloneReviewWaves(draft,worksheet),wave=proposal.waves[0];
+ expect(wave.decisionsTemplate).toEqual(decisionsTemplate);
+ for(const p of [prepareDependencyReviewProposal(draft,worksheet),prepareMultiSourceReviewProposal(draft,worksheet)])expect(applyReview(...args,worksheet,p.decisionsTemplate).reviewSummary.approved).toBe(0);
+ const batch={editionCandidate:wave.editionCandidate,ordinal:wave.ordinal,waveFingerprint:wave.fingerprint,decisions:wave.decisionsTemplate};
+ const doc={schemaVersion:'dnd-upstream-standalone-wave-decisions.v1',proposalFingerprint:proposal.fingerprint,batches:[batch]};
+ expect(()=>applyStandaloneWaves(...args,worksheet,doc)).toThrow('functionalWaveDecisionEvidenceRequired');
+ const approval={...wave.decisionsTemplate.decisions[0],approved:true,reviewer:'fixture',evidence:'fixture',classification:'third-party',rulesEra:'2024'};
+ const approvedBatch={...batch,decisions:{...batch.decisions,decisions:[approval]}},approvedDoc={...doc,batches:[approvedBatch]};
+ const result=applyStandaloneWaves(...args,worksheet,approvedDoc);
+ expect(result.selection.homebrewReviewDecisions).toEqual([approval]);
+ expect(result.waveSummary).toMatchObject({waves:1,reviewed:1,approved:1,declined:0,priorApproved:0,totalApproved:1,complete:false,runtimeEligible:false});
+ expect(result.reviewSummary.approved).toBe(1);
+ expect(()=>applyStandaloneWaves(...args,worksheet,{...approvedDoc,batches:[approvedBatch,approvedBatch]})).toThrow('functionalWaveDecisionWaveMismatch');
+ expect(()=>applyStandaloneWaves(...args,worksheet,{...approvedDoc,proposalFingerprint:'stale'})).toThrow('functionalWaveDecisionDocumentInvalid');
+ expect(()=>applyStandaloneWaves(...args,worksheet,{...approvedDoc,batches:[{...approvedBatch,decisions:{...batch.decisions,decisions:[]}}]})).toThrow('functionalWaveDecisionIncomplete');
+ expect(()=>applyStandaloneWaves(...args,worksheet,{...approvedDoc,batches:[{...approvedBatch,decisions:{...batch.decisions,decisions:[{...approval,rulesEra:'2014'}]}}]})).toThrow('functionalWaveDecisionClassificationMismatch');
+ expect(()=>applyStandaloneWaves(f.snapshot,f.inventory,draft,result.selection,worksheet,approvedDoc)).toThrow('functionalWaveDecisionSourceMismatch');
+ const declined={...wave.decisionsTemplate.decisions[0],reviewer:'fixture',evidence:'decline fixture'};
+ const rejected=applyStandaloneWaves(...args,worksheet,{...doc,batches:[{...batch,decisions:{...batch.decisions,decisions:[declined]}}]});
+ expect(rejected.selection.homebrewReviewDecisions).toEqual([]);
+ expect(rejected.waveSummary).toMatchObject({reviewed:1,approved:0,declined:1});
+});

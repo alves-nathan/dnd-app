@@ -6,6 +6,7 @@ const {digest}=require('./integrated-review');
 const {openSnapshot,buildInventory}=require('./inventory');
 const {verifyPinnedInputs,selectFunctionalCorpus}=require('./functional-corpus');
 const {inspectHomebrewSources,buildHomebrewReviewBindings}=require('./functional-homebrew-review');
+const {buildDecisionTemplate,decisionBindingMatches,composeStandaloneWaveDecisions}=require('./functional-homebrew-review-decisions');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const seal=b=>({...b,fingerprint:digest(b)});
 function context(snapshot,inventory,draft,selection){
@@ -19,7 +20,7 @@ function prepareReview(snapshot,inventory,draft,selection){
  const counts={selected:candidates.length,reviewRequired:candidates.filter(c=>c.status==='reviewRequired').length,identityPending:candidates.filter(c=>c.status==='identityPending').length};
  const worksheet=seal({schemaVersion:'dnd-upstream-functional-review-worksheet.v1',commits:draft.commits,corpusFingerprint:draft.fingerprint,scopeFingerprint:scope.fingerprint,candidates,counts,activation:'review-required',executable:false});
  // Entries start unapproved. Edition hint is not an editorial classification.
- const decisionsTemplate={schemaVersion:'dnd-upstream-functional-review-decisions.v1',worksheetFingerprint:worksheet.fingerprint,decisions:candidates.filter(c=>c.status==='reviewRequired').map(c=>({sourceId:c.sourceId,fingerprint:c.fingerprint,mainCommit:draft.commits.main,homebrewCommit:draft.commits.homebrew,approved:false,reviewer:'',evidence:'',classification:null,rulesEra:null,usagePolicy:'localReviewOnly'}))};
+ const decisionsTemplate=buildDecisionTemplate(draft,worksheet);
  return {worksheet,decisionsTemplate};
 }
 function applyReview(snapshot,inventory,draft,selection,worksheet,decisionsDoc){
@@ -30,13 +31,24 @@ function applyReview(snapshot,inventory,draft,selection,worksheet,decisionsDoc){
  const allowed=new Map(rebuilt.decisionsTemplate.decisions.map(d=>[d.sourceId,d])),seen=new Set(),approved=[];
  for(const d of decisionsDoc.decisions){
   const expected=allowed.get(d?.sourceId);
-  assert(expected&&!seen.has(d.sourceId)&&typeof d.approved==='boolean'&&d.fingerprint===expected.fingerprint&&d.mainCommit===expected.mainCommit&&d.homebrewCommit===expected.homebrewCommit&&d.usagePolicy===expected.usagePolicy,'functionalReviewDecisionBindingMismatch');
+  assert(decisionBindingMatches(d,expected)&&!seen.has(d.sourceId),'functionalReviewDecisionBindingMismatch');
   seen.add(d.sourceId);
   if(d.approved)approved.push(d);
  }
  approved.sort((a,b)=>a.sourceId<b.sourceId?-1:a.sourceId>b.sourceId?1:0);
  const bindings=buildHomebrewReviewBindings(snapshot,inventory,draft.commits,decisions,approved);
  return {selection:{...selection,homebrewReviewDecisions:approved},reviewSummary:{selected:worksheet.counts.selected,approved:bindings.size,identityPending:worksheet.counts.identityPending,awaitingReview:worksheet.counts.reviewRequired-bindings.size,scopeFingerprint:scope.fingerprint,activation:'review-required',executable:false}};
+}
+// Rebuild the private plan before composing waves; never trust a supplied
+// proposal or automatically carry over unvalidated approval.
+function applyStandaloneWaves(snapshot,inventory,draft,selection,worksheet,batchDoc){
+ const rebuilt=prepareReview(snapshot,inventory,draft,selection);
+ assert(digest(worksheet)===digest(rebuilt.worksheet),'functionalReviewWorksheetStale');
+ const proposal=require('./functional-homebrew-standalone-waves').prepareStandaloneReviewWaves(draft,worksheet);
+ const prior=selection.homebrewReviewDecisions??[];
+ const composed=composeStandaloneWaveDecisions(draft,worksheet,proposal,batchDoc,prior);
+ const result=applyReview(snapshot,inventory,draft,selection,worksheet,composed.decisionsDoc);
+ return {...result,waveSummary:composed.summary};
 }
 function privateOutput(file,root,value){
  const parent=fs.realpathSync(path.dirname(path.resolve(file))),rel=path.relative(fs.realpathSync(root),parent);
@@ -45,7 +57,7 @@ function privateOutput(file,root,value){
 }
 function run(args){
  const [mode,mainDir,brewDir,draftPath,selectionPath,...rest]=args;
- assert(['prepare','plan'].includes(mode)&&rest.length===1||mode==='apply'&&rest.length===3,'functionalReviewUsageInvalid');
+ assert(['prepare','plan'].includes(mode)&&rest.length===1||['apply','apply-waves'].includes(mode)&&rest.length===3,'functionalReviewUsageInvalid');
  const root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json'),read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
  const main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);verifyPinnedInputs(main,brew);
  const draft=read(draftPath),doc=read(selectionPath),selection=doc.selection??doc,inventory=buildInventory(main,brew,lock.asOf);
@@ -61,9 +73,9 @@ function run(args){
    privateOutput(rest[0],root,{...result,reviewQueue,dependencyProposal,multiSourceProposal,standaloneWaves});console.log(JSON.stringify({counts:result.worksheet.counts,reviewQueue:reviewQueue.summary,dependencyProposal:dependencyProposal.summary,multiSourceProposal:multiSourceProposal.summary,standaloneWaves:standaloneWaves.summary,executable:false}));
   }else{privateOutput(rest[0],root,result);console.log(JSON.stringify({...result.worksheet.counts,executable:false}));}
  }else{
-  const worksheetDoc=read(rest[0]),result=applyReview(brew,inventory,draft,selection,worksheetDoc.worksheet??worksheetDoc,read(rest[1]));
-  privateOutput(rest[2],root,result);console.log(JSON.stringify(result.reviewSummary));
+  const worksheetDoc=read(rest[0]),apply=mode==='apply-waves'?applyStandaloneWaves:applyReview,result=apply(brew,inventory,draft,selection,worksheetDoc.worksheet??worksheetDoc,read(rest[1]));
+  privateOutput(rest[2],root,result);console.log(JSON.stringify({...result.reviewSummary,...(result.waveSummary?{waves:result.waveSummary}:{})}));
  }
 }
-module.exports={prepareReview,applyReview,privateOutput};
+module.exports={prepareReview,applyReview,applyStandaloneWaves,privateOutput};
 if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalReviewFailed');process.exitCode=1;}}

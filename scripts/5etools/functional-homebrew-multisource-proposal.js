@@ -2,6 +2,7 @@
 // Atomic review proposals for complete, independently qualified multifile
 // declarations. No automatic approval, edition assignment or shared owner.
 const {digest}=require('./integrated-review');
+const {buildDecisionTemplate}=require('./functional-homebrew-review-decisions');
 const {buildHomebrewReviewQueue}=require('./functional-homebrew-review-queue');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 function prepareMultiSourceReviewProposal(draft,worksheet,priorIds=[],{maxFilesPerEra=8,maxRootRowsPerEra=1500}={}){
@@ -26,8 +27,7 @@ function prepareMultiSourceReviewProposal(draft,worksheet,priorIds=[],{maxFilesP
   selected.push(...members);t.selectedFiles++;t.selectedSources+=members.length;t.rootRows+=g.rootRows;t.classRows+=g.classRows;
  }
  assert(new Set(selected.map(m=>m.selectionId)).size===selected.length&&new Set(selected.map(m=>m.sourceId)).size===selected.length&&Object.values(byEra).every(t=>t.selectedFiles<=maxFilesPerEra&&t.rootRows<=maxRootRowsPerEra),'functionalMultiSourceProposalCoverageMismatch');
- const decisions=selected.map(s=>({sourceId:s.sourceId,fingerprint:s.sourceFingerprint,mainCommit:draft.commits.main,homebrewCommit:draft.commits.homebrew,approved:false,reviewer:'',evidence:'',classification:null,rulesEra:null,usagePolicy:'localReviewOnly'}));
- const body={schemaVersion:'dnd-upstream-multisource-review-proposal.v1',commits:draft.commits,bindings:{corpus:draft.fingerprint,worksheet:worksheet.fingerprint,queue:queue.fingerprint},priorSelectionIds:[...prior].sort(),selected,groups,decisionsTemplate:{schemaVersion:'dnd-upstream-functional-review-decisions.v1',worksheetFingerprint:worksheet.fingerprint,decisions},summary:{byEra,additionalSources:selected.length,additionalFiles:groups.length,maxFilesPerEra,maxRootRowsPerEra},scope:'privateMultiSourceReviewProposalOnly',approval:false,complete:false,runtimeEligible:false,executable:false};
+ const body={schemaVersion:'dnd-upstream-multisource-review-proposal.v1',commits:draft.commits,bindings:{corpus:draft.fingerprint,worksheet:worksheet.fingerprint,queue:queue.fingerprint},priorSelectionIds:[...prior].sort(),selected,groups,decisionsTemplate:buildDecisionTemplate(draft,worksheet,selected.map(s=>s.sourceId)),summary:{byEra,additionalSources:selected.length,additionalFiles:groups.length,maxFilesPerEra,maxRootRowsPerEra},scope:'privateMultiSourceReviewProposalOnly',approval:false,complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};
 }
 module.exports={prepareMultiSourceReviewProposal};

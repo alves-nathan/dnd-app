@@ -2,6 +2,7 @@
 // Partition the entire remaining independent review route, not just a
 // repeatedly enlarged prefix. Proposals remain unapproved and private.
 const {digest}=require('./integrated-review');
+const {buildDecisionTemplate}=require('./functional-homebrew-review-decisions');
 const {buildHomebrewReviewQueue}=require('./functional-homebrew-review-queue');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
@@ -26,8 +27,7 @@ function prepareStandaloneReviewWaves(draft,worksheet,priorIds=[],{maxSourcesPer
    stats.scheduledSources++;stats.scheduledRootRows+=g.rootRows;
   }
   for(const [index,b] of buckets.entries()){
-   const decisions=b.members.map(m=>({sourceId:m.sourceId,fingerprint:m.sourceFingerprint,mainCommit:draft.commits.main,homebrewCommit:draft.commits.homebrew,approved:false,reviewer:'',evidence:'',classification:null,rulesEra:null,usagePolicy:'localReviewOnly'}));
-   const body={...b,ordinal:index+1,decisionsTemplate:{schemaVersion:'dnd-upstream-functional-review-decisions.v1',worksheetFingerprint:worksheet.fingerprint,decisions},approval:false,runtimeEligible:false,executable:false};
+   const body={...b,ordinal:index+1,decisionsTemplate:buildDecisionTemplate(draft,worksheet,b.members.map(m=>m.sourceId)),approval:false,runtimeEligible:false,executable:false};
    waves.push({...body,fingerprint:digest(body)});
   }
   if(buckets.length){selected.push(...buckets[0].members);stats.firstWaveSources=buckets[0].members.length;stats.firstWaveRootRows=buckets[0].rootRows;}

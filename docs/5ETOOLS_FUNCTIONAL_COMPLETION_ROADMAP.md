@@ -796,3 +796,8 @@ Ver [5ETOOLS_FUNCTIONAL_UNLISTED_SPELL_REVIEW.md](5ETOOLS_FUNCTIONAL_UNLISTED_SP
 ## Handoff 19A.6q
 
 Ver [5ETOOLS_FUNCTIONAL_CANONICAL_FALLBACK_REVIEW.md](5ETOOLS_FUNCTIONAL_CANONICAL_FALLBACK_REVIEW.md). 303 spells recuperadas globalmente, 33 na onda 2; fallback consultável para raízes canônicas vinculadas sem saída, mantém homebrewPending. Próxima 19A.6r: aferição e execução privada de ondas. Gate 19A aberto.
+
+
+## Handoff 19A.6r
+
+Ver [5ETOOLS_FUNCTIONAL_PRIVATE_WAVE_DECISIONS.md](5ETOOLS_FUNCTIONAL_PRIVATE_WAVE_DECISIONS.md). Fallback +492 refs, sem mudança mecânica; templates centralizados e apply-waves privado com decisões explícitas. Próxima 19A.6s: validar fluxo real e ampliar revisão em escala. Gate 19A aberto.
