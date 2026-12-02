@@ -21,16 +21,22 @@ const objectRules=new Map([
 ]);
 const rec=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const text=v=>typeof v==='string'&&v.trim().length>0;
+const relativePath=p=>text(p)&&!p.includes(String.fromCharCode(92))&&p.split('/').every(v=>v&&v!=='.'&&v!=='..');
+function isBrewContentPath(p){
+ if(!relativePath(p))return false;
+ const parts=p.split('/'),first=parts[0],last=parts[parts.length-1];
+ return parts.length>1&&!first.startsWith('_')&&last.length>5&&last.endsWith('.json');
+}
 function isBrewSupportCandidate(r){
  return r.origin==='homebrew'&&r.sourceId===JSON.stringify(['homebrew',null])&&r.attribution==='unattributed'&&r.disposition==='sharedSupportPending'&&r.lane==='supportMetadata'&&r.rootArray===false&&r.index===null&&
-  (r.path==='_generated/index-sources.json'||r.kind==='_meta'&&/^[^_/][^/]*\\/.+\\.json$/.test(r.path));
+  (r.path==='_generated/index-sources.json'||r.kind==='_meta'&&isBrewContentPath(r.path));
 }
 // Validate the exact observed support role, never the correctness of its
 // ownership, aliases, dependency targets or editorial declarations.
 function classifyNeutralSupport(r,value,snapshot){
  if(isBrewSupportCandidate(r)){
   if(r.path==='_generated/index-sources.json'){
-   return text(r.kind)&&r.kind.trim()===r.kind&&text(value)&&!value.startsWith('/')&&!value.includes('\\\\')&&value.split('/').every(s=>s&&s!=='.'&&s!=='..')&&snapshot?.files.has(value)?'homebrewSourceIndexSupport':null;
+   return text(r.kind)&&r.kind.trim()===r.kind&&relativePath(value)&&snapshot?.files.has(value)?'homebrewSourceIndexSupport':null;
   }
   return rec(value)&&Array.isArray(value.sources)&&value.sources.length>0&&value.sources.every(s=>rec(s)&&text(s.json)&&s.json.trim()===s.json)?'homebrewSharedDeclarationSupport':null;
  }

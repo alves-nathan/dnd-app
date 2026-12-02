@@ -583,7 +583,6 @@ test('isolated physical source never becomes a canonical or definition endpoint'
 
 test('classifies exact unowned Homebrew index and declaration support without assigning ownership',()=>{
  const {classifyNeutralSupport,buildNeutralSupportEvidence}=require('../../scripts/5etools/functional-neutral-support-evidence');
- const {buildUnattributedEvidence}=require('../../scripts/5etools/functional-unattributed-evidence');
  const {prepareNeutralDisposition}=require('../../scripts/5etools/functional-neutral-support-disposition');
  const {plan,inputs}=fixture(),blob='e'.repeat(40),file='spell/shared.json',index='_generated/index-sources.json';
  const meta={sources:[{json:'A',full:'A'},{json:'B',full:'B'}],edition:'classic',dependencies:{spell:['PHB']}};
@@ -596,6 +595,14 @@ test('classifies exact unowned Homebrew index and declaration support without as
  const snapshots={homebrew};
  expect(classifyNeutralSupport(added[0],file,homebrew)).toBe('homebrewSourceIndexSupport');
  expect(classifyNeutralSupport(added[1],data[index].B,homebrew)).toBeNull();
+ const invalidPaths=['/spell/shared.json','spell/../shared.json','spell//shared.json','spell'+String.fromCharCode(92)+'shared.json'];
+ for(const invalid of invalidPaths){
+  const snapshot={...homebrew,files:new Map([...homebrew.files,[invalid,blob]])};
+  expect(classifyNeutralSupport(added[0],invalid,snapshot)).toBeNull();
+  expect(classifyNeutralSupport({...added[2],path:invalid},meta,snapshot)).toBeNull();
+ }
+ expect(classifyNeutralSupport({...added[2],path:'_generated/shared.json'},meta,homebrew)).toBeNull();
+ expect(classifyNeutralSupport({...added[2],path:'shared.json'},meta,homebrew)).toBeNull();
  expect(classifyNeutralSupport(added[2],meta,homebrew)).toBe('homebrewSharedDeclarationSupport');
  expect(classifyNeutralSupport(added[2],{sources:[{json:''}]},homebrew)).toBeNull();
  expect(classifyNeutralSupport({...added[2],sourceId:JSON.stringify(['homebrew','A'])},meta,homebrew)).toBeNull();
