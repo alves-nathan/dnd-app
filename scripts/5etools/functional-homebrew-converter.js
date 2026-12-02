@@ -85,7 +85,7 @@ function spellReview(item,edges){
  access.links=links;
  return [...codes].sort(cmp);
 }
-function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence}={}){
+function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeReview}={}){
  const e=raw.entity;
  if(['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k)))fail('copyOrVariantPending');
  const publication=directPublicationEvidence(raw,row,copyEvidence,'homebrewItemPublicationStructurePending');
@@ -99,30 +99,35 @@ function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence}={}){
  const unknown=e.rarity==='unknown'&&knownType&&!magicEvidence&&e.mundane!==false;
  const magical=magicalRarities.has(e.rarity)||e.rarity===undefined&&magicEvidence;
  if((mundane||unknown)&&magicEvidence||magical&&e.mundane===true||e.weapon===true&&e.armor===true)fail('homebrewItemClassificationConflict');
- let item;
+ let item,customType;
  if(mundane||unknown){
   // A legacy unqualified type uses the canonical PHB default only for
   // reviewed classic records; other editions require an explicit UID.
   if(!knownType||type.length===1&&source.rulesEra!=='2014'){
    const reason=!typeKey||type.some(v=>!v.trim())?'homebrewItemTypeUidPending':type.length===1&&source.rulesEra!=='2014'?'homebrewItemTypeEditionPending':defs.types.has(typeKey)?'homebrewItemTypeAmbiguousPending':'homebrewItemTypeDefinitionPending';
-   throw Object.assign(Error('homebrewItemTypePending'),{code:'homebrewItemTypePending',typeDiagnostic:reason});
+   const custom=reason==='homebrewItemTypeDefinitionPending'&&mundane&&customTypeReview?customTypeReview(raw,row,copyEvidence,source.rulesEra):null;
+   if(!custom?.evidence)throw Object.assign(Error('homebrewItemTypePending'),{code:'homebrewItemTypePending',typeDiagnostic:reason,customTypeDiagnostic:custom?.reason});
+   customType=custom;
   }
   if(kind==='weapon'&&!['M','R'].includes(type[0])||kind==='armor'&&!['LA','MA','HA','S'].includes(type[0]))fail('homebrewItemClassificationConflict');
-  item=equipment.convertItem(raw,{entity:e,lineage:[]},source,defs,commit,{functional:true});
+  item=equipment.convertItem(raw,{entity:e,lineage:[]},source,customType?{...defs,types:new Map([[customType.key,customType.value]])}:defs,commit,{functional:true});
+  if(customType&&(item.kind!=='equipment'||item.payload.equipmentCategory!==customType.value.name||item.payload.mechanics.typeReference?.resolved!==true))fail('homebrewItemTypeCustomProjectionPending');
  }else if(magical&&raw.kind==='item')item=magic.convert(raw,e,source,defs,commit);
  else fail('homebrewItemClassificationPending');
  item.id=physicalCandidateId(raw);
  item.precedence={relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[],basis:'homebrewEditorialReviewPending'};
  item.provenance={...item.provenance,origin:'homebrew',repository:'TheGiddyLimit/homebrew',commit,resolverVersion:'19A.3c.2'};
- item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked',...(unknown?['unknownItemRarityPending']:[])])].sort(cmp),
+ item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked',...(unknown?['unknownItemRarityPending']:[]),...(customType?['homebrewCustomItemTypeReviewPending']:[])])].sort(cmp),
   homebrewPolicy:{sourceId:s.id,sourceFingerprint:s.fingerprint,classification:s.classification,classificationProvisional:false,distribution:'blocked',activation:'review-required'},
   ...(publication?{homebrewItemPublicationReview:publication}:{}),
+  ...(customType?{homebrewCustomItemTypeReview:customType.evidence}:{}),
   homebrewItemClassification:{basis:unknown?'typedUnknownMundaneReview':mundane?'explicitMundane':'explicitMagicalEvidence',kind:item.kind,activation:'review-required'}};
  return item;
 }
 function itemReview(item,edges){
  const raw=item.payload.mechanics.upstreamItem,notes=item.metadata.reviewCodes,codes=new Set();
  if(item.metadata.homebrewItemPublicationReview)codes.add('homebrewItemPublicationRelationshipPending');
+ if(item.metadata.homebrewCustomItemTypeReview)codes.add('homebrewCustomItemTypeReviewPending');
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,
   ...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.targetId&&e.status==='resolvedIdentity'?{targetId:e.targetId}:{}),activation:'review-required'}));
  if(item.kind==='magicItem'||notes.some(n=>['unknownItemRarityPending','weaponUsageReviewRequired','propertyReferencePending','masteryReferencePending','conditionalMasteryPending','ammunitionReferencePending','baseEquipmentPending','heavyArmorNegativeDexRuntimeReview'].includes(n))||
@@ -223,6 +228,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    if(defs[spec[0]].has(k))defs[spec[0]].set(k,null);
   }
  }
+ const customTypeReview=require('./functional-homebrew-custom-item-types').createCustomItemTypeReview(records,rows,dependencyScope);
  const copyResolver=createApprovedCopyResolver(records,rows,manifest,dependencyScope,mainIndex,plan.commits);
  const used=new Set(mainItems.map(i=>i.id)),groups=new Map(),emitted=[];
  const graph=buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKeys,manifest,scope:dependencyScope,mainItems,commit:brew.commit,validate});
@@ -284,7 +290,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    const isFeature=featureKinds.has(raw.kind),isItem=itemKinds.has(raw.kind),isOrigin=originKinds.has(raw.kind),isCreature=raw.kind==='monster';
    const resolved=isOrigin?{entity:raw.entity,lineage:[]}:copyResolver.resolve(raw),projection={...raw,entity:resolved.entity};
    if(raw.kind==='subrace'&&!subraceParentIndex)subraceParentIndex=createReferenceIndex(records,[...mainItems,...emitted.map(e=>e.item)]);
-   const item=isCreature?creatureProjection(raw,resolved,s,declaration.metadata,brew.commit):isOrigin?originProjection(raw,s,declaration.metadata,brew.commit,{row,records,items:[...mainItems,...emitted.map(e=>e.item)],scope:dependencyScope,rows,commits:plan.commits,byCoordinate,parentKeys,parentIndex:subraceParentIndex}):isFeature?featureProjection(projection,s,declaration.metadata,brew.commit,{row,copyEvidence:resolved.copyEvidence}):isItem?itemProjection(projection,s,declaration.metadata,defs,brew.commit,{row,copyEvidence:resolved.copyEvidence}):spellProjection(projection,s,declaration.metadata,index,brew.commit,resolved.copyEvidence,row);
+   const item=isCreature?creatureProjection(raw,resolved,s,declaration.metadata,brew.commit):isOrigin?originProjection(raw,s,declaration.metadata,brew.commit,{row,records,items:[...mainItems,...emitted.map(e=>e.item)],scope:dependencyScope,rows,commits:plan.commits,byCoordinate,parentKeys,parentIndex:subraceParentIndex}):isFeature?featureProjection(projection,s,declaration.metadata,brew.commit,{row,copyEvidence:resolved.copyEvidence}):isItem?itemProjection(projection,s,declaration.metadata,defs,brew.commit,{row,copyEvidence:resolved.copyEvidence,customTypeReview}):spellProjection(projection,s,declaration.metadata,index,brew.commit,resolved.copyEvidence,row);
    if(resolved.copyEvidence){item.provenance.lineage=resolved.lineage;item.metadata.homebrewCopyReview=resolved.copyEvidence;}
    const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
    // Review links after all approved canonical candidates have staged.
@@ -299,6 +305,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    emitted.push({row,item,isFeature,isItem,isOrigin,isCreature,dependency});
   }catch(e){diagnostic(row,e.code||'homebrewConversionPending');
    if(e.code==='homebrewItemTypePending'&&e.typeDiagnostic)diagnostic(row,e.typeDiagnostic,false);
+   if(e.code==='homebrewItemTypePending'&&e.customTypeDiagnostic)diagnostic(row,e.customTypeDiagnostic,false);
    const projectionDiagnostic=require('./functional-creature-projection-diagnostics').safeProjectionDiagnostic(e.projectionDiagnostic);
    if(projectionDiagnostic)result.diagnostics.at(-1).projectionDiagnostic=projectionDiagnostic;
   }

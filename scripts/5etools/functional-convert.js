@@ -29,7 +29,7 @@ const deferredReviewOwners=Object.freeze({
  itemKindProjectionPending:'19A',
  homebrewFeaturePrerequisiteReviewPending:'19C/19D',homebrewFeatureGrantReviewPending:'19C/19D',
  homebrewItemPublicationRelationshipPending:'19D',homebrewSpellPublicationRelationshipPending:'19D',homebrewFeaturePublicationRelationshipPending:'19D',homebrewOptionalFeatureTypeReviewPending:'19C/19D',homebrewOptionalFeatureOwnerPending:'19D',homebrewOptionalFeatureOwnerContextReviewPending:'19D',homebrewOptionalFeatureSelectorCandidatePending:'19C/19D',homebrewFeatureReferencePending:'19A.3/19D',
- homebrewItemMechanicsReviewPending:'19C/19D',homebrewItemReferencePending:'19A.3/19D',
+ homebrewCustomItemTypeReviewPending:'19C/19D',homebrewItemMechanicsReviewPending:'19C/19D',homebrewItemReferencePending:'19A.3/19D',
  homebrewSpellAccessReviewPending:'19C/19D',homebrewSpellReferencePending:'19A.3/19D',
  homebrewIncludeCollectionReviewPending:'19D',homebrewDependencyDefinitionReviewPending:'19C/19D',homebrewDependencyMaterializationPending:'19A.3/19D',homebrewDependencyEndpointsReviewPending:'19C/19D',homebrewCopySemanticsReviewPending:'19C/19D',homebrewVariantSemanticsReviewPending:'19C/19D',
  homebrewClassPublicationRelationshipPending:'19D',homebrewClassGraphReviewPending:'19C/19D',homebrewClassReferencePending:'19A.3/19D',homebrewOriginPublicationRelationshipPending:'19D',homebrewOriginSemanticsReviewPending:'19C/19D',homebrewOriginReferencePending:'19A.3/19D',
@@ -117,6 +117,10 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
  assert(!preservePhysicalFallback||referencePacks!==null,'functionalPhysicalFallbackReferenceMissing');
  const referenceOutputs=referencePacks===null?new Map():validateReferencePacks(plan,referencePacks,{fallbackCoordinates});
  const references=referencePacks??[];
+ for(const pack of packs)for(const item of pack.items)if(item.metadata?.homebrewCustomItemTypeReview||item.metadata?.reviewCodes?.includes('homebrewCustomItemTypeReviewPending')){
+  const p=item.provenance,r=rows.get(coord('homebrew',p.path,JSON.parse(p.entityKey)[0],p.index));
+  assert(require('./functional-homebrew-custom-item-types').verifyCustomItemTypeOutput(r,item,rows,referencePacks===null?null:referenceOutputs),'functionalHomebrewCustomItemTypeEvidenceMismatch');
+ }
  // Refine only after reference records have been independently input-bound.
  // Recompute canonical fingerprints before staging/ledger export, without
  // mutating the input runs. Do not remove a row-level blocker if any of its

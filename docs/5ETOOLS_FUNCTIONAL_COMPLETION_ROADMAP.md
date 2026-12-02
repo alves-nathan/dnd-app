@@ -781,3 +781,8 @@ Ver [5ETOOLS_FUNCTIONAL_CLASS_PUBLICATION_REVIEW.md](5ETOOLS_FUNCTIONAL_CLASS_PU
 ## Handoff 19A.6n
 
 Ver [5ETOOLS_FUNCTIONAL_ORIGIN_PUBLICATION_REVIEW.md](5ETOOLS_FUNCTIONAL_ORIGIN_PUBLICATION_REVIEW.md). Onda 2: 677→206 outputless, classes recuperadas; evidência editorial de origins e diagnóstico item type. Próxima 19A.6o: aferição e definições. Gate 19A aberto.
+
+
+## Handoff 19A.6o
+
+Ver [5ETOOLS_FUNCTIONAL_CUSTOM_ITEM_TYPE_REVIEW.md](5ETOOLS_FUNCTIONAL_CUSTOM_ITEM_TYPE_REVIEW.md). Onda 2: 206→166 outputless, 40 origins recuperados; qualificação restrita de tipos custom e diagnóstico residual. Próxima 19A.6p: aferir e priorizar bloqueios restantes. Gate 19A aberto.

@@ -749,3 +749,28 @@ test('distinguishes unresolved item type definition and malformed UID without de
  expect(r.result.packs.flatMap((p:any)=>p.items).some((i:any)=>values.some(e=>e.name===i.name))).toBe(false);
  expect(r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'item',index:0,code:'homebrewItemTypePending'}),expect.objectContaining({kind:'item',index:0,code:'homebrewItemTypeDefinitionPending'}),expect.objectContaining({kind:'item',index:1,code:'homebrewItemTypeUidPending'})]));
 });
+
+
+test('uses a qualified local item type only as a generic equipment category and preserves its reference',()=>{
+ const f=fixture(),base=f.body.rows[0],definition={name:'Custom Category',abbreviation:'CUSTOM',source:'FIX',entries:['Fixture.']};
+ const gear={name:'Custom Gear',source:'FIX',rarity:'none',type:'CUSTOM|FIX',value:150};
+ const weapon={...gear,name:'Custom Weapon',weapon:true};
+ f.brewData[path].itemType=[definition];f.brewData[path].item=[gear,weapon];
+ const rows=[...f.body.rows,{...base,kind:'itemType',valueFingerprint:digest(definition)},... [gear,weapon].map((e,index)=>({...base,kind:'item',index,valueFingerprint:digest(e)}))];
+ const body={...f.body,rows},plan={...body,fingerprint:digest(body)};
+ const {buildReferencePacks}=require('../../scripts/5etools/functional-reference-pack');
+ const refs=buildReferencePacks(plan,rows.map(r=>({descriptor:r,value:f.brewData[r.path][r.kind][r.index]})));
+ const run=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3),result=assembleReviewConversion(plan,[run],stageImportV3,refs);
+ const items=result.packs.flatMap((p:any)=>p.items),i=items.find((v:any)=>v.name===gear.name);
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ expect(i).toMatchObject({kind:'equipment',payload:{equipmentCategory:definition.name,mechanics:{upstreamItem:gear,typeReference:{uid:gear.type,resolved:true}}},metadata:{homebrewCustomItemTypeReview:{status:'customDefinitionCategoryReview',definition:{inputFingerprint:digest(definition),value:definition},classification:'genericEquipmentOnly',runtimeEligible:false}}});
+ expect(i.metadata.reviewCodes).toContain('homebrewCustomItemTypeReviewPending');
+ expect(items.some((v:any)=>v.name===weapon.name)).toBe(false);
+ expect(result.manifest.ledger.find((v:any)=>JSON.parse(v.coordinate)[2]==='itemType')).toMatchObject({status:'definitionSupportReview',referenceOutput:{usage:'definitionSupport'}});
+ const tampered=JSON.parse(JSON.stringify(run));
+ delete tampered.result.packs.flatMap((p:any)=>p.items).find((v:any)=>v.name===gear.name).metadata.homebrewCustomItemTypeReview;
+ expect(()=>assembleReviewConversion(plan,[tampered],stageImportV3,refs)).toThrow('functionalHomebrewCustomItemTypeEvidenceMismatch');
+ const excludedBody={...body,rows:rows.map(r=>r.kind==='itemType'?{...r,disposition:'excluded'}:r)};
+ const excluded=collectFunctionalHomebrew(f.main,f.brew,{...excludedBody,fingerprint:digest(excludedBody)},[],stageImportV3);
+ expect(excluded.result.packs.flatMap((p:any)=>p.items).some((v:any)=>v.name===gear.name)).toBe(false);
+});
