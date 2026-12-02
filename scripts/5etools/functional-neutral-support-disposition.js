@@ -24,7 +24,11 @@ const roles={
  changelogTechnicalSupport:'technicalEvidence',
  lifeTrinketSupport:'mechanicalSupport',
  creatureFeatureParameterSupport:'mechanicalSupport',
- dmScreenIndexSupport:'dependencySupport'
+ dmScreenIndexSupport:'dependencySupport',
+ mainFileIndexSupport:'dependencySupport',
+ mainSubclassLookupSupport:'dependencySupport',
+ mainSpellAccessLookupSupport:'dependencySupport',
+ dmScreenMetadataSupport:'publicationSupport'
 };
 function prepareNeutralDisposition(plan,manifest,snapshots,evidence){
  const rebuilt=buildNeutralSupportEvidence(plan,manifest,snapshots);

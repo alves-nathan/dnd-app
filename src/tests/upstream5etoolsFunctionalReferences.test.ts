@@ -685,3 +685,40 @@ test('classifies observed source-neutral Main collections by exact path, lane an
  files['data/life.json'].lifeTrinket[0]='Tampered';
  expect(()=>buildNeutralSupportEvidence(next,result.manifest,snapshots)).toThrow('functionalNeutralSupportInputMismatch');
 });
+
+
+test('retains exact Main file indices and generated lookup evidence without inferring source or access',()=>{
+ const {classifyNeutralSupport,buildNeutralSupportEvidence}=require('../../scripts/5etools/functional-neutral-support-evidence');
+ const {buildUnattributedEvidence}=require('../../scripts/5etools/functional-unattributed-evidence');
+ const {prepareNeutralDisposition}=require('../../scripts/5etools/functional-neutral-support-disposition');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40),target='data/spells/spells-fixture.json';
+ const subclasses={Wizard:{FIX:{School:{name:'Fixture School',isReprinted:false}}}};
+ const spells={'fixture spell':{class:{FIX:{Wizard:true}}}};
+ const meta={name:{'1':'Fixture'},id:{'1':'fixture'},section:{'1':'Fixture section'}};
+ const data:Record<string,any>={'data/spells/index.json':{FIX:'spells-fixture.json'},'data/generated/gendata-subclass-lookup.json':{FIX:subclasses},'data/generated/gendata-spell-source-lookup.json':{fix:spells},'data/generated/bookref-dmscreen-index.json':{_meta:meta},'data/reference-fixture.json':{_meta:{sources:['Fixture']}}};
+ const snapshot={commit:commits.main,files:new Map([...Object.keys(data).map(p=>[p,p==='data/reference-fixture.json'?'d'.repeat(40):blob] as [string,string]),[target,blob]]),readJson:(p:string)=>data[p]};
+ const base={origin:'main',blob,index:null,rootArray:false,lane:'supportValue',sourceId:JSON.stringify(['main',null]),attribution:'unattributed',disposition:'sharedSupportPending'};
+ const extra=[['data/spells/index.json','FIX','spells-fixture.json','mainFileIndexSupport'],['data/generated/gendata-subclass-lookup.json','FIX',subclasses,'mainSubclassLookupSupport'],['data/generated/gendata-spell-source-lookup.json','fix',spells,'mainSpellAccessLookupSupport'],['data/generated/bookref-dmscreen-index.json','_meta',meta,'dmScreenMetadataSupport']] as const;
+ const rows=extra.map(([path,kind,value,category])=>{
+  const row={...base,path,kind,lane:kind==='_meta'?'supportMetadata':'supportValue',valueFingerprint:digest(value)};
+  expect(classifyNeutralSupport(row,value,snapshot)).toBe(category);
+  expect(classifyNeutralSupport({...row,sourceId:JSON.stringify(['main','FIX'])},value,snapshot)).toBeNull();
+  return row;
+ });
+ expect(classifyNeutralSupport(rows[0],'../spells-fixture.json',snapshot)).toBeNull();
+ expect(classifyNeutralSupport(rows[0],'spells-missing.json',snapshot)).toBeNull();
+ expect(classifyNeutralSupport(rows[1],{Wizard:{FIX:{School:{name:'Fixture',isReprinted:'false'}}}},snapshot)).toBeNull();
+ expect(classifyNeutralSupport(rows[2],{'fixture spell':{unknown:{FIX:{Wizard:true}}}},snapshot)).toBeNull();
+ expect(classifyNeutralSupport(rows[3],{...meta,section:{'0':'Fixture'}},snapshot)).toBeNull();
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...rows]},next={...extended,fingerprint:digest(extended)};
+ const result=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)),snapshots={main:snapshot};
+ const neutral=buildNeutralSupportEvidence(next,result.manifest,snapshots);
+ expect(neutral.summary).toMatchObject({preserved:4,byCategory:{mainFileIndexSupport:1,mainSubclassLookupSupport:1,mainSpellAccessLookupSupport:1,dmScreenMetadataSupport:1}});
+ expect(buildUnattributedEvidence(next,result.manifest,snapshots).summary.byClassification.classifiedNeutralSupport).toBe(4);
+ expect(result.manifest.counts.sharedSupportPending).toBe(5);
+ const prepared=prepareNeutralDisposition(next,result.manifest,snapshots,neutral);
+ expect(prepared.worksheet.candidates.every((g:any)=>!g.allowedDispositions.includes('retainTechnicalEvidence'))).toBe(true);
+ expect(prepared.worksheet.candidates.filter((g:any)=>g.role==='dependencySupport')).toHaveLength(3);
+ data['data/spells/index.json'].FIX='spells-missing.json';
+ expect(()=>buildNeutralSupportEvidence(next,result.manifest,snapshots)).toThrow('functionalNeutralSupportInputMismatch');
+});

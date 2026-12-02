@@ -846,3 +846,8 @@ Ver [5ETOOLS_FUNCTIONAL_NEUTRAL_SUPPORT_BATCHES.md](5ETOOLS_FUNCTIONAL_NEUTRAL_S
 ## Handoff 19A.7a
 
 Ver [5ETOOLS_FUNCTIONAL_MAIN_RESIDUAL_COLLECTIONS.md](5ETOOLS_FUNCTIONAL_MAIN_RESIDUAL_COLLECTIONS.md). Quatro estruturas Main somam 825 registros sem source; classificação exata e ensaio de paridade dos lotes. Próxima 19A.7b: aferir e investigar outros suportes. Gate 19A aberto.
+
+
+## Handoff 19A.7b
+
+Ver [5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_SUPPORT.md](5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_SUPPORT.md). 5323/5778 classificados e 15 lotes equivalentes a 4429 grupos confirmados. Índices Main classificados com contrato estrito. Próxima 19A.7c: metadata residual e aferição conjunta. Gate 19A aberto.

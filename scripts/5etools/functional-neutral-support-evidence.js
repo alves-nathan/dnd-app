@@ -53,7 +53,43 @@ function classifyMainResidualCollection(r,v){
  if(r.path==='data/generated/bookref-dmscreen-index.json')return Object.keys(v).length===5&&typeof v.h==='string'&&['id','b','s','p'].every(k=>Number.isSafeInteger(v[k])&&v[k]>=0)?'dmScreenIndexSupport':null;
  return null;
 }
+const mainFileIndexes=new Map([
+ ['data/bestiary/index.json','bestiary-'],
+ ['data/bestiary/fluff-index.json','fluff-bestiary-'],
+ ['data/class/index.json','class-'],
+ ['data/class/fluff-index.json','fluff-class-'],
+ ['data/spells/index.json','spells-'],
+ ['data/spells/fluff-index.json','fluff-spells-']
+]);
+const mainLookupPaths=new Set(['data/generated/gendata-subclass-lookup.json','data/generated/gendata-spell-source-lookup.json']);
+const accessKinds=new Set(['class','classVariant','subclass','feat','reward','background','optionalfeature','race']);
+function isMainResidualSupport(r){
+ if(r.origin!=='main'||r.sourceId!==JSON.stringify(['main',null])||r.attribution!=='unattributed'||r.disposition!=='sharedSupportPending'||r.rootArray!==false||r.index!==null)return false;
+ return r.lane==='supportValue'&&(mainFileIndexes.has(r.path)||mainLookupPaths.has(r.path))||r.lane==='supportMetadata'&&r.path==='data/generated/bookref-dmscreen-index.json'&&r.kind==='_meta';
+}
+const nonemptyMap=(v,check)=>rec(v)&&Object.keys(v).length>0&&Object.entries(v).every(([k,x])=>exactText(k)&&check(x,k));
+function classifyMainResidualSupport(r,v,snapshot){
+ if(mainFileIndexes.has(r.path)){
+  const prefix=mainFileIndexes.get(r.path),dir=r.path.slice(0,r.path.lastIndexOf('/')+1);
+  return exactText(r.kind)&&exactText(v)&&relativePath(v)&&!v.includes('/')&&v.startsWith(prefix)&&v.endsWith('.json')&&v.length>prefix.length+5&&snapshot?.files.has(dir+v)?'mainFileIndexSupport':null;
+ }
+ if(r.path==='data/generated/gendata-subclass-lookup.json'){
+  // source -> class -> subclass source -> subclass -> display metadata.
+  // The source key and display name are evidence, not canonical identifiers.
+  return exactText(r.kind)&&nonemptyMap(v,classes=>nonemptyMap(classes,subclasses=>nonemptyMap(subclasses,leaf=>rec(leaf)&&exactText(leaf.name)&&Object.entries(leaf).every(([k,x])=>k==='name'||k==='isReprinted'&&typeof x==='boolean'))))?'mainSubclassLookupSupport':null;
+ }
+ if(r.path==='data/generated/gendata-spell-source-lookup.json'){
+  // Only the observed outer index contract is classified. Do not interpret
+  // nested access conditions or grant a spell to any class or origin.
+  return exactText(r.kind)&&nonemptyMap(v,spell=>nonemptyMap(spell,(bySource,kind)=>accessKinds.has(kind)&&nonemptyMap(bySource,entries=>rec(entries))))?'mainSpellAccessLookupSupport':null;
+ }
+ if(r.path==='data/generated/bookref-dmscreen-index.json'){
+  return rec(v)&&Object.keys(v).length===3&&['name','id','section'].every(k=>nonemptyMap(v[k],(label,key)=>text(label)&&Number.isSafeInteger(Number(key))&&Number(key)>0&&String(Number(key))===key))?'dmScreenMetadataSupport':null;
+ }
+ return null;
+}
 function classifyNeutralSupport(r,value,snapshot){
+ if(isMainResidualSupport(r))return classifyMainResidualSupport(r,value,snapshot);
  if(isMainResidualCollection(r))return classifyMainResidualCollection(r,value);
  if(isBrewSupportCandidate(r)){
   if(r.path==='_generated/index-sources.json'){
@@ -83,7 +119,7 @@ function buildNeutralSupportEvidence(plan,manifest,snapshots,worksheet){
  const pending=new Set(rebuilt.candidates.flatMap(g=>g.rows.map(r=>r.coordinate))),records=[],byCategory={};let lastPath=null,json;
  for(const r of plan.rows){
   const mainCategory=classifyNeutralSupport(r);
-  if(!mainCategory&&!isBrewSupportCandidate(r)&&!isMainResidualCollection(r))continue;
+  if(!mainCategory&&!isBrewSupportCandidate(r)&&!isMainResidualCollection(r)&&!isMainResidualSupport(r))continue;
   const key=coord(r),snapshot=snapshots[r.origin],fileKey=JSON.stringify([r.origin,r.path]);
   assert(pending.has(key)&&snapshot&&snapshot.commit===plan.commits[r.origin]&&snapshot.files.get(r.path)===r.blob,'functionalNeutralSupportSnapshotMismatch');
   if(lastPath!==fileKey){json=snapshot.readJson(r.path);lastPath=fileKey;}
@@ -92,7 +128,7 @@ function buildNeutralSupportEvidence(plan,manifest,snapshots,worksheet){
   assert(value!==undefined&&digest(value)===r.valueFingerprint,'functionalNeutralSupportInputMismatch');
   const category=mainCategory??classifyNeutralSupport(r,value,snapshot);
   if(!category)continue;
-  assert(r.origin==='homebrew'||rec(value)||category==='lifeTrinketSupport'&&text(value),'functionalNeutralSupportInputMismatch');
+  assert(r.origin==='homebrew'||rec(value)||['lifeTrinketSupport','mainFileIndexSupport'].includes(category)&&text(value),'functionalNeutralSupportInputMismatch');
   records.push({coordinate:key,origin:r.origin,path:r.path,kind:r.kind,index:r.index,blob:r.blob,sourceId:r.sourceId,inputFingerprint:r.valueFingerprint,category,content:value,activation:'review-required',mechanicallyExecutable:false});
   bump(byCategory,category);
  }
