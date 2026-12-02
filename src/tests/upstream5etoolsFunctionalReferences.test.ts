@@ -487,6 +487,13 @@ test('requires explicit bound disposition for neutral support and never retires 
  expect(()=>session.apply(choose(technical,'exclude'))).toThrow('functionalNeutralDispositionNotAuthorized');
  const batches=session.prepareBatches(),proposal=batches.proposal,template=batches.decisionsTemplate;
  expect(proposal.summary).toMatchObject({batches:2,groups:2,rows:2,unclassified:1});
+ const {prepareNeutralReviewGuide}=require('../../scripts/5etools/functional-neutral-support-disposition');
+ const guide=prepareNeutralReviewGuide(worksheet,proposal);
+ expect(guide).toMatchObject({advisoryOnly:true,approval:false,runtimeEligible:false,summary:{rows:2,unclassified:1,decisionsRecorded:0,byRole:{technicalEvidence:{batches:1,groups:1,rows:1},mechanicalSupport:{batches:1,groups:1,rows:1}}}});
+ expect(guide.recommendations.map((x:any)=>x.suggestedDisposition).sort()).toEqual(['requireMechanicalSupport','retainTechnicalEvidence']);
+ expect(template.decisions.every((d:any)=>d.disposition===null)).toBe(true);
+ expect(()=>session.applyBatches(proposal,guide)).toThrow('functionalNeutralBatchDecisionsInvalid');
+ expect(()=>prepareNeutralReviewGuide(worksheet,{...proposal,fingerprint:'stale'})).toThrow('functionalNeutralBatchProposalStale');
  expect(session.applyBatches(proposal,template)).toEqual(apply(decisionsTemplate));
  const tech=proposal.batches.find((b:any)=>b.role==='technicalEvidence'),mech=proposal.batches.find((b:any)=>b.role==='mechanicalSupport');
  const selected={...template,decisions:template.decisions.map((d:any)=>d.batchId===tech.batchId?{...d,disposition:'retainTechnicalEvidence',reviewer:'fixture',reason:'explicit test only'}:d)};
@@ -761,4 +768,23 @@ test('preserves observed Main file metadata declarations without assigning owner
  expect(prepared.worksheet.candidates.every((g:any)=>g.role==='dependencySupport'&&g.allowedDispositions.includes('requireDependencySupport')&&!g.allowedDispositions.includes('retainTechnicalEvidence'))).toBe(true);
  data['data/class/class-fixture.json']._meta={dependencies:{class:['tampered']}};
  expect(()=>buildNeutralSupportEvidence(next,result.manifest,snapshots)).toThrow('functionalNeutralSupportInputMismatch');
+});
+
+
+test('aggregates residual support by bounded structural labels without leaking raw names or values',()=>{
+ const {buildUnattributedEvidence}=require('../../scripts/5etools/functional-unattributed-evidence');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40),file='data/bestiary/bestiary-private-fixture.json';
+ const meta={dependencies:{monster:['private-source']},privateField:'private-value'};
+ const base={origin:'main',blob,kind:'_meta',index:null,rootArray:false,lane:'supportMetadata',sourceId:JSON.stringify(['main',null]),attribution:'unattributed',disposition:'sharedSupportPending'};
+ const row={...base,path:file,valueFingerprint:digest(meta)};
+ const data:Record<string,any>={[file]:{_meta:meta},'data/reference-fixture.json':{_meta:{sources:['Fixture']}}};
+ const snapshots={main:{commit:commits.main,files:new Map([[file,blob],['data/reference-fixture.json','d'.repeat(40)]]),readJson:(p:string)=>data[p]}};
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,row]},next={...extended,fingerprint:digest(extended)};
+ const result=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs));
+ const evidence=buildUnattributedEvidence(next,result.manifest,snapshots);
+ expect(evidence.summary.residualByStructure[JSON.stringify(['main','fileMetadata','bestiary','object',['dependencies:object','other']])]).toBe(1);
+ expect(Object.values(evidence.summary.residualByStructure).reduce((n:any,v:any)=>n+v,0)).toBe(evidence.summary.byClassification.unclassifiedAttributionEvidence);
+ expect(JSON.stringify(evidence.summary)).not.toContain('private-');
+ expect(JSON.stringify(evidence.summary)).not.toContain('privateField');
+ expect(evidence.records.find((r:any)=>r.path===file).value).toEqual(meta);
 });

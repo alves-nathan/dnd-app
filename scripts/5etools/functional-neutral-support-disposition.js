@@ -71,6 +71,27 @@ function prepareNeutralBatches(worksheet){
  const proposal=seal({schemaVersion:'dnd-upstream-neutral-support-batches.v1',worksheetFingerprint:fingerprint,commits:worksheet.commits,batches,summary:{batches:batches.length,groups:worksheet.summary.groups,rows:worksheet.summary.preserved,unclassified:worksheet.summary.unclassified},approval:false,complete:false,runtimeEligible:false,executable:false});
  return {proposal,decisionsTemplate:{schemaVersion:'dnd-upstream-neutral-support-batch-decisions.v1',proposalFingerprint:proposal.fingerprint,decisions:batches.map(b=>({batchId:b.batchId,batchFingerprint:b.fingerprint,disposition:null,reviewer:'',reason:''})),individualDecisions:[]}};
 }
+// Review guidance is explicitly advisory, separate from the editable null
+// decisions template. It cannot be consumed as a decisions document.
+const roleGuidance={
+ technicalEvidence:['retainTechnicalEvidence','Retain only verified technical evidence; no mechanical or ownership closure.'],
+ publicationSupport:['requireConsultation','Review publication navigation and consultation support before any use.'],
+ dependencySupport:['requireDependencySupport','Review dependency endpoints and semantics separately; no implied resolution.'],
+ mechanicalSupport:['requireMechanicalSupport','Review the mechanical contract and consumer coverage before activation.']
+};
+function prepareNeutralReviewGuide(worksheet,proposal){
+ const rebuilt=prepareNeutralBatches(worksheet);
+ assert(digest(rebuilt.proposal)===digest(proposal),'functionalNeutralBatchProposalStale');
+ const byRole={},recommendations=proposal.batches.map(b=>{
+  const guidance=roleGuidance[b.role];
+  assert(guidance&&b.allowedDispositions.includes(guidance[0]),'functionalNeutralDispositionNotAuthorized');
+  const totals=byRole[b.role]??={batches:0,groups:0,rows:0};
+  totals.batches++;totals.groups+=b.members.length;totals.rows+=b.rowCount;
+  return {batchId:b.batchId,batchFingerprint:b.fingerprint,origin:b.origin,category:b.category,role:b.role,groups:b.members.length,rows:b.rowCount,suggestedDisposition:guidance[0],reviewConsideration:guidance[1]};
+ });
+ const summary={...proposal.summary,byRole,decisionsRecorded:0};
+ return seal({schemaVersion:'dnd-upstream-neutral-support-review-guide.v1',proposalFingerprint:proposal.fingerprint,summary,recommendations,advisoryOnly:true,approval:false,complete:false,runtimeEligible:false,executable:false});
+}
 function composeNeutralBatchDecisions(worksheet,proposal,doc){
  const rebuilt=prepareNeutralBatches(worksheet);
  assert(digest(proposal)===digest(rebuilt.proposal),'functionalNeutralBatchProposalStale');
@@ -144,7 +165,7 @@ function run(args){
   const r=prepareNeutralDisposition(plan,manifest,snapshots);privateOutput(rest[0],root,r);console.log(JSON.stringify(r.worksheet.summary));
  }else if(mode==='prepare-batches'){
   const session=createNeutralDispositionSession(plan,manifest,snapshots),batches=session.prepareBatches();
-  privateOutput(rest[0],root,{...session.prepared,...batches,individualDecisionsTemplate:session.prepared.decisionsTemplate,decisionsTemplate:batches.decisionsTemplate});
+  privateOutput(rest[0],root,{...session.prepared,...batches,individualDecisionsTemplate:session.prepared.decisionsTemplate,decisionsTemplate:batches.decisionsTemplate,reviewGuide:prepareNeutralReviewGuide(session.prepared.worksheet,batches.proposal)});
   console.log(JSON.stringify(batches.proposal.summary));
  }else if(mode==='apply-batches'){
   const session=createNeutralDispositionSession(plan,manifest,snapshots),w=read(rest[0]),r=session.applyBatches(w.proposal??w,read(rest[1]));
@@ -153,5 +174,5 @@ function run(args){
   const w=read(rest[0]),r=applyNeutralDisposition(plan,manifest,snapshots,w.worksheet??w,read(rest[1]));privateOutput(rest[2],root,r);console.log(JSON.stringify(r.summary));
  }
 }
-module.exports={prepareNeutralDisposition,applyNeutralDisposition,createNeutralDispositionSession,prepareNeutralBatches,composeNeutralBatchDecisions};
+module.exports={prepareNeutralDisposition,applyNeutralDisposition,createNeutralDispositionSession,prepareNeutralBatches,composeNeutralBatchDecisions,prepareNeutralReviewGuide};
 if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalNeutralDispositionFailed');process.exitCode=1;}}

@@ -19,6 +19,45 @@ function residualFamily(r){
  if(r.lane==='supportMetadata'||r.lane==='supportValue')return 'otherSupport';
  return 'otherCollection';
 }
+// Public aggregate diagnostics use fixed labels only: never expose arbitrary
+// filenames, source codes, metadata keys or raw values in CI output.
+const mainPaths=new Map([
+ ['data/generated/gendata-nav-adventure-book-index.json','navigationIndex'],
+ ['data/generated/gendata-variantrules.json','variantRulesIndex'],
+ ['data/generated/gendata-tag-redirects.json','tagRedirectIndex'],
+ ['data/generated/gendata-spell-source-lookup.json','spellAccessIndex'],
+ ['data/spells/sources.json','spellSourceIndex'],
+ ['data/makebrew-creature.json','creatureBuilder'],
+ ['data/makecards.json','cardBuilder'],
+ ['data/encounterbuilder.json','encounterBuilder'],
+ ['data/life.json','life'],
+ ['data/loot.json','loot'],
+ ['data/magicvariants.json','magicVariants'],
+ ['data/items-base.json','baseItems'],
+ ['data/items.json','items'],
+ ['data/races.json','races'],
+ ['data/renderdemo.json','renderDemo']
+]);
+const metadataKeys=['sources','dependencies','internalCopies','otherSources','includes','edition','dateAdded','dateLastModified','status','dateLastModifiedHash','required','optional','_dateLastModified','n','a','e','s','p'];
+function pathFamily(r){
+ if(r.origin==='homebrew')return r.path.startsWith('_generated/')?'generated':'content';
+ if(mainPaths.has(r.path))return mainPaths.get(r.path);
+ for(const dir of ['bestiary','class','spells','generated','book','adventure'])if(r.path.startsWith('data/'+dir+'/'))return dir;
+ return r.path.startsWith('data/foundry-')?'foundry':r.path.startsWith('data/fluff-')?'fluff':'otherMain';
+}
+function valueShape(v){
+ if(v===null)return 'null';
+ if(Array.isArray(v))return 'array';
+ if(typeof v==='object')return Object.keys(v).length?'object':'emptyObject';
+ return typeof v;
+}
+function residualSignature(r,value){
+ const shape=valueShape(value),metadata=r.kind==='_meta'||residualFamily(r)==='brewMetadataIndex';
+ const keys=metadata&&shape==='object'?Object.keys(value):[];
+ const known=metadataKeys.filter(k=>keys.includes(k)).map(k=>k+':'+valueShape(value[k]));
+ if(keys.some(k=>!metadataKeys.includes(k)))known.push('other');
+ return JSON.stringify([r.origin,residualFamily(r),pathFamily(r),shape,known]);
+}
 function buildUnattributedEvidence(plan,manifest,snapshots,worksheet){
  const rebuilt=buildAttributionWorksheet(plan,manifest);
  if(worksheet)assert(digest(worksheet)===digest(rebuilt),'functionalUnattributedWorksheetMismatch');
@@ -27,7 +66,7 @@ function buildUnattributedEvidence(plan,manifest,snapshots,worksheet){
   assert(!pending.has(row.coordinate),'functionalUnattributedCoverageMismatch');
   pending.set(row.coordinate,{row,group});
  }
- const records=[],byOrigin={},byStatus={},byContext={},byClassification={},residualByFamily={};
+ const records=[],byOrigin={},byStatus={},byContext={},byClassification={},residualByFamily={},residualByStructure={};
  let lastFile,json;
  for(const r of plan.rows){
   const coordinate=coord(r),match=pending.get(coordinate);
@@ -41,13 +80,14 @@ function buildUnattributedEvidence(plan,manifest,snapshots,worksheet){
   });
   const category=classifyNeutralSupport(r,value,snapshot),classification=category?'classifiedNeutralSupport':'unclassifiedAttributionEvidence';
   records.push({coordinate,origin:r.origin,path:r.path,kind:r.kind,index:r.index,blob:r.blob,sourceId:r.sourceId,inputFingerprint:r.valueFingerprint,status:r.disposition,attribution:r.attribution,groupId:group.groupId,context:group.context,classification,...(category?{category}:{}),value,ownership:'notEstablished',selected:false,approval:false,runtimeEligible:false,executable:false});
-  if(!category)bump(residualByFamily,residualFamily(r));
+  if(!category){bump(residualByFamily,residualFamily(r));bump(residualByStructure,residualSignature(r,value));}
   bump(byOrigin,r.origin);bump(byStatus,r.disposition);bump(byContext,group.context);bump(byClassification,classification);
   pending.delete(coordinate);
  }
  assert(!pending.size&&records.length===rebuilt.summary.rows&&(byStatus.sourcePending||0)===rebuilt.summary.unattributedPending&&(byStatus.sharedSupportPending||0)===rebuilt.summary.sharedSupport,'functionalUnattributedCoverageMismatch');
  records.sort((a,b)=>cmp(a.coordinate,b.coordinate));
- const summary={rows:records.length,byOrigin,byStatus,byContext,byClassification,residualByFamily,namedPending:rebuilt.summary.namedPending,ownership:'notEstablished',selected:false,approval:false,runtimeEligible:false,executable:false};
+ assert(Object.values(residualByStructure).reduce((n,v)=>n+v,0)===(byClassification.unclassifiedAttributionEvidence||0),'functionalUnattributedResidualCoverageMismatch');
+ const summary={rows:records.length,byOrigin,byStatus,byContext,byClassification,residualByFamily,residualByStructure,namedPending:rebuilt.summary.namedPending,ownership:'notEstablished',selected:false,approval:false,runtimeEligible:false,executable:false};
  const body={schemaVersion:'dnd-upstream-unattributed-private-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,worksheet:rebuilt.fingerprint},summary,records,scope:'privateAttributionEvidenceOnly',ownership:'notEstablished',complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};
 }
