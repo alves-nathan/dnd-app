@@ -41,6 +41,50 @@ function prepareNeutralDisposition(plan,manifest,snapshots,evidence){
  const worksheet=seal({schemaVersion:'dnd-upstream-neutral-support-worksheet.v1',commits:plan.commits,inputPlan:plan.fingerprint,manifest:manifest.fingerprint,evidence:rebuilt.fingerprint,candidates,summary:{observedPending:rebuilt.summary.observedPending,preserved:rebuilt.summary.preserved,unclassified:rebuilt.summary.remainingUnclassifiedForNeutralSupport,groups:candidates.length},complete:false,runtimeEligible:false,executable:false});
  return {worksheet,decisionsTemplate:{schemaVersion:'dnd-upstream-neutral-support-decisions.v1',worksheetFingerprint:worksheet.fingerprint,decisions:candidates.map(g=>({groupId:g.groupId,rowFingerprint:g.rowFingerprint,disposition:null,reviewer:'',reason:''}))}};
 }
+// Reduce editorial repetition without changing the per-group decision
+// contract. A batch binds every member and its exact row fingerprints.
+function prepareNeutralBatches(worksheet){
+ const {fingerprint,...body}=worksheet;
+ assert(worksheet.schemaVersion==='dnd-upstream-neutral-support-worksheet.v1'&&digest(body)===fingerprint&&worksheet.runtimeEligible===false&&worksheet.executable===false,'functionalNeutralBatchWorksheetInvalid');
+ const groups=new Map(),seen=new Set();
+ for(const g of worksheet.candidates){
+  assert(!seen.has(g.groupId)&&Object.hasOwn(roles,g.category)&&roles[g.category]===g.role&&digest(g.rows)===g.rowFingerprint,'functionalNeutralBatchMembershipMismatch');
+  seen.add(g.groupId);
+  const key=JSON.stringify([g.origin,g.category,g.role]),batch=groups.get(key)||{origin:g.origin,category:g.category,role:g.role,allowedDispositions:[...g.allowedDispositions],members:[]};
+  assert(digest(batch.allowedDispositions)===digest(g.allowedDispositions),'functionalNeutralBatchMembershipMismatch');
+  batch.members.push({groupId:g.groupId,rowFingerprint:g.rowFingerprint,rows:g.rows.length});groups.set(key,batch);
+ }
+ const batches=[...groups.entries()].sort(([a],[b])=>cmp(a,b)).map(([key,b])=>{
+  const members=b.members.sort((a,b)=>cmp(a.groupId,b.groupId)),rowCount=members.reduce((n,m)=>n+m.rows,0);
+  return seal({...b,members,rowCount,batchId:'neutral-batch:'+digest(key)});
+ });
+ assert(batches.reduce((n,b)=>n+b.members.length,0)===worksheet.summary.groups&&batches.reduce((n,b)=>n+b.rowCount,0)===worksheet.summary.preserved,'functionalNeutralBatchCoverageMismatch');
+ const proposal=seal({schemaVersion:'dnd-upstream-neutral-support-batches.v1',worksheetFingerprint:fingerprint,commits:worksheet.commits,batches,summary:{batches:batches.length,groups:worksheet.summary.groups,rows:worksheet.summary.preserved,unclassified:worksheet.summary.unclassified},approval:false,complete:false,runtimeEligible:false,executable:false});
+ return {proposal,decisionsTemplate:{schemaVersion:'dnd-upstream-neutral-support-batch-decisions.v1',proposalFingerprint:proposal.fingerprint,decisions:batches.map(b=>({batchId:b.batchId,batchFingerprint:b.fingerprint,disposition:null,reviewer:'',reason:''})),individualDecisions:[]}};
+}
+function composeNeutralBatchDecisions(worksheet,proposal,doc){
+ const rebuilt=prepareNeutralBatches(worksheet);
+ assert(digest(proposal)===digest(rebuilt.proposal),'functionalNeutralBatchProposalStale');
+ assert(doc?.schemaVersion==='dnd-upstream-neutral-support-batch-decisions.v1'&&doc.proposalFingerprint===proposal.fingerprint&&Array.isArray(doc.decisions)&&Array.isArray(doc.individualDecisions),'functionalNeutralBatchDecisionsInvalid');
+ const batches=new Map(proposal.batches.map(b=>[b.batchId,b])),seen=new Set(),groups=new Set(),decisions=[];
+ for(const d of doc.decisions){
+  const b=batches.get(d?.batchId);
+  assert(b&&!seen.has(b.batchId)&&d.batchFingerprint===b.fingerprint,'functionalNeutralBatchDecisionBindingMismatch');seen.add(b.batchId);
+  if(d.disposition===null)continue;
+  assert(b.allowedDispositions.includes(d.disposition)&&text(d.reviewer)&&text(d.reason),'functionalNeutralDispositionNotAuthorized');
+  for(const m of b.members){
+   assert(!groups.has(m.groupId),'functionalNeutralBatchDecisionBindingMismatch');groups.add(m.groupId);
+   decisions.push({groupId:m.groupId,rowFingerprint:m.rowFingerprint,disposition:d.disposition,reviewer:d.reviewer,reason:d.reason});
+  }
+ }
+ for(const d of doc.individualDecisions){
+  assert(d&&typeof d.groupId==='string'&&!groups.has(d.groupId),'functionalNeutralBatchDecisionBindingMismatch');groups.add(d.groupId);decisions.push(d);
+ }
+ const decisionsDoc={schemaVersion:'dnd-upstream-neutral-support-decisions.v1',worksheetFingerprint:worksheet.fingerprint,decisions:decisions.sort((a,b)=>cmp(a.groupId,b.groupId))};
+ // Reuse the original evaluator; individual entries cannot bypass it.
+ applyVerifiedWorksheet(worksheet,decisionsDoc);
+ return decisionsDoc;
+}
 function applyNeutralDisposition(plan,manifest,snapshots,worksheet,doc){
  const rebuilt=prepareNeutralDisposition(plan,manifest,snapshots);
  assert(digest(rebuilt.worksheet)===digest(worksheet),'functionalNeutralDispositionWorksheetStale');
@@ -53,7 +97,7 @@ function createNeutralDispositionSession(plan,manifest,snapshots,evidence){
  const prepared=prepareNeutralDisposition(plan,manifest,snapshots,evidence);
  const clone=v=>JSON.parse(JSON.stringify(v));
  const worksheet=clone(prepared.worksheet);
- return {prepared:clone(prepared),apply(doc){return clone(applyVerifiedWorksheet(worksheet,doc));}};
+ return {prepared:clone(prepared),apply(doc){return clone(applyVerifiedWorksheet(worksheet,doc));},prepareBatches(){return clone(prepareNeutralBatches(worksheet));},applyBatches(proposal,doc){return clone(applyVerifiedWorksheet(worksheet,composeNeutralBatchDecisions(worksheet,proposal,doc)));}};
 }
 function applyVerifiedWorksheet(worksheet,doc){
  assert(doc?.schemaVersion==='dnd-upstream-neutral-support-decisions.v1'&&doc.worksheetFingerprint===worksheet.fingerprint&&Array.isArray(doc.decisions),'functionalNeutralDispositionDecisionsInvalid');
@@ -79,7 +123,7 @@ function applyVerifiedWorksheet(worksheet,doc){
 }
 function run(args){
  const [mode,mainDir,brewDir,draftPath,selectionPath,dir,...rest]=args;
- assert(mode==='prepare'&&rest.length===1||mode==='apply'&&rest.length===3,'functionalNeutralDispositionUsageInvalid');
+ assert(['prepare','prepare-batches'].includes(mode)&&rest.length===1||['apply','apply-batches'].includes(mode)&&rest.length===3,'functionalNeutralDispositionUsageInvalid');
  const root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json'),read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
  const {openSnapshot,buildInventory}=require('./inventory'),{verifyPinnedInputs}=require('./functional-corpus'),{buildFunctionalInputPlan}=require('./functional-input-plan'),{verifyReviewDirectory}=require('./functional-review-readback'),{privateOutput}=require('./functional-homebrew-review-workflow');
  const main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);verifyPinnedInputs(main,brew);
@@ -89,9 +133,16 @@ function run(args){
  const plan=buildFunctionalInputPlan(main,brew,buildInventory(main,brew,lock.asOf),draft,doc.selection??doc),{manifest}=verifyReviewDirectory(dir,plan),snapshots={main,homebrew:brew};
  if(mode==='prepare'){
   const r=prepareNeutralDisposition(plan,manifest,snapshots);privateOutput(rest[0],root,r);console.log(JSON.stringify(r.worksheet.summary));
+ }else if(mode==='prepare-batches'){
+  const session=createNeutralDispositionSession(plan,manifest,snapshots),batches=session.prepareBatches();
+  privateOutput(rest[0],root,{...session.prepared,...batches,individualDecisionsTemplate:session.prepared.decisionsTemplate,decisionsTemplate:batches.decisionsTemplate});
+  console.log(JSON.stringify(batches.proposal.summary));
+ }else if(mode==='apply-batches'){
+  const session=createNeutralDispositionSession(plan,manifest,snapshots),w=read(rest[0]),r=session.applyBatches(w.proposal??w,read(rest[1]));
+  privateOutput(rest[2],root,r);console.log(JSON.stringify(r.summary));
  }else{
   const w=read(rest[0]),r=applyNeutralDisposition(plan,manifest,snapshots,w.worksheet??w,read(rest[1]));privateOutput(rest[2],root,r);console.log(JSON.stringify(r.summary));
  }
 }
-module.exports={prepareNeutralDisposition,applyNeutralDisposition,createNeutralDispositionSession};
+module.exports={prepareNeutralDisposition,applyNeutralDisposition,createNeutralDispositionSession,prepareNeutralBatches,composeNeutralBatchDecisions};
 if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalNeutralDispositionFailed');process.exitCode=1;}}

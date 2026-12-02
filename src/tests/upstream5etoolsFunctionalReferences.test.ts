@@ -485,6 +485,17 @@ test('requires explicit bound disposition for neutral support and never retires 
  expect(()=>session.apply(choose(mechanical,'retainTechnicalEvidence'))).toThrow('functionalNeutralDispositionNotAuthorized');
  session.prepared.worksheet.candidates[0].allowedDispositions.push('exclude');
  expect(()=>session.apply(choose(technical,'exclude'))).toThrow('functionalNeutralDispositionNotAuthorized');
+ const batches=session.prepareBatches(),proposal=batches.proposal,template=batches.decisionsTemplate;
+ expect(proposal.summary).toMatchObject({batches:2,groups:2,rows:2,unclassified:1});
+ expect(session.applyBatches(proposal,template)).toEqual(apply(decisionsTemplate));
+ const tech=proposal.batches.find((b:any)=>b.role==='technicalEvidence'),mech=proposal.batches.find((b:any)=>b.role==='mechanicalSupport');
+ const selected={...template,decisions:template.decisions.map((d:any)=>d.batchId===tech.batchId?{...d,disposition:'retainTechnicalEvidence',reviewer:'fixture',reason:'explicit test only'}:d)};
+ expect(session.applyBatches(proposal,selected)).toEqual(report);
+ expect(session.applyBatches(proposal,{...selected,individualDecisions:choose(mechanical,'requireMechanicalSupport').decisions}).summary).toMatchObject({technicalEvidenceRows:1,requiredWorkRows:1,undecidedRows:0});
+ expect(()=>session.applyBatches(proposal,{...selected,individualDecisions:choose(technical,'retainTechnicalEvidence').decisions})).toThrow('functionalNeutralBatchDecisionBindingMismatch');
+ expect(()=>session.applyBatches(proposal,{...template,decisions:[{batchId:mech.batchId,batchFingerprint:mech.fingerprint,disposition:'retainTechnicalEvidence',reviewer:'fixture',reason:'invalid'}]})).toThrow('functionalNeutralDispositionNotAuthorized');
+ expect(()=>session.applyBatches({...proposal,fingerprint:'stale'},template)).toThrow('functionalNeutralBatchProposalStale');
+ expect(()=>session.applyBatches(proposal,{...selected,decisions:[...selected.decisions,selected.decisions[0]]})).toThrow('functionalNeutralBatchDecisionBindingMismatch');
  const changed=session.apply(choose(technical,'retainTechnicalEvidence'));changed.summary.technicalEvidenceRows=99;
  expect(session.apply(choose(technical,'retainTechnicalEvidence'))).toEqual(report);
 });

@@ -836,3 +836,8 @@ Ver [5ETOOLS_FUNCTIONAL_HOMEBREW_SHARED_SUPPORT.md](5ETOOLS_FUNCTIONAL_HOMEBREW_
 ## Handoff 19A.6y
 
 Ver [5ETOOLS_FUNCTIONAL_GENERATED_SUPPORT_REVIEW.md](5ETOOLS_FUNCTIONAL_GENERATED_SUPPORT_REVIEW.md). 6x.1 checks aprovados; índices gerados de metadata, propriedades e timestamps classificados por shape estrito, residual agregado. Próxima 19A.6z: aferir e tratar residual. Gate 19A aberto.
+
+
+## Handoff 19A.6z
+
+Ver [5ETOOLS_FUNCTIONAL_NEUTRAL_SUPPORT_BATCHES.md](5ETOOLS_FUNCTIONAL_NEUTRAL_SUPPORT_BATCHES.md). 4498/5778 suporte classificado, 1280 residual; composição explícita por lote. Próxima 19A.7a: tratar residual de coleções e suporte. Gate 19A aberto.
