@@ -776,3 +776,8 @@ Ver [5ETOOLS_FUNCTIONAL_DIRECT_PUBLICATION_REVIEW.md](5ETOOLS_FUNCTIONAL_DIRECT_
 ## Handoff 19A.6m
 
 Ver [5ETOOLS_FUNCTIONAL_CLASS_PUBLICATION_REVIEW.md](5ETOOLS_FUNCTIONAL_CLASS_PUBLICATION_REVIEW.md). Onda 2: 1180→677 outputless; preservação editorial de classes sem relaxar grafo e reuso do índice parental. Próxima 19A.6n: aferição e blockers remanescentes. Gate 19A aberto.
+
+
+## Handoff 19A.6n
+
+Ver [5ETOOLS_FUNCTIONAL_ORIGIN_PUBLICATION_REVIEW.md](5ETOOLS_FUNCTIONAL_ORIGIN_PUBLICATION_REVIEW.md). Onda 2: 677→206 outputless, classes recuperadas; evidência editorial de origins e diagnóstico item type. Próxima 19A.6o: aferição e definições. Gate 19A aberto.

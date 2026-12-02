@@ -708,3 +708,44 @@ test('retains class graph editorial annotations without bypassing owner or progr
  expect(malformed.r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'classFeature',code:'homebrewClassPublicationStructurePending'})]));
  expect(malformed.r.result.packs.flatMap((p:any)=>p.items).some((i:any)=>i.kind==='class')).toBe(false);
 });
+
+
+test('preserves origin publication observations independently of parent identity and condition aliases',()=>{
+ const f=fixture(),base=f.body.rows[0],publication={reprintedAs:['Other|PHB'],additionalSources:[{source:'PHB',page:1}],otherSources:[{source:'XPHB',page:2}]};
+ const race={name:'Editorial Species',source:'FIX',size:['M'],speed:30,ability:[{dex:2}],entries:['Fixture.'],...publication};
+ const subrace={name:'Branch',source:'FIX',raceName:race.name,raceSource:'FIX',ability:[{wis:1}],entries:['Child.'],otherSources:[{source:'PHB'}]};
+ const background={name:'Editorial Background',source:'FIX',skillProficiencies:[{arcana:true}],entries:['Fixture.'],...publication};
+ const condition={name:'Poisoned',source:'FIX',entries:['Fixture.'],...publication};
+ const invalid={...background,name:'Malformed Background',otherSources:'PHB'};
+ const specs=[{kind:'race',e:race,index:0},{kind:'subrace',e:subrace,index:0},{kind:'background',e:background,index:0},{kind:'background',e:invalid,index:1},{kind:'condition',e:condition,index:0}];
+ f.brewData[path].race=[race];f.brewData[path].subrace=[subrace];f.brewData[path].background=[background,invalid];f.brewData[path].condition=[condition];
+ const rows=[...f.body.rows,...specs.map(({kind,e,index})=>({...base,kind,index,valueFingerprint:digest(e)}))];
+ const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)},r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);return {plan,r};};
+ const {plan,r}=run(rows),result=assembleReviewConversion(plan,[r],stageImportV3),items=result.packs.flatMap((p:any)=>p.items),find=(n:string)=>items.find((i:any)=>i.name===n);
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ for(const [e,name,observed] of [[race,race.name,publication],[subrace,'Editorial Species (Branch)',{otherSources:subrace.otherSources}],[background,background.name,publication],[condition,condition.name,publication]] as const){
+  const i=find(name);
+  expect(i.metadata.homebrewOriginPublicationReview).toEqual({status:'publicationRelationshipPending',observed,inputFingerprint:digest(e),activation:'review-required',runtimeEligible:false});
+  expect(i.metadata.reviewCodes).toContain('homebrewOriginPublicationRelationshipPending');
+  expect(i.precedence).toMatchObject({relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[]});
+  const tampered=JSON.parse(JSON.stringify(r));
+  delete tampered.result.packs.flatMap((p:any)=>p.items).find((v:any)=>v.name===name).metadata.homebrewOriginPublicationReview;
+  expect(()=>assembleReviewConversion(plan,[tampered],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
+ }
+ expect(find('Editorial Species (Branch)').metadata.homebrewOriginParent.endpointId).toBe(find(race.name).id);
+ expect(find(condition.name).payload.conditionId).toBe(find(condition.name).id);
+ expect(find(condition.name).payload).not.toHaveProperty('officialCondition');
+ expect(find(invalid.name)).toBeUndefined();
+ expect(r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'background',index:1,code:'homebrewOriginPublicationStructurePending'})]));
+ expect(run(rows.map(v=>v.kind==='race'?{...v,disposition:'excluded'}:v)).r.result.packs.flatMap((p:any)=>p.items).some((i:any)=>i.name==='Editorial Species (Branch)')).toBe(false);
+});
+
+test('distinguishes unresolved item type definition and malformed UID without defaulting a type',()=>{
+ const f=fixture(),base=f.body.rows[0];
+ const values=[{name:'Unknown Definition',source:'FIX',rarity:'none',type:'CUSTOM|FIX'},{name:'Malformed Type',source:'FIX',rarity:'none',type:'G|PHB|EXTRA'}];
+ f.brewData[path].item=values;
+ const body={...f.body,rows:[...f.body.rows,...values.map((e,index)=>({...base,kind:'item',index,valueFingerprint:digest(e)}))]},plan={...body,fingerprint:digest(body)};
+ const r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);
+ expect(r.result.packs.flatMap((p:any)=>p.items).some((i:any)=>values.some(e=>e.name===i.name))).toBe(false);
+ expect(r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'item',index:0,code:'homebrewItemTypePending'}),expect.objectContaining({kind:'item',index:0,code:'homebrewItemTypeDefinitionPending'}),expect.objectContaining({kind:'item',index:1,code:'homebrewItemTypeUidPending'})]));
+});

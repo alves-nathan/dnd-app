@@ -15,9 +15,20 @@ const clone=v=>JSON.parse(JSON.stringify(v));
 const fail=code=>{throw Object.assign(Error(code),{code});};
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 function clean(e){return !['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k));}
+function publicationEvidence(e,row){
+ const observed={};
+ for(const field of ['reprintedAs','additionalSources','otherSources']){
+  if(!Object.hasOwn(e,field))continue;
+  if(!Array.isArray(e[field]))fail('homebrewOriginPublicationStructurePending');
+  if(e[field].length)observed[field]=clone(e[field]);
+ }
+ return Object.keys(observed).length?{status:'publicationRelationshipPending',observed,inputFingerprint:row.valueFingerprint,activation:'review-required',runtimeEligible:false}:null;
+}
 function originProjection(raw,s,meta,commit,ctx){
  const e=raw.entity,source=sourceProjection(s,meta),kind=raw.kind,binding=ctx.row.homebrewReview;
- if(!clean(e)||e.reprintedAs?.length||e.additionalSources?.length||e.otherSources?.length)fail('homebrewOriginStructurePending');
+ if(!clean(e))fail('homebrewOriginStructurePending');
+ if(digest(e)!==ctx.row.valueFingerprint)fail('homebrewOriginInputMismatch');
+ const publication=publicationEvidence(e,ctx.row);
  if(!['2014','2024'].includes(source.rulesEra)||e.edition!==undefined&&e.edition!==(source.rulesEra==='2014'?'classic':'one'))fail('homebrewOriginEditionPending');
  let item,parentEvidence;
  if(kind==='condition'){
@@ -51,18 +62,22 @@ function originProjection(raw,s,meta,commit,ctx){
  item.id=physicalCandidateId(raw);
  item.precedence={relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[],basis:'homebrewEditorialReviewPending'};
  item.provenance={origin:'homebrew',repository:'TheGiddyLimit/homebrew',commit,blob:raw.blob,path:raw.path,entityKey:raw.key,index:raw.index,sourceCode:e.source,resolverVersion:'19A.3c.8',lineage:parentEvidence?[JSON.stringify([parentEvidence.origin,parentEvidence.key])]:[]};
- item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked','homebrewOriginSemanticsReviewPending'])].sort(cmp),
+ item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked','homebrewOriginSemanticsReviewPending',...(publication?['homebrewOriginPublicationRelationshipPending']:[])])].sort(cmp),
+  ...(publication?{homebrewOriginPublicationReview:publication}:{}),
   homebrewPolicy:{sourceId:s.id,sourceFingerprint:s.fingerprint,classification:s.classification,classificationProvisional:false,distribution:'blocked',activation:'review-required'}};
  return item;
 }
 function originReview(item,edges){
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.status==='resolvedIdentity'&&e.targetId?{targetId:e.targetId}:{}),activation:'review-required'}));
  item.metadata.homebrewOriginReview={activation:'review-required',runtimeEligible:false,links};
- return ['homebrewOriginSemanticsReviewPending',...(links.some(e=>e.status!=='resolvedIdentity')?['homebrewOriginReferencePending']:[])];
+ return ['homebrewOriginSemanticsReviewPending',...(item.metadata.homebrewOriginPublicationReview?['homebrewOriginPublicationRelationshipPending']:[]),...(links.some(e=>e.status!=='resolvedIdentity')?['homebrewOriginReferencePending']:[])];
 }
 function verifyOriginOutput(row,item,rows,commits){
  const m=item.payload.mechanics,raw=row.kind==='condition'?m?.upstreamCondition:row.kind==='subrace'?m?.subraceRecord:m?.upstreamOrigin;
  if(!raw||digest(raw)!==row.valueFingerprint||identity(row.kind,raw)!==item.provenance.entityKey)return false;
+ let expected;try{expected=publicationEvidence(raw,row);}catch{return false;}
+ if(digest(expected)!==digest(item.metadata?.homebrewOriginPublicationReview??null))return false;
+ if(expected&&(!item.metadata.reviewCodes?.includes('homebrewOriginPublicationRelationshipPending')||item.precedence.relation!=='unresolved'||item.precedence.supersedes.length||item.precedence.reprints.length||item.precedence.coexistsWith.length))return false;
  const p=item.metadata?.homebrewOriginParent;
  if(row.kind!=='subrace')return !p&&item.provenance.lineage.length===0&&(row.kind!=='condition'||item.payload.conditionId===item.id&&!item.payload.officialCondition&&!m.runtimeConditionCandidate);
  if(!p||p.activation!=='review-required'||p.runtimeEligible!==false||p.kind!=='race'||!['main','homebrew'].includes(p.origin)||

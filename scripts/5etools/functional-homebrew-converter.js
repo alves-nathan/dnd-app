@@ -103,7 +103,10 @@ function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence}={}){
  if(mundane||unknown){
   // A legacy unqualified type uses the canonical PHB default only for
   // reviewed classic records; other editions require an explicit UID.
-  if(!knownType||type.length===1&&source.rulesEra!=='2014')fail('homebrewItemTypePending');
+  if(!knownType||type.length===1&&source.rulesEra!=='2014'){
+   const reason=!typeKey||type.some(v=>!v.trim())?'homebrewItemTypeUidPending':type.length===1&&source.rulesEra!=='2014'?'homebrewItemTypeEditionPending':defs.types.has(typeKey)?'homebrewItemTypeAmbiguousPending':'homebrewItemTypeDefinitionPending';
+   throw Object.assign(Error('homebrewItemTypePending'),{code:'homebrewItemTypePending',typeDiagnostic:reason});
+  }
   if(kind==='weapon'&&!['M','R'].includes(type[0])||kind==='armor'&&!['LA','MA','HA','S'].includes(type[0]))fail('homebrewItemClassificationConflict');
   item=equipment.convertItem(raw,{entity:e,lineage:[]},source,defs,commit,{functional:true});
  }else if(magical&&raw.kind==='item')item=magic.convert(raw,e,source,defs,commit);
@@ -272,7 +275,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
       const group=groups.get(item.source.id)||{...packFor(item),id:item.source.id+':functional',metadata:{stage:'19A.3b',activation:'review-required',distribution:'blocked',localOnly:true},items:[]};
       group.items.push(item);groups.set(item.source.id,group);used.add(item.id);n++;
       emitted.push({row,item,isFeature:false,isItem:true,dependency});
-     }catch(e){notes.add(e.code||'homebrewVariantProjectionPending');}
+     }catch(e){notes.add(e.code||'homebrewVariantProjectionPending');if(e.code==='homebrewItemTypePending'&&e.typeDiagnostic)notes.add(e.typeDiagnostic);}
     }
     if(!n){for(const code of notes)diagnostic(row,code,false);fail('homebrewVariantNoMaterializedBase');}
     counts.emitted++;for(const code of notes)diagnostic(row,code,false);
@@ -295,6 +298,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    group.items.push(item);groups.set(item.source.id,group);used.add(item.id);counts.emitted++;
    emitted.push({row,item,isFeature,isItem,isOrigin,isCreature,dependency});
   }catch(e){diagnostic(row,e.code||'homebrewConversionPending');
+   if(e.code==='homebrewItemTypePending'&&e.typeDiagnostic)diagnostic(row,e.typeDiagnostic,false);
    const projectionDiagnostic=require('./functional-creature-projection-diagnostics').safeProjectionDiagnostic(e.projectionDiagnostic);
    if(projectionDiagnostic)result.diagnostics.at(-1).projectionDiagnostic=projectionDiagnostic;
   }
