@@ -806,3 +806,8 @@ Ver [5ETOOLS_FUNCTIONAL_PRIVATE_WAVE_DECISIONS.md](5ETOOLS_FUNCTIONAL_PRIVATE_WA
 ## Handoff 19A.6s
 
 Ver [5ETOOLS_FUNCTIONAL_GROUPED_REVIEW_DECISIONS.md](5ETOOLS_FUNCTIONAL_GROUPED_REVIEW_DECISIONS.md). Pacotes completos por arquivo e composição pinned de ondas/grupos com paridade de decisões sintéticas, uma conversão. Próxima 19A.6t: aferir e preparar prontidão. Gate 19A aberto.
+
+
+## Handoff 19A.6t
+
+Ver [5ETOOLS_FUNCTIONAL_REVIEW_READINESS.md](5ETOOLS_FUNCTIONAL_REVIEW_READINESS.md). Paridade de composição confirmada; relatório privado por fonte/rota/linha e critérios de passagem. Próxima 19A.6u: evidências de identidade e revisão em escala. Gate 19A aberto.

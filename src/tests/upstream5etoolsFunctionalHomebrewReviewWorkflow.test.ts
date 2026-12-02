@@ -211,3 +211,31 @@ test('composes complete file review packages and retains dependency closure as u
  expect(()=>applyGroupedReview(...args,worksheet,{...doc,batches:[batch,batch]})).toThrow('functionalWaveDecisionWaveMismatch');
  expect(()=>applyGroupedReview(f.snapshot,f.inventory,draft,result.selection,worksheet,doc)).toThrow('functionalWaveDecisionSourceMismatch');
 });
+
+
+test('reports source authorization separately from bound row coverage and preserves open gates',()=>{
+ const f=fixture(),{buildReviewReadiness,publicReviewReadinessSummary}=require('../../scripts/5etools/functional-review-readiness');
+ const {buildHomebrewReviewBindings,reviewForRow}=require('../../scripts/5etools/functional-homebrew-review');
+ const {selectFunctionalCorpus}=require('../../scripts/5etools/functional-corpus');
+ const {assembleReviewConversion}=require('../../scripts/5etools/functional-convert');
+ const {buildInitialCatalogContract}=require('../../scripts/5etools/functional-initial-catalog-contract');
+ const {fingerprint,...body}=f.draft;
+ const draftBody={...body,sources:body.sources.map(s=>({...s,observations:{resolverRows:1,otherRootRows:0},coverage:{spell:{observed:1}}}))};
+ const draft={...draftBody,fingerprint:digest(draftBody)},selection={...f.selection,corpusFingerprint:draft.fingerprint};
+ const {worksheet,decisionsTemplate}=prepareReview(f.snapshot,f.inventory,draft,selection);
+ const approval={...decisionsTemplate.decisions[0],approved:true,reviewer:'disposable-ci-fixture',evidence:'fixture',classification:'homebrew',rulesEra:'2024'};
+ const approved=applyReview(f.snapshot,f.inventory,draft,selection,worksheet,{...decisionsTemplate,decisions:[approval]}).selection;
+ const scope=selectFunctionalCorpus(draft,approved),sourceId=f.selection.decisions[0].sourceId;
+ const bindings=buildHomebrewReviewBindings(f.snapshot,f.inventory,draft.commits,new Map([[sourceId,'include']]),[approval]);
+ const raw=f.data[f.file].spell[0];
+ const row={origin:'homebrew',path:f.file,blob:f.snapshot.files.get(f.file),kind:'spell',index:0,rootArray:true,lane:'resolverEntity',sourceId,attribution:'explicitRecord',disposition:'included',valueFingerprint:digest(raw)};
+ const planBody={schemaVersion:'dnd-upstream-functional-input-plan.v1',commits:draft.commits,bindings:{corpus:draft.fingerprint,scope:scope.fingerprint,inventory:draft.bindings.inventory},rows:[{...row,homebrewReview:reviewForRow(row,bindings)}],scope:'privateConversionInputs',executable:false};
+ const plan={...planBody,fingerprint:digest(planBody)},result=assembleReviewConversion(plan,[],()=>({ok:true})),contract=buildInitialCatalogContract(plan,result.manifest);
+ const report=buildReviewReadiness(f.snapshot,f.inventory,draft,approved,plan,result.manifest,contract);
+ expect(report.summary.homebrew).toMatchObject({sources:1,approvedSources:1,selectedRows:1,boundRows:1,canonicalRows:0,referenceRows:0,outputlessRows:1,approvedOutputlessRows:1});
+ expect(report.summary).toMatchObject({syntheticDecisions:1,transition:{gate19A:'blocked',gate19B:'notAuthorized'},runtimeEligible:false});
+ expect(publicReviewReadinessSummary(report)).not.toHaveProperty('sources');
+ expect(JSON.stringify(publicReviewReadinessSummary(report))).not.toContain(f.file);
+ expect(()=>buildReviewReadiness(f.snapshot,f.inventory,draft,selection,plan,result.manifest,contract)).toThrow('functionalReviewReadinessReviewBindingMismatch');
+ expect(()=>buildReviewReadiness(f.snapshot,f.inventory,draft,approved,plan,result.manifest,{...contract,fingerprint:'stale'})).toThrow('functionalReviewReadinessBindingMismatch');
+});

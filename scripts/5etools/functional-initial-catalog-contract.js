@@ -127,18 +127,22 @@ function publicInitialCatalogSummary(c){
  return {schemaVersion:c.schemaVersion,commits:c.commits,fingerprint:c.fingerprint,inventory:{observed:c.inventory.observed,selected:c.inventory.selected,canonicalItems:c.inventory.canonicalItems,referenceRecords:c.inventory.referenceRecords,fileCount:c.inventory.files.length,consultation:c.inventory.consultation,observedEvidence:c.inventory.observedEvidence,...(c.inventory.typedDependencies?{typedDependencies:c.inventory.typedDependencies}:{})},readiness:c.readiness,complete:false,runtimeEligible:false,executable:false};
 }
 function run(args){
- assert(args.length>=6&&args.length<=8,'functionalInitialCatalogUsageInvalid');
- const [mainDir,brewDir,draftPath,selectionPath,dir,out,dispositionPath,consultationPath]=args,root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json'),read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
+ assert(args.length>=6&&args.length<=9,'functionalInitialCatalogUsageInvalid');
+ const [mainDir,brewDir,draftPath,selectionPath,dir,out,dispositionPath,consultationPath,readinessPath]=args,root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json'),read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
  const main=openSnapshot(mainDir,lock.main.commit,{batchJson:true}),brew=openSnapshot(brewDir,lock.homebrew.commit,{batchJson:true});verifyPinnedInputs(main,brew);
  const draft=read(draftPath),doc=read(selectionPath);
  assert(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===draft.commits.application,'functionalInitialCatalogApplicationCommitMismatch');
  execFileSync('git',['-C',root,'diff','--quiet','HEAD','--'],{stdio:'ignore'});
- const plan=buildFunctionalInputPlan(main,brew,buildInventory(main,brew,lock.asOf),draft,doc.selection??doc);
+ const inventory=buildInventory(main,brew,lock.asOf),selection=doc.selection??doc;
+ const plan=buildFunctionalInputPlan(main,brew,inventory,draft,selection);
  const {manifest,dependencies}=verifyReviewDirectory(dir,plan);
- const sidecar=consultationPath?read(consultationPath):undefined,consultation=sidecar?.pendingConsultation;
- if(consultationPath)assert(consultation,'functionalInitialCatalogConsultationEvidenceMismatch');
+ const sidecar=consultationPath&&consultationPath!=='-'?read(consultationPath):undefined,consultation=sidecar?.pendingConsultation;
+ if(sidecar)assert(consultation,'functionalInitialCatalogConsultationEvidenceMismatch');
  const contract=buildInitialCatalogContract(plan,manifest,dispositionPath&&dispositionPath!=='-'?read(dispositionPath):undefined,dependencies,consultation,sidecar?.unattributedEvidence);
- privateOutput(out,root,contract);console.log(JSON.stringify(publicInitialCatalogSummary(contract)));
+ const readiness=readinessPath?require('./functional-review-readiness').buildReviewReadiness(brew,inventory,draft,selection,plan,manifest,contract):undefined;
+ privateOutput(out,root,contract);
+ if(readiness)privateOutput(readinessPath,root,readiness);
+ console.log(JSON.stringify({...publicInitialCatalogSummary(contract),...(readiness?{reviewReadiness:require('./functional-review-readiness').publicReviewReadinessSummary(readiness)}:{})}));
 }
 module.exports={buildInitialCatalogContract,publicInitialCatalogSummary};
 if(require.main===module){try{run(process.argv.slice(2));process.exitCode=2;}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalInitialCatalogFailed');process.exitCode=1;}}
