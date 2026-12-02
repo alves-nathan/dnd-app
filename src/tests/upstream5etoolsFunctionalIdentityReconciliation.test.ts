@@ -21,3 +21,32 @@ test('distinguishes exact cross-origin duplicates from divergent, ambiguous and 
  brew[0]={...exact,name:'Tampered'};
  expect(()=>buildIdentityReconciliation(plan,manifest,snapshots,worksheet)).toThrow('functionalIdentityReconciliationInputMismatch');
 });
+
+
+test('separates identity-pending sources with selected content from declaration-only conflicts',()=>{
+ const {buildSourceIdentityEvidence}=require('../../scripts/5etools/functional-source-identity-evidence');
+ const {prepareReview}=require('../../scripts/5etools/functional-homebrew-review-workflow');
+ const {selectFunctionalCorpus}=require('../../scripts/5etools/functional-corpus');
+ const commits={main:'a'.repeat(40),homebrew:'b'.repeat(40),application:'c'.repeat(40)},blob='d'.repeat(40),file='spell/fixture.json';
+ const id=(code:string)=>JSON.stringify(['homebrew',code]),raw={name:'Fixture',source:'FIX'};
+ const data:Record<string,any>={'_generated/index-sources.json':{FIX:file,EMPTY:file},[file]:{_meta:{edition:'classic',sources:[{json:'FIX',full:'Fixture'},{json:'EMPTY',full:'Empty Fixture'}]},spell:[raw]}};
+ const snapshot={commit:commits.homebrew,files:new Map(Object.keys(data).map(p=>[p,blob])),readJson:(p:string)=>data[p]};
+ const inventory={commits:{main:commits.main,homebrew:commits.homebrew},sources:[{origin:'main',code:'FIX'},{origin:'main',code:'EMPTY'}]};
+ const draft=seal({schemaVersion:'dnd-upstream-functional-corpus.v1',commits,bindings:{inventory:digest(inventory)},sources:['FIX','EMPTY'].map(source=>({id:id(source),origin:'homebrew',source})),scope:'privateScopeDraft',executable:false});
+ const selection={schemaVersion:'dnd-upstream-functional-source-selection.v1',corpusFingerprint:draft.fingerprint,decisions:['FIX','EMPTY'].map(code=>({sourceId:id(code),disposition:'include',reason:'fixture'}))};
+ const {worksheet}=prepareReview(snapshot,inventory,draft,selection),scope=selectFunctionalCorpus(draft,selection);
+ const row={origin:'homebrew',path:file,blob,kind:'spell',index:0,rootArray:true,lane:'resolverEntity',sourceId:id('FIX'),attribution:'explicitRecord',disposition:'included',valueFingerprint:digest(raw)};
+ const plan=seal({schemaVersion:'dnd-upstream-functional-input-plan.v1',scope:'privateConversionInputs',executable:false,commits,bindings:{corpus:draft.fingerprint,scope:scope.fingerprint},rows:[row]});
+ const ledger=[{coordinate:JSON.stringify(['homebrew',file,'spell',0]),sourceId:row.sourceId,inputFingerprint:row.valueFingerprint,lane:row.lane,status:'homebrewPending',outputs:[]}];
+ const manifest=seal({schemaVersion:'dnd-upstream-functional-conversion.v1',commits,bindings:{inputPlan:plan.fingerprint},runtimeEligible:false,executable:false,validation:{status:'noOutputs'},ledger});
+ const reconciliation=buildIdentityReconciliation(plan,manifest,{homebrew:snapshot},worksheet);
+ const report=buildSourceIdentityEvidence(snapshot,inventory,draft,selection,worksheet,plan,reconciliation);
+ expect(report.summary).toMatchObject({pendingSources:2,withSelectedRows:1,withoutSelectedRows:1,selectedRows:1,byReason:{mainNamespaceCollision:2},byRoute:{namespaceReview:1,noSelectedContentReview:1},rowsByRoute:{namespaceReview:1,noSelectedContentReview:0},byIndexCardinality:{one:2},byDeclarationCardinality:{one:2}});
+ expect(report.records.find((r:any)=>r.selectionId===id('FIX'))).toMatchObject({route:'namespaceReview',mainNamespaceCandidates:[JSON.stringify(['main','FIX'])],selectedRows:[{coordinate:ledger[0].coordinate,rawEquivalence:'noMainIdentity'}],approval:false});
+ expect(report.records.find((r:any)=>r.selectionId===id('EMPTY'))).toMatchObject({route:'noSelectedContentReview',selectedRows:[],decision:'unresolved'});
+ expect(JSON.stringify(report.summary)).not.toContain(file);
+ expect(buildSourceIdentityEvidence(snapshot,inventory,draft,selection,worksheet,plan,reconciliation)).toEqual(report);
+ expect(()=>buildSourceIdentityEvidence(snapshot,inventory,draft,selection,worksheet,plan,{...reconciliation,fingerprint:'stale'})).toThrow('functionalSourceIdentityEvidenceBindingMismatch');
+ data[file]._meta.sources[0].json='WRONG';
+ expect(()=>buildSourceIdentityEvidence(snapshot,inventory,draft,selection,worksheet,plan,reconciliation)).toThrow('functionalSourceIdentityEvidenceWorksheetMismatch');
+});

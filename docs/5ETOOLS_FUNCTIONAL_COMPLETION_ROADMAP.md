@@ -811,3 +811,8 @@ Ver [5ETOOLS_FUNCTIONAL_GROUPED_REVIEW_DECISIONS.md](5ETOOLS_FUNCTIONAL_GROUPED_
 ## Handoff 19A.6t
 
 Ver [5ETOOLS_FUNCTIONAL_REVIEW_READINESS.md](5ETOOLS_FUNCTIONAL_REVIEW_READINESS.md). Paridade de composição confirmada; relatório privado por fonte/rota/linha e critérios de passagem. Próxima 19A.6u: evidências de identidade e revisão em escala. Gate 19A aberto.
+
+
+## Handoff 19A.6u
+
+Ver [5ETOOLS_FUNCTIONAL_SOURCE_IDENTITY_EVIDENCE.md](5ETOOLS_FUNCTIONAL_SOURCE_IDENTITY_EVIDENCE.md). Readiness 29399 Brew bound sem outputless; 131 identidades pendentes, 7 com 31 linhas, 124 sem linhas selecionadas. Relatório privado de índice/declaração/namespace e rotas. Próxima 19A.6v: aferir evidência e tratar casos com conteúdo. Gate 19A aberto.
