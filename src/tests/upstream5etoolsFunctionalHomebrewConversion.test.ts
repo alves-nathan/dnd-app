@@ -647,3 +647,32 @@ test('qualifies complete includes collections without copying or merging identit
  forged.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.provenance.path===path).metadata.homebrewIncludeCollectionReview={status:'forged'};
  expect(()=>assembleReviewConversion(plan,[forged],stageImportV3)).toThrow('functionalHomebrewIncludeCollectionEvidenceMismatch');
 });
+
+
+test('preserves direct feat, spell and equipment editorial relationships without applying publication identity',()=>{
+ const f=fixture(),base=f.body.rows[0],definition=f.main.readJson('data/items-base.json').itemType[0];
+ const observations={reprintedAs:['Other|PHB'],additionalSources:[{source:'PHB',page:1}],otherSources:[{source:'XPHB',page:2}]};
+ const annotated={...f.brewData[path].feat[0],...observations};
+ f.brewData[path].feat[0]=annotated;
+ const spell={name:'Editorial Spell',source:'FIX',level:1,school:'V',time:[{number:1,unit:'action'}],range:{type:'point',distance:{type:'feet',amount:30}},components:{v:true},duration:[{type:'instant'}],entries:['Fixture.'],classes:{fromClassList:[{name:'Absent',source:'OTHER'}]},...observations};
+ const equipment={name:'Editorial Gear',source:'FIX',rarity:'none',type:'G|PHB',value:150,...observations};
+ const malformed={...equipment,name:'Malformed Gear',otherSources:'PHB'};
+ f.brewData[path].spell=[spell];f.brewData[path].item=[equipment,malformed];
+ const rows=[{...base,valueFingerprint:digest(annotated)},...f.body.rows.slice(1),{...base,origin:'main',path:'data/items-base.json',kind:'itemType',sourceId:JSON.stringify(['main','PHB']),homebrewReview:undefined,valueFingerprint:digest(definition)},{...base,kind:'spell',valueFingerprint:digest(spell)},{...base,kind:'item',valueFingerprint:digest(equipment)},{...base,kind:'item',index:1,valueFingerprint:digest(malformed)}];
+ const body={...f.body,rows},plan={...body,fingerprint:digest(body)};
+ const run=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3),result=assembleReviewConversion(plan,[run],stageImportV3);
+ const items=result.packs.flatMap((p:any)=>p.items);
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ for(const [e,field,meta,code] of [[annotated,'upstreamFeature','homebrewFeaturePublicationReview','homebrewFeaturePublicationRelationshipPending'],[spell,'upstreamSpellRecord','homebrewSpellPublicationReview','homebrewSpellPublicationRelationshipPending'],[equipment,'upstreamItem','homebrewItemPublicationReview','homebrewItemPublicationRelationshipPending']] as const){
+  const i=items.find((v:any)=>v.name===e.name);
+  expect(i.payload.mechanics[field]).toEqual(e);
+  expect(i.metadata[meta]).toEqual({status:'publicationRelationshipPending',observed:observations,activation:'review-required',runtimeEligible:false,inputFingerprint:digest(e)});
+  expect(i.metadata.reviewCodes).toContain(code);
+  expect(i.precedence).toMatchObject({relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[]});
+  const altered=JSON.parse(JSON.stringify(run));
+  delete altered.result.packs.flatMap((p:any)=>p.items).find((v:any)=>v.name===e.name).metadata[meta];
+  expect(()=>assembleReviewConversion(plan,[altered],stageImportV3)).toThrow(/functionalHomebrew(?:Feature)?PublicationEvidenceMismatch/);
+ }
+ expect(items.find((i:any)=>i.name===malformed.name)).toBeUndefined();
+ expect(run.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'homebrewItemPublicationStructurePending'})]));
+});

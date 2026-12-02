@@ -67,7 +67,7 @@ function summarizeStandaloneWaveResult(selection,plan,manifest){
  const {fingerprint:pf,...pb}=plan,{fingerprint:mf,...mb}=manifest;
  assert(digest(pb)===pf&&digest(mb)===mf&&manifest.bindings.inputPlan===pf&&digest(plan.commits)===digest(manifest.commits),'functionalStandaloneWaveResultBindingMismatch');
  const members=new Map(selection.selected.map(m=>[m.selectionId,m])),seen=new Set(),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l]));
- const make=()=>({sources:0,selectedRows:0,approvedRows:0,canonicalRows:0,canonicalItems:0,referenceRows:0,outputlessRows:0,byStatus:{}});
+ const make=()=>({sources:0,selectedRows:0,approvedRows:0,canonicalRows:0,canonicalItems:0,referenceRows:0,outputlessRows:0,outputlessApprovedRows:0,outputlessUnboundRows:0,outputlessByKind:{},outputlessByDiagnostic:{},byStatus:{}});
  const byEra={'2014':make(),'2024':make()};
  const statuses=new Set(['convertedReview','partialReview','homebrewPending','auxiliaryPending','consultationReview','definitionSupportReview','mechanicalReferencePending','validationBlocked','conversionPending']);
  for(const r of plan.rows){
@@ -82,7 +82,14 @@ function summarizeStandaloneWaveResult(selection,plan,manifest){
   }
   if(l.outputs.length){t.canonicalRows++;t.canonicalItems+=l.outputs.length;}
   else if(l.referenceOutput)t.referenceRows++;
-  else t.outputlessRows++;
+  else{
+   t.outputlessRows++;
+   if(r.homebrewReview)t.outputlessApprovedRows++;else t.outputlessUnboundRows++;
+   const kind=['class','subclass','classFeature','subclassFeature','spell','feat','optionalfeature','item','baseitem','magicvariant','monster','race','subrace','background','condition','_meta','itemType','itemProperty','itemMastery','language','skill','sense','legendaryGroup'].includes(r.kind)?r.kind:'other';
+   t.outputlessByKind[kind]=(t.outputlessByKind[kind]||0)+1;
+   const known=new Set(['publicationRelationshipPending','homebrewClassStructuralReviewPending','homebrewClassEndpointPending','homebrewClassSourceBindingPending','homebrewClassGraphNotClosed','homebrewClassFeatureOwnerMismatch','homebrewSpellNoResolvedClassPending','homebrewItemTypePending','homebrewVariantNoMaterializedBase','homebrewVariantBasePending','homebrewVariantBaseEndpointPending','unsupportedVariantTransform','unsupportedVariantSelector','homebrewOriginStructurePending','homebrewReviewRequired','homebrewIdentityPending','unknownSchool','weaponDamageUnresolved','homebrewFileDependencyPending','homebrewFeaturePublicationStructurePending','homebrewItemPublicationStructurePending','homebrewSpellPublicationStructurePending','homebrewDependencyKindUnobserved','homebrewDependencyTargetReviewRequired','homebrewDependencySourcePending']);
+   for(const code of new Set((l.diagnostics??[]).map(c=>known.has(c)?c:'other')))t.outputlessByDiagnostic[code]=(t.outputlessByDiagnostic[code]||0)+1;
+  }
  }
  for(const id of seen)byEra[members.get(id).editionCandidate].sources++;
  // Sources with zero bound rows are separately visible; don't report them as

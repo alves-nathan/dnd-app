@@ -766,3 +766,8 @@ Ver [5ETOOLS_FUNCTIONAL_STANDALONE_REVIEW_WAVES.md](5ETOOLS_FUNCTIONAL_STANDALON
 ## Handoff 19A.6k
 
 Ver [5ETOOLS_FUNCTIONAL_STANDALONE_WAVE_EXECUTION.md](5ETOOLS_FUNCTIONAL_STANDALONE_WAVE_EXECUTION.md). Primeira onda confirmada (+4931 itens, -5007 pendências), rotação não cumulativa e métricas por onda. Próxima 19A.6l: aferir segunda onda, atacar blockers efetivos. Gate 19A aberto.
+
+
+## Handoff 19A.6l
+
+Ver [5ETOOLS_FUNCTIONAL_DIRECT_PUBLICATION_REVIEW.md](5ETOOLS_FUNCTIONAL_DIRECT_PUBLICATION_REVIEW.md). Wave 2 confirmou 1180 outputless classic e 617 bloqueios editoriais no ensaio; extensão direta da preservação a feat/spell/item/baseitem e métricas isoladas. Próxima 19A.6m: aferir correção, classes e otimização CI. Gate 19A aberto.
