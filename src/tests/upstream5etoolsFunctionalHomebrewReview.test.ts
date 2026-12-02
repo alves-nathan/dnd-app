@@ -100,3 +100,39 @@ test('recovers an omitted declaration in a partially indexed file, only from exa
  f.snapshot.files.set(other,'e'.repeat(40));
  expect(inspect().status).toBe('identityPending');
 });
+
+
+test('recovers only complete collision-free unindexed multifile declarations with literal root evidence',()=>{
+ const {inspectHomebrewSources}=require('../../scripts/5etools/functional-homebrew-review');
+ const f=fixture(),extra={json:'EXTRA',full:'Extra'},selected=JSON.stringify(['homebrew','EXTRA']);
+ delete f.data['_generated/index-sources.json'].FIX;
+ f.scope.set(selected,'include');
+ f.data[path]._meta.sources.push(extra);
+ f.data[path].spell.push({name:'Extra spell',source:'EXTRA'});
+ const inspect=()=>inspectHomebrewSources(f.snapshot,f.inventory,commits,f.scope);
+ const a=inspect().get(f.selected),b=inspect().get(selected);
+ for(const c of [a,b])expect(c).toMatchObject({status:'reviewRequired',identityBasis:'unindexedPhysicalDeclaration',fileDeclarationCount:2,fileIndexCount:0,editionCandidate:'2024'});
+ expect(a.fileMetadataFingerprint).toBeUndefined();
+ expect(b.fileMetadataFingerprint).toBeUndefined();
+ expect(buildHomebrewReviewBindings(f.snapshot,f.inventory,commits,f.scope).size).toBe(0);
+ const bindings=buildHomebrewReviewBindings(f.snapshot,f.inventory,commits,f.scope,[{...f.approval,fingerprint:a.fingerprint},{...f.approval,sourceId:sourceId('EXTRA'),fingerprint:b.fingerprint}]);
+ expect(reviewForRow(f.row,bindings)).toMatchObject({identityBasis:'unindexedPhysicalDeclaration',declarationIndex:0});
+ expect(reviewForRow({...f.row,sourceId:selected},bindings)).toMatchObject({declarationIndex:1});
+ expect(reviewForRow({...f.row,rootArray:false,attribution:'uniqueIndexedFile'},bindings)).toBeNull();
+ expect(f.data['_generated/index-sources.json']).toEqual({});
+ f.data[path].spell[1].source='UNDECLARED';
+ expect(inspect().get(f.selected).status).toBe('identityPending');
+ f.data[path].spell[1].source='EXTRA';
+ f.scope.set(selected,'exclude');
+ expect(inspect().get(f.selected).status).toBe('identityPending');
+ f.scope.set(selected,'include');
+ f.inventory.sources.push({origin:'main',code:'extra'});
+ expect(inspect().get(f.selected).status).toBe('identityPending');
+ f.inventory.sources.pop();
+ f.data[path]._meta.dependencies={spell:['PHB']};
+ expect(inspect().get(f.selected).status).toBe('identityPending');
+ delete f.data[path]._meta.dependencies;
+ const other='spell/other.json';
+ f.data[other]={_meta:{sources:[extra]},spell:[{name:'Duplicate',source:'EXTRA'}]};f.snapshot.files.set(other,'e'.repeat(40));
+ expect(inspect().get(f.selected).status).toBe('identityPending');
+});

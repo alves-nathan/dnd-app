@@ -26,8 +26,8 @@ function inspectHomebrewSources(snapshot,inventory,commits,sourceDecisions){
   const code=norm(exactCode),id=sourceId(code),idx=manifest.indexed.get(code)||[],decl=declarations.get(code)||[];
   const reasons=[],{f,d}=decl[0]||{};
   // A physical recovery is allowed only for an exact, globally unique
-  // single-source declaration absent from the generated index, with
-  // matching explicit root evidence. It does not modify that index.
+  // declaration absent from the generated index, with matching explicit
+  // root evidence. Multi-declaration files require complete file evidence.
   let identityBasis;
   if(decl.length===1&&d.code===exactCode&&!f.metaIssues.length&&!allMainCodes.has(code)&&brewSelectionCounts.get(code)===1){
    // A second, independently declared source can be missing from the
@@ -42,9 +42,22 @@ function inspectHomebrewSources(snapshot,inventory,commits,sourceDecisions){
      const entries=manifest.indexed.get(norm(v))||[],matches=declarations.get(norm(v))||[];
      return entries.length===1&&entries[0].path===f.path&&entries[0].code===v&&matches.length===1&&matches[0].f.path===f.path&&matches[0].d.code===v&&!allMainCodes.has(norm(v));
     });
-   if(physical||partial){
-    const raw=snapshot.readJson(f.path);
-    if(Object.entries(raw).some(([kind,values])=>!kind.startsWith('_')&&Array.isArray(values)&&values.some(v=>(v?.source??(kind==='magicvariant'?v?.inherits?.source:null))===exactCode)))identityBasis=physical?'unindexedPhysicalDeclaration':'partiallyIndexedPhysicalDeclaration';
+   // A wholly unindexed file with several independent declarations can
+   // be reviewed only as a complete file. Do not infer missing metadata,
+   // merge case aliases, or recover files with unresolved dependencies.
+   const multiPhysical=!idx.length&&f.indexCodes.length===0&&f.declarations.length>1&&f.dependencies.length===0&&['2014','2024'].includes(f.editionCandidate)&&
+    f.declarations.every(v=>{
+     const n=norm(v.code),id=JSON.stringify(['homebrew',v.code]);
+     return (declarations.get(n)||[]).length===1&&!(manifest.indexed.get(n)||[]).length&&!allMainCodes.has(n)&&brewSelectionCounts.get(n)===1&&sourceDecisions.get(id)==='include';
+    });
+   if(physical||partial||multiPhysical){
+    const raw=snapshot.readJson(f.path),rootCodes=new Set();
+    for(const [kind,values] of Object.entries(raw))if(!kind.startsWith('_')&&Array.isArray(values))for(const v of values){
+     const source=text(v?.source)?v.source:kind==='magicvariant'&&text(v?.inherits?.source)?v.inherits.source:null;
+     if(source)rootCodes.add(source);
+    }
+    const completeMulti=multiPhysical&&f.declarations.every(v=>rootCodes.has(v.code))&&[...rootCodes].every(code=>f.declarations.some(v=>v.code===code));
+    if(rootCodes.has(exactCode)&&(physical||partial||completeMulti))identityBasis=physical||completeMulti?'unindexedPhysicalDeclaration':'partiallyIndexedPhysicalDeclaration';
    }
   }
   if(!identityBasis&&(idx.length!==1||decl.length!==1))reasons.push('ambiguousOrMissingDeclaration');
