@@ -41,4 +41,57 @@ function prepareStandaloneReviewWaves(draft,worksheet,priorIds=[],{maxSourcesPer
  const body={schemaVersion:'dnd-upstream-standalone-review-waves.v1',commits:draft.commits,bindings:{corpus:draft.fingerprint,worksheet:worksheet.fingerprint,queue:queue.fingerprint},priorSelectionIds:[...prior].sort(),waves,oversized,selected,summary:{byEra,priorStandalone,remainingSources:all.length,remainingRootRows:all.reduce((n,m)=>n+m.rootRows,0),waveCount:waves.length,firstWaveSources:selected.length,firstWaveRootRows:selected.reduce((n,m)=>n+m.rootRows,0),maxSourcesPerEra,maxRootRowsPerEra},scope:'privateStandaloneReviewWavesOnly',approval:false,complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};
 }
-module.exports={prepareStandaloneReviewWaves};
+// The ordinal is an explicit rehearsal choice, not accumulated approval.
+function selectStandaloneRehearsalWaves(proposal,ordinals={}){
+ const {fingerprint,...body}=proposal;
+ assert(proposal.schemaVersion==='dnd-upstream-standalone-review-waves.v1'&&proposal.approval===false&&proposal.executable===false&&digest(body)===fingerprint,'functionalStandaloneWaveSelectionBindingMismatch');
+ assert(Object.keys(ordinals).every(k=>['2014','2024'].includes(k)),'functionalStandaloneWaveOrdinalInvalid');
+ const selected=[],byEra={};
+ for(const era of ['2014','2024']){
+  const available=proposal.waves.filter(w=>w.editionCandidate===era);
+  const ordinal=ordinals[era]??1;
+  assert(Number.isSafeInteger(ordinal)&&ordinal>0&&(available.length?ordinal<=available.length:ordinal===1),'functionalStandaloneWaveOrdinalInvalid');
+  const wave=available[ordinal-1];
+  if(wave){
+   selected.push(...wave.members);
+   // Stable membership identity independent of the application commit,
+   // worksheet seal or private reviewer decision.
+   const membershipFingerprint=digest(wave.members.map(m=>[m.selectionId,m.blob,m.editionCandidate,m.rootRows]).sort((a,b)=>cmp(a[0],b[0])));
+   byEra[era]={ordinal,availableWaves:available.length,sources:wave.members.length,rootRows:wave.rootRows,membershipFingerprint};
+  }else byEra[era]={ordinal:null,availableWaves:0,sources:0,rootRows:0};
+ }
+ assert(new Set(selected.map(m=>m.selectionId)).size===selected.length&&selected.every(m=>m.approved===false),'functionalStandaloneWaveCoverageMismatch');
+ return {selected,summary:{byEra,sources:selected.length,rootRows:selected.reduce((n,m)=>n+m.rootRows,0),syntheticOnly:true,runtimeEligible:false}};
+}
+function summarizeStandaloneWaveResult(selection,plan,manifest){
+ const {fingerprint:pf,...pb}=plan,{fingerprint:mf,...mb}=manifest;
+ assert(digest(pb)===pf&&digest(mb)===mf&&manifest.bindings.inputPlan===pf&&digest(plan.commits)===digest(manifest.commits),'functionalStandaloneWaveResultBindingMismatch');
+ const members=new Map(selection.selected.map(m=>[m.selectionId,m])),seen=new Set(),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l]));
+ const make=()=>({sources:0,selectedRows:0,approvedRows:0,canonicalRows:0,canonicalItems:0,referenceRows:0,outputlessRows:0,byStatus:{}});
+ const byEra={'2014':make(),'2024':make()};
+ const statuses=new Set(['convertedReview','partialReview','homebrewPending','auxiliaryPending','consultationReview','definitionSupportReview','mechanicalReferencePending','validationBlocked','conversionPending']);
+ for(const r of plan.rows){
+  const m=members.get(r.sourceId);if(!m)continue;
+  assert(r.origin==='homebrew'&&r.disposition==='included','functionalStandaloneWaveResultScopeMismatch');
+  const l=ledger.get(JSON.stringify([r.origin,r.path,r.kind,r.index])),t=byEra[m.editionCandidate];
+  assert(l&&l.sourceId===r.sourceId&&l.inputFingerprint===r.valueFingerprint&&statuses.has(l.status)&&Array.isArray(l.outputs)&&!(l.outputs.length&&l.referenceOutput),'functionalStandaloneWaveResultLedgerMismatch');
+  t.selectedRows++;t.byStatus[l.status]=(t.byStatus[l.status]||0)+1;
+  if(r.homebrewReview){
+   assert(r.homebrewReview.sourceId===m.sourceId&&r.homebrewReview.path===m.path&&r.homebrewReview.blob===m.blob&&r.homebrewReview.rulesEra===m.editionCandidate,'functionalStandaloneWaveResultScopeMismatch');
+   t.approvedRows++;seen.add(m.selectionId);
+  }
+  if(l.outputs.length){t.canonicalRows++;t.canonicalItems+=l.outputs.length;}
+  else if(l.referenceOutput)t.referenceRows++;
+  else t.outputlessRows++;
+ }
+ for(const id of seen)byEra[members.get(id).editionCandidate].sources++;
+ // Sources with zero bound rows are separately visible; don't report them as
+ // exercised merely because they received a synthetic decision.
+ for(const era of ['2014','2024']){
+  const t=byEra[era];t.requestedSources=selection.summary.byEra[era].sources;
+  t.sourcesWithoutBoundRows=t.requestedSources-t.sources;
+  assert(t.selectedRows===t.canonicalRows+t.referenceRows+t.outputlessRows,'functionalStandaloneWaveResultLedgerMismatch');
+ }
+ return {selection:selection.summary,byEra,syntheticOnly:true,complete:false,runtimeEligible:false};
+}
+module.exports={prepareStandaloneReviewWaves,selectStandaloneRehearsalWaves,summarizeStandaloneWaveResult};

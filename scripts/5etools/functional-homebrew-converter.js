@@ -234,7 +234,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    if(file.dependencies.length&&dependency?.status!=='scopeReady'){
     // Fixed internal reason codes, not upstream content. Preserve the base
     // blocker and count underlying scope failures independently.
-    const known=new Set(['homebrewDependencyMetadataPending','homebrewMetadataMergePending','homebrewDependencyNamespaceCollision','homebrewDependencySourcePending','homebrewIncludeCoveragePending','homebrewDependencyTransitivePending','homebrewDependencyCycleOrDependent']);
+    const known=new Set(['homebrewDependencyMetadataPending','homebrewMetadataMergePending','homebrewDependencyNamespaceCollision','homebrewDependencySourcePending','homebrewDependencySourceUnobserved','homebrewDependencyKindUnobserved','homebrewDependencyTargetUnselected','homebrewDependencyTargetReviewRequired','homebrewDependencyResolverRootMissing','homebrewDependencyTargetBindingPending','homebrewIncludeCoveragePending','homebrewDependencyTransitivePending','homebrewDependencyCycleOrDependent']);
     for(const reason of dependency?.reasons??[])if(known.has(reason))diagnostic(row,reason,false);
     if(!dependency?.reasons?.length)diagnostic(row,'homebrewDependencyScopeMissing',false);
     fail('homebrewFileDependencyPending');

@@ -66,3 +66,24 @@ test('partitions every remaining standalone source into bounded deterministic re
  expect(()=>prepareStandaloneReviewWaves(draft,worksheet,[id('NO')],budget)).toThrow('functionalStandaloneWavePriorInvalid');
  expect(JSON.stringify(r.summary)).not.toContain('A.json');
 });
+
+test('selects one independent wave per era with stable membership and rejects out-of-range ordinals',()=>{
+ const {selectStandaloneRehearsalWaves,summarizeStandaloneWaveResult}=require('../../scripts/5etools/functional-homebrew-standalone-waves');
+ const seal=(body:Record<string,unknown>)=>({...body,fingerprint:digest(body)});
+ const m=(code:string,editionCandidate:string)=>({selectionId:JSON.stringify(['homebrew',code]),sourceId:'source:'+code,path:code+'.json',blob:'blob:'+code,editionCandidate,rootRows:1,approved:false});
+ const a=m('A','2014'),b=m('B','2014'),c=m('C','2024');
+ const proposal=seal({schemaVersion:'dnd-upstream-standalone-review-waves.v1',approval:false,executable:false,waves:[{editionCandidate:'2014',ordinal:1,members:[a],rootRows:1},{editionCandidate:'2014',ordinal:2,members:[b],rootRows:1},{editionCandidate:'2024',ordinal:1,members:[c],rootRows:1}]});
+ expect(selectStandaloneRehearsalWaves(proposal).selected).toEqual([a,c]);
+ const selection=selectStandaloneRehearsalWaves(proposal,{'2014':2});
+ expect(selection.selected).toEqual([b,c]);
+ expect(selection.summary).toMatchObject({sources:2,rootRows:2,byEra:{'2014':{ordinal:2,availableWaves:2},'2024':{ordinal:1,availableWaves:1}},syntheticOnly:true,runtimeEligible:false});
+ for(const ordinal of [0,3,1.5,'2'])expect(()=>selectStandaloneRehearsalWaves(proposal,{'2014':ordinal})).toThrow('functionalStandaloneWaveOrdinalInvalid');
+ expect(()=>selectStandaloneRehearsalWaves({...proposal,approval:true})).toThrow('functionalStandaloneWaveSelectionBindingMismatch');
+ const row=(v:typeof a)=>({origin:'homebrew',path:v.path,kind:'feat',index:0,sourceId:v.selectionId,disposition:'included',valueFingerprint:'raw',homebrewReview:{sourceId:v.sourceId,path:v.path,blob:v.blob,rulesEra:v.editionCandidate}});
+ const rows=[row(a),row(b),row(c)],commits={main:'m',homebrew:'h',application:'a'};
+ const plan=seal({rows,commits});
+ const ledger=rows.map((r,index)=>({coordinate:JSON.stringify([r.origin,r.path,r.kind,r.index]),sourceId:r.sourceId,inputFingerprint:r.valueFingerprint,status:index===2?'homebrewPending':'partialReview',outputs:index===2?[]:[{id:'item'+index}]}));
+ const manifest=seal({commits,bindings:{inputPlan:plan.fingerprint},ledger});
+ expect(summarizeStandaloneWaveResult(selection,plan,manifest)).toMatchObject({byEra:{'2014':{sources:1,selectedRows:1,approvedRows:1,canonicalItems:1,outputlessRows:0},'2024':{sources:1,selectedRows:1,approvedRows:1,canonicalItems:0,outputlessRows:1}},complete:false,runtimeEligible:false});
+ expect(()=>summarizeStandaloneWaveResult(selection,plan,{...manifest,fingerprint:'invalid'})).toThrow('functionalStandaloneWaveResultBindingMismatch');
+});

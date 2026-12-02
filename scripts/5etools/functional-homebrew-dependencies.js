@@ -48,7 +48,17 @@ function buildDependencyScope(manifest,records,rows){
     const row=rows.get(coord(r));
     return row?.disposition==='included'&&row.blob===r.blob&&(r.origin==='main'||row.homebrewReview&&approved.has(JSON.stringify([code,r.path])));
    });
-   if(!selected.length){block(n,'homebrewDependencySourcePending');continue;}
+   if(!selected.length){
+    block(n,'homebrewDependencySourcePending');
+    const expected=rootRowsByKind.get(key(d.kind,code))||[];
+    if(!mainCodes.has(code)&&!brewCodes.has(code))block(n,'homebrewDependencySourceUnobserved');
+    else if(!expected.length&&!candidates.length)block(n,'homebrewDependencyKindUnobserved');
+    else if(expected.length&&expected.every(r=>r.disposition!=='included'))block(n,'homebrewDependencyTargetUnselected');
+    else if(expected.some(r=>r.origin==='homebrew'&&r.disposition==='included'&&!r.homebrewReview))block(n,'homebrewDependencyTargetReviewRequired');
+    else if(!candidates.length)block(n,'homebrewDependencyResolverRootMissing');
+    else block(n,'homebrewDependencyTargetBindingPending');
+    continue;
+   }
    if(d.field==='includes'){
     const expected=rootRowsByKind.get(key(d.kind,code))||[],coordinates=new Set(selected.map(coord));
     if(!expected.length||coordinates.size!==selected.length||expected.length!==selected.length||
@@ -75,7 +85,7 @@ function buildDependencyScope(manifest,records,rows){
     }
    }
    if(!target||!nodes.has(target)||!approved.has(JSON.stringify([code,target]))||selected.some(r=>r.path!==target||r.origin!=='homebrew')){
-    block(n,'homebrewDependencySourcePending');continue;
+    block(n,'homebrewDependencySourcePending');block(n,'homebrewDependencyTargetBindingPending');continue;
    }
    edge.status=d.field==='includes'?'homebrewIncludeScope':'homebrewSelectedScope';edge.origin='homebrew';edge.targetPath=target;edge.selectedOccurrences=selected.length;
    edgeOccurrences.set(edge,selected);

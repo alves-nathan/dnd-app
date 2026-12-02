@@ -761,3 +761,8 @@ Ver [5ETOOLS_FUNCTIONAL_INCLUDE_COLLECTION_REVIEW.md](5ETOOLS_FUNCTIONAL_INCLUDE
 ## Handoff 19A.6j
 
 Ver [5ETOOLS_FUNCTIONAL_STANDALONE_REVIEW_WAVES.md](5ETOOLS_FUNCTIONAL_STANDALONE_REVIEW_WAVES.md). Zero materialization pending entre 878 consumidores; partição integral standalone e primeira onda maior, razões de bloqueio de escopo. Próxima 19A.6k: aferição e correções reais. Gate 19A aberto.
+
+
+## Handoff 19A.6k
+
+Ver [5ETOOLS_FUNCTIONAL_STANDALONE_WAVE_EXECUTION.md](5ETOOLS_FUNCTIONAL_STANDALONE_WAVE_EXECUTION.md). Primeira onda confirmada (+4931 itens, -5007 pendências), rotação não cumulativa e métricas por onda. Próxima 19A.6l: aferir segunda onda, atacar blockers efetivos. Gate 19A aberto.
