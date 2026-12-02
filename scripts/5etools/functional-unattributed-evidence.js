@@ -58,6 +58,15 @@ function residualSignature(r,value){
  if(keys.some(k=>!metadataKeys.includes(k)))known.push('other');
  return JSON.stringify([r.origin,residualFamily(r),pathFamily(r),shape,known]);
 }
+// Further distinguish root support keys, without publishing arbitrary
+// homebrew author-defined keys, file names or content.
+const knownRootSupportKeys=new Set(['$schema','_schema','_comment','_comments','comment','comments','name','source','sources','edition','version','description','type','id','dateAdded','dateLastModified','_meta','_copy','_mod','_versions','data','entries','isHomebrew','isSRD','srd','basicRules','page','otherSources','dependencies','internalCopies','includes','status','url','author','authors','license','tags']);
+function brewResidualRootSignature(r,value){
+ const kind=knownRootSupportKeys.has(r.kind)?r.kind:'other';
+ const dir=r.path.split('/')[0];
+ const knownDir=['spell','creature','monster','class','subclass','race','background','feat','item','adventure','book','optionalfeature','table','variantrule','collection','condition','object','vehicle','psionic','reward','deity','language','trap','hazard','action','charoption'].includes(dir)?dir:'other';
+ return JSON.stringify([knownDir,kind,r.lane==='supportMetadata'?'metadata':r.lane==='supportValue'?'value':'other',valueShape(value)]);
+}
 function buildUnattributedEvidence(plan,manifest,snapshots,worksheet){
  const rebuilt=buildAttributionWorksheet(plan,manifest);
  if(worksheet)assert(digest(worksheet)===digest(rebuilt),'functionalUnattributedWorksheetMismatch');
@@ -66,7 +75,8 @@ function buildUnattributedEvidence(plan,manifest,snapshots,worksheet){
   assert(!pending.has(row.coordinate),'functionalUnattributedCoverageMismatch');
   pending.set(row.coordinate,{row,group});
  }
- const records=[],byOrigin={},byStatus={},byContext={},byClassification={},residualByFamily={},residualByStructure={};
+ let brewResidualRootCount=0;
+ const records=[],byOrigin={},byStatus={},byContext={},byClassification={},residualByFamily={},residualByStructure={},brewResidualRoot={};
  let lastFile,json;
  for(const r of plan.rows){
   const coordinate=coord(r),match=pending.get(coordinate);
@@ -80,14 +90,15 @@ function buildUnattributedEvidence(plan,manifest,snapshots,worksheet){
   });
   const category=classifyNeutralSupport(r,value,snapshot),classification=category?'classifiedNeutralSupport':'unclassifiedAttributionEvidence';
   records.push({coordinate,origin:r.origin,path:r.path,kind:r.kind,index:r.index,blob:r.blob,sourceId:r.sourceId,inputFingerprint:r.valueFingerprint,status:r.disposition,attribution:r.attribution,groupId:group.groupId,context:group.context,classification,...(category?{category}:{}),value,ownership:'notEstablished',selected:false,approval:false,runtimeEligible:false,executable:false});
-  if(!category){bump(residualByFamily,residualFamily(r));bump(residualByStructure,residualSignature(r,value));}
+  if(!category){bump(residualByFamily,residualFamily(r));bump(residualByStructure,residualSignature(r,value));if(r.origin==='homebrew'&&residualFamily(r)==='otherSupport'){brewResidualRootCount++;bump(brewResidualRoot,brewResidualRootSignature(r,value));}}
   bump(byOrigin,r.origin);bump(byStatus,r.disposition);bump(byContext,group.context);bump(byClassification,classification);
   pending.delete(coordinate);
  }
  assert(!pending.size&&records.length===rebuilt.summary.rows&&(byStatus.sourcePending||0)===rebuilt.summary.unattributedPending&&(byStatus.sharedSupportPending||0)===rebuilt.summary.sharedSupport,'functionalUnattributedCoverageMismatch');
  records.sort((a,b)=>cmp(a.coordinate,b.coordinate));
  assert(Object.values(residualByStructure).reduce((n,v)=>n+v,0)===(byClassification.unclassifiedAttributionEvidence||0),'functionalUnattributedResidualCoverageMismatch');
- const summary={rows:records.length,byOrigin,byStatus,byContext,byClassification,residualByFamily,residualByStructure,namedPending:rebuilt.summary.namedPending,ownership:'notEstablished',selected:false,approval:false,runtimeEligible:false,executable:false};
+ assert(Object.values(brewResidualRoot).reduce((n,v)=>n+v,0)===brewResidualRootCount,'functionalUnattributedBrewResidualCoverageMismatch');
+ const summary={rows:records.length,byOrigin,byStatus,byContext,byClassification,residualByFamily,residualByStructure,brewResidualRoot,namedPending:rebuilt.summary.namedPending,ownership:'notEstablished',selected:false,approval:false,runtimeEligible:false,executable:false};
  const body={schemaVersion:'dnd-upstream-unattributed-private-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,worksheet:rebuilt.fingerprint},summary,records,scope:'privateAttributionEvidenceOnly',ownership:'notEstablished',complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};
 }

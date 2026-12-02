@@ -861,3 +861,8 @@ Ver [5ETOOLS_FUNCTIONAL_MAIN_FILE_METADATA.md](5ETOOLS_FUNCTIONAL_MAIN_FILE_META
 ## Handoff 19A.7d
 
 Ver [5ETOOLS_FUNCTIONAL_NEUTRAL_REVIEW_GUIDE.md](5ETOOLS_FUNCTIONAL_NEUTRAL_REVIEW_GUIDE.md). 5657/5778 classificados, 121 residuais; diagnóstico estrutural agregado e roteiro privado de disposição sem aprovação. Próxima 19A.7e: aferir estruturas residuais e fechar classificação por evidência. Gate 19A aberto.
+
+
+## Handoff 19A.7e
+
+Ver [5ETOOLS_FUNCTIONAL_EXTENDED_METADATA_SUPPORT.md](5ETOOLS_FUNCTIONAL_EXTENDED_METADATA_SUPPORT.md). Ampliação Main por caminhos/kinds observados e preservação literal de display name Brew com whitespace; diagnóstico de suportes raiz Brew. Próxima 19A.7f: aferição e casos residuais. Gate 19A aberto.

@@ -788,3 +788,46 @@ test('aggregates residual support by bounded structural labels without leaking r
  expect(JSON.stringify(evidence.summary)).not.toContain('privateField');
  expect(evidence.records.find((r:any)=>r.path===file).value).toEqual(meta);
 });
+
+
+test('classifies observed extended Main copy metadata and preserves nonempty Brew display-name whitespace',()=>{
+ const {classifyNeutralSupport,buildNeutralSupportEvidence}=require('../../scripts/5etools/functional-neutral-support-evidence');
+ const {buildUnattributedEvidence}=require('../../scripts/5etools/functional-unattributed-evidence');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40);
+ const cases=[
+  ['data/bestiary/fluff-bestiary-fixture.json','monsterFluff'],
+  ['data/class/fluff-class-fixture.json','subclassFluff'],
+  ['data/fluff-races.json','raceFluff'],['data/fluff-backgrounds.json','backgroundFluff'],
+  ['data/fluff-items.json','itemFluff'],['data/fluff-feats.json','featFluff'],
+  ['data/fluff-objects.json','objectFluff'],['data/fluff-recipes.json','recipeFluff'],
+  ['data/items-base.json','itemType'],['data/items.json','item'],['data/races.json','race'],
+  ['data/backgrounds.json','background'],['data/deities.json','deity'],['data/foundry-races.json','raceFeature']
+ ] as const;
+ const base={origin:'main',blob,kind:'_meta',index:null,rootArray:false,lane:'supportMetadata',sourceId:JSON.stringify(['main',null]),attribution:'unattributed',disposition:'sharedSupportPending'};
+ const data:Record<string,any>={'data/reference-fixture.json':{_meta:{sources:['Fixture']}}};
+ const rows=cases.map(([path,kind])=>{
+  const value={internalCopies:[kind]},row={...base,path,valueFingerprint:digest(value)};
+  data[path]={_meta:value};
+  expect(classifyNeutralSupport(row,value)).toBe('mainFileMetadataSupport');
+  expect(classifyNeutralSupport(row,{internalCopies:[kind,'unobservedKind']})).toBeNull();
+  expect(classifyNeutralSupport({...row,path:'data/unknown.json'},value)).toBeNull();
+  return row;
+ });
+ const brewPath='_generated/index-meta.json',meta={n:[' Fixture display name '],a:['Fixture author'],e:1};
+ const brewRow={...base,origin:'homebrew',sourceId:JSON.stringify(['homebrew',null]),path:brewPath,kind:'fixture.json',valueFingerprint:digest(meta)};
+ const other={...brewRow,path:'spell/private-file.json',kind:'$schema',lane:'supportValue',valueFingerprint:digest('private-schema')};
+ expect(classifyNeutralSupport(brewRow,meta)).toBe('homebrewMetadataIndexSupport');
+ expect(classifyNeutralSupport(brewRow,{...meta,n:['  ']})).toBeNull();
+ expect(classifyNeutralSupport(brewRow,{...meta,a:[' Fixture author ']})).toBeNull();
+ const main={commit:commits.main,files:new Map(Object.keys(data).map(p=>[p,p==='data/reference-fixture.json'?'d'.repeat(40):blob] as [string,string])),readJson:(p:string)=>data[p]};
+ const homebrew={commit:commits.homebrew,files:new Map([[brewPath,blob],[other.path,blob]]),readJson:(p:string)=>p===brewPath?{'fixture.json':meta}:{$schema:'private-schema'}};
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...rows,brewRow,other]},next={...extended,fingerprint:digest(extended)};
+ const result=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)),snapshots={main,homebrew};
+ const neutral=buildNeutralSupportEvidence(next,result.manifest,snapshots);
+ expect(neutral.summary).toMatchObject({preserved:15,byCategory:{mainFileMetadataSupport:14,homebrewMetadataIndexSupport:1}});
+ expect(neutral.records.find((r:any)=>r.path===brewPath).content).toEqual(meta);
+ const unowned=buildUnattributedEvidence(next,result.manifest,snapshots);
+ expect(unowned.summary.brewResidualRoot[JSON.stringify(['spell','$schema','value','string'])]).toBe(1);
+ expect(JSON.stringify(unowned.summary)).not.toContain('private-');
+ expect(unowned.summary.byClassification.classifiedNeutralSupport).toBe(15);
+});

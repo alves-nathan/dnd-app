@@ -66,10 +66,27 @@ const accessKinds=new Set(['class','classVariant','subclass','feat','reward','ba
 // Only file metadata shapes inspected in the pinned Main snapshot.
 // Declaration strings are opaque: class dependencies can be filenames' stems,
 // not source codes. No target resolution, source assignment or copy execution.
+const mainAdditionalMetadataKinds=new Map([
+ ['data/fluff-races.json',['raceFluff']],
+ ['data/fluff-backgrounds.json',['backgroundFluff']],
+ ['data/fluff-items.json',['itemFluff']],
+ ['data/fluff-feats.json',['featFluff']],
+ ['data/fluff-objects.json',['objectFluff']],
+ ['data/fluff-recipes.json',['recipeFluff']],
+ ['data/items-base.json',['itemType']],
+ ['data/items.json',['item']],
+ ['data/races.json',['race','subrace']],
+ ['data/backgrounds.json',['background']],
+ ['data/deities.json',['deity']],
+ ['data/foundry-races.json',['raceFeature']]
+]);
 function mainMetadataKinds(path){
  if(/^data\/bestiary\/bestiary-[a-z0-9-]+\.json$/.test(path))return new Set(['monster']);
  if(/^data\/class\/class-[a-z0-9-]+\.json$/.test(path))return new Set(['class','subclass','classFeature','subclassFeature']);
+ if(/^data\/bestiary\/fluff-bestiary-[a-z0-9-]+\.json$/.test(path))return new Set(['monsterFluff']);
+ if(/^data\/class\/fluff-class-[a-z0-9-]+\.json$/.test(path))return new Set(['subclassFluff']);
  if(path==='data/magicvariants.json')return new Set(['magicvariant']);
+ if(mainAdditionalMetadataKinds.has(path))return new Set(mainAdditionalMetadataKinds.get(path));
  return null;
 }
 function classifyMainFileMetadata(r,v){
@@ -125,7 +142,9 @@ function classifyNeutralSupport(r,value,snapshot){
   if(r.path==='_generated/index-meta.json'){
    // Basenames in this index are not paths or source codes. Only classify
    // the observed metadata shape; never derive ownership or rules edition.
-   return exactText(r.kind)&&relativePath(r.kind)&&!r.kind.includes('/')&&r.kind.endsWith('.json')&&rec(value)&&stringList(value.n)&&stringList(value.a)&&[0,1].includes(value.e)&&Object.entries(value).every(([k,v])=>['n','a','e'].includes(k)||k==='s'&&exactText(v)||k==='p'&&Number.isSafeInteger(v)&&v>=0)?'homebrewMetadataIndexSupport':null;
+   // Pinned index has one nonempty display name with outer whitespace.
+   // Preserve its exact raw string and hash; do not trim or infer identity.
+   return exactText(r.kind)&&relativePath(r.kind)&&!r.kind.includes('/')&&r.kind.endsWith('.json')&&rec(value)&&Array.isArray(value.n)&&value.n.length>0&&value.n.every(text)&&stringList(value.a)&&[0,1].includes(value.e)&&Object.entries(value).every(([k,v])=>['n','a','e'].includes(k)||k==='s'&&exactText(v)||k==='p'&&Number.isSafeInteger(v)&&v>=0)?'homebrewMetadataIndexSupport':null;
   }
   return rec(value)&&Array.isArray(value.sources)&&value.sources.length>0&&value.sources.every(s=>rec(s)&&text(s.json)&&s.json.trim()===s.json)?'homebrewSharedDeclarationSupport':null;
  }
