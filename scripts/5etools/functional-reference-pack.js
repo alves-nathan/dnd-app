@@ -84,6 +84,7 @@ function referenceUsage(r,fallbackCoordinates){
      !['homebrew','third-party'].includes(b.classification))return null;
   if(r.kind==='_meta'&&r.lane==='supportMetadata'&&r.attribution==='uniqueIndexedFile'&&r.rootArray===false&&r.index===null&&b.fileMetadataFingerprint&&r.valueFingerprint===b.fileMetadataFingerprint)return 'auxiliaryPending';
   if(r.attribution!=='explicitRecord'||r.rootArray!==true)return null;
+  if(b.identityBasis==='isolatedPhysicalDeclaration')return require('./functional-homebrew-physical-route').isIsolatedPhysicalRoot(r)&&fallbackCoordinates?.has(coordinate(r))?'mechanicalReferencePending':null;
   if(r.lane==='resolverEntity'){
    if(fallbackCoordinates?.has(coordinate(r))&&require('./functional-homebrew-physical-route').isReviewedCanonicalRoot(r))return 'mechanicalReferencePending';
    if(definitions.has(r.kind))return 'definitionSupport';
@@ -139,7 +140,7 @@ function recordFor(r,value,commit,fallbackCoordinates){
  const source=JSON.parse(r.sourceId);
  assert(Array.isArray(source)&&source.length===2&&source[0]===r.origin&&nonempty(source[1])&&sourceKey(r)===r.sourceId,'functionalReferenceSourceInvalid');
  assert(nonempty(r.path)&&!r.path.startsWith('/')&&!r.path.includes('\\')&&r.path.split('/').every(x=>x&&x!=='.'&&x!=='..')&&nonempty(r.kind)&&(r.rootArray===true&&Number.isSafeInteger(r.index)&&r.index>=0||usage==='auxiliaryPending'&&r.rootArray===false&&r.index===null),'functionalReferenceCoordinateInvalid');
- const provenance={origin:r.origin,commit,blob:r.blob,path:r.path,kind:r.kind,index:r.index,attribution:r.attribution??'unrecorded',inputFingerprint:r.valueFingerprint,...(fallbackCoordinates?.has(coordinate(r))?r.lane==='resolverEntity'?{canonicalConversionFallback:true}:{physicalConversionFallback:true}:{}),...(r.origin==='homebrew'?{homebrewReview:clone(r.homebrewReview)}:{}),...(usage==='auxiliaryPending'?{lane:r.lane,rootArray:r.rootArray,auxiliaryCategory:auxiliaryCategory(r),auxiliaryRole:auxiliaryRole(auxiliaryCategory(r))}:{})};
+ const provenance={origin:r.origin,commit,blob:r.blob,path:r.path,kind:r.kind,index:r.index,attribution:r.attribution??'unrecorded',inputFingerprint:r.valueFingerprint,...(fallbackCoordinates?.has(coordinate(r))?r.lane==='resolverEntity'?{canonicalConversionFallback:true}:r.homebrewReview?.identityBasis==='isolatedPhysicalDeclaration'?{physicalConversionFallback:true,isolatedIdentityReview:true}:{physicalConversionFallback:true}:{}),...(r.origin==='homebrew'?{homebrewReview:clone(r.homebrewReview)}:{}),...(usage==='auxiliaryPending'?{lane:r.lane,rootArray:r.rootArray,auxiliaryCategory:auxiliaryCategory(r),auxiliaryRole:auxiliaryRole(auxiliaryCategory(r))}:{})};
  return {id:'upstream:reference:'+digest([r.sourceId,coordinate(r)]),sourceId:r.sourceId,kind:r.kind,usage,title:titleOf(r,value),provenance,content:clone(value),activation:'review-required',mechanicallyExecutable:false};
 }
 function packId(sourceId,usage){return 'upstream:reference-pack:'+digest([sourceId,usage]);}

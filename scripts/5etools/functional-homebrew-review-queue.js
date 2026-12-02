@@ -29,6 +29,7 @@ function buildHomebrewReviewQueue(draft,worksheet){
   const row={candidate:c,rootRows,classRows};
   if(c.status==='identityPending'){add('identityResolution',[row],'unknown');continue;}
   assert(c.status==='reviewRequired'&&typeof c.path==='string'&&c.path&&Array.isArray(c.dependencies),'functionalHomebrewReviewQueueSourceMismatch');
+  if(c.identityBasis==='isolatedPhysicalDeclaration'){add('isolatedPhysicalReview',[row],['2014','2024'].includes(c.editionCandidate)?c.editionCandidate:'unknown',c.path);continue;}
   const group=files.get(c.path)||[];group.push(row);files.set(c.path,group);
  }
  for(const [path,list] of files){

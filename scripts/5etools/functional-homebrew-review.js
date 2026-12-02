@@ -50,7 +50,8 @@ function inspectHomebrewSources(snapshot,inventory,commits,sourceDecisions){
      const n=norm(v.code),id=JSON.stringify(['homebrew',v.code]);
      return (declarations.get(n)||[]).length===1&&!(manifest.indexed.get(n)||[]).length&&!allMainCodes.has(n)&&brewSelectionCounts.get(n)===1&&sourceDecisions.get(id)==='include';
     });
-   if(physical||partial||multiPhysical){
+   const isolatedPhysical=!idx.length&&f.indexCodes.length===0&&f.declarations.length>1;
+   if(physical||partial||multiPhysical||isolatedPhysical){
     const raw=snapshot.readJson(f.path),rootCodes=new Set();
     for(const [kind,values] of Object.entries(raw))if(!kind.startsWith('_')&&Array.isArray(values))for(const v of values){
      const source=text(v?.source)?v.source:kind==='magicvariant'&&text(v?.inherits?.source)?v.inherits.source:null;
@@ -58,6 +59,11 @@ function inspectHomebrewSources(snapshot,inventory,commits,sourceDecisions){
     }
     const completeMulti=multiPhysical&&f.declarations.every(v=>rootCodes.has(v.code))&&[...rootCodes].every(code=>f.declarations.some(v=>v.code===code));
     if(rootCodes.has(exactCode)&&(physical||partial||completeMulti))identityBasis=physical||completeMulti?'unindexedPhysicalDeclaration':'partiallyIndexedPhysicalDeclaration';
+    // A unique literal declaration proves only its own physical identity.
+    // If sibling declarations cannot form a complete file, retain this
+    // source as reference-only after explicit review. Do not grant any
+    // sibling, metadata merge, definition or canonical projection.
+    else if(isolatedPhysical&&rootCodes.has(exactCode)&&[...rootCodes].filter(v=>norm(v)===code).length===1)identityBasis='isolatedPhysicalDeclaration';
    }
   }
   if(!identityBasis&&(idx.length!==1||decl.length!==1))reasons.push('ambiguousOrMissingDeclaration');
@@ -92,6 +98,7 @@ function reviewForRow(row,bindings){
  if(row.origin!=='homebrew'||row.disposition!=='included')return null;
  const b=bindings.get(row.sourceId);
  if(!b||b.path!==row.path||b.blob!==row.blob)return null;
+ if(b.identityBasis==='isolatedPhysicalDeclaration'&&(!['unscannedEntity','otherCollection'].includes(row.lane)||row.attribution!=='explicitRecord'||row.rootArray!==true))return null;
  if(row.attribution==='explicitRecord'&&row.rootArray===true)return b;
  // Only the complete _meta object of a uniquely indexed and declared
  // file is eligible; never attribute shared metadata to one source.

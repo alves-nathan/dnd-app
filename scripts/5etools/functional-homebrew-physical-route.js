@@ -8,8 +8,12 @@ function isRecoveredPhysicalRoot(r){
 }
 const isRecoveredCanonicalRoot=r=>isRecoveredPhysicalRoot(r)&&canonicalKinds.has(r.kind);
 const coordinate=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
+function isIsolatedPhysicalRoot(r){
+ const b=r.homebrewReview;
+ return r.origin==='homebrew'&&r.disposition==='included'&&['unscannedEntity','otherCollection'].includes(r.lane)&&r.rootArray===true&&Number.isSafeInteger(r.index)&&r.index>=0&&r.attribution==='explicitRecord'&&b?.identityBasis==='isolatedPhysicalDeclaration'&&b.path===r.path&&b.blob===r.blob&&b.activation==='review-required'&&b.distribution==='blocked'&&['homebrew','third-party'].includes(b.classification);
+}
 function physicalFallbackCoordinates(plan,emitted){
- return new Set(plan.rows.filter(r=>isRecoveredCanonicalRoot(r)&&!emitted.has(coordinate(r))).map(coordinate));
+ return new Set(plan.rows.filter(r=>(isRecoveredCanonicalRoot(r)||isIsolatedPhysicalRoot(r))&&!emitted.has(coordinate(r))).map(coordinate));
 }
 // Preserve only selected, explicitly bound canonical roots; this does not
 // authorize the source, repair identities, or establish mechanical coverage.
@@ -24,4 +28,4 @@ function reviewFallbackCoordinates(plan,emitted,{physical=false,canonical=false}
  if(!physical&&!canonical)return undefined;
  return new Set([...(physical?physicalFallbackCoordinates(plan,emitted):[]),...(canonical?canonicalFallbackCoordinates(plan,emitted):[])]);
 }
-module.exports={isRecoveredPhysicalRoot,isRecoveredCanonicalRoot,physicalFallbackCoordinates,isReviewedCanonicalRoot,canonicalFallbackCoordinates,reviewFallbackCoordinates};
+module.exports={isRecoveredPhysicalRoot,isRecoveredCanonicalRoot,isIsolatedPhysicalRoot,physicalFallbackCoordinates,isReviewedCanonicalRoot,canonicalFallbackCoordinates,reviewFallbackCoordinates};

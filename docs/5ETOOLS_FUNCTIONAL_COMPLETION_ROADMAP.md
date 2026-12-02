@@ -821,3 +821,8 @@ Ver [5ETOOLS_FUNCTIONAL_SOURCE_IDENTITY_EVIDENCE.md](5ETOOLS_FUNCTIONAL_SOURCE_I
 ## Handoff 19A.6v
 
 Ver [5ETOOLS_FUNCTIONAL_MULTI_PHYSICAL_DECLARATION_REVIEW.md](5ETOOLS_FUNCTIONAL_MULTI_PHYSICAL_DECLARATION_REVIEW.md). Sete fontes com conteúdo todas declarationReview; recuperação estrita multifonte física e diagnóstico cruzado. Próxima 19A.6w: aferir e tratar declarações residuais. Gate 19A aberto.
+
+
+## Handoff 19A.6w
+
+Ver [5ETOOLS_FUNCTIONAL_ISOLATED_PHYSICAL_REVIEW.md](5ETOOLS_FUNCTIONAL_ISOLATED_PHYSICAL_REVIEW.md). Sete fontes com declaração literal no arquivo, sem recuperação completa; rota isolada exclusivamente referencial e ensaio descartável. Próxima 19A.6x: aferir e priorizar atribuição. Gate 19A aberto.

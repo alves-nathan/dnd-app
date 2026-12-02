@@ -556,3 +556,26 @@ test('preserves reviewed canonical conversion gaps as reference-only without cle
   expect(verifyReviewDirectory(out,plan,{expectedFingerprint:result.manifest.fingerprint}).summary).toMatchObject({references:2,items:0,inputBound:true,runtimeEligible:false});
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test('isolated physical source never becomes a canonical or definition endpoint',()=>{
+ const {isRecoveredPhysicalRoot,isRecoveredCanonicalRoot,isIsolatedPhysicalRoot,physicalFallbackCoordinates}=require('../../scripts/5etools/functional-homebrew-physical-route');
+ const {referenceUsage}=require('../../scripts/5etools/functional-reference-pack');
+ const root='spell/isolated-fixture.json',blob='d'.repeat(40),sourceId=JSON.stringify(['homebrew','FIX']);
+ const binding={sourceId:'fixture-brew',path:root,blob,rulesEra:'unknown',classification:'homebrew',activation:'review-required',distribution:'blocked',identityBasis:'isolatedPhysicalDeclaration'};
+ const values=[{name:'Private Spell',source:'FIX'},{name:'Private Definition',source:'FIX',abbreviation:'FIX'}];
+ const rows=values.map((value,index)=>({origin:'homebrew',path:root,blob,kind:index?'itemType':'spell',index:0,rootArray:true,lane:'unscannedEntity',sourceId,attribution:'explicitRecord',disposition:'included',valueFingerprint:digest(value),homebrewReview:binding}));
+ const body={schemaVersion:'dnd-upstream-functional-input-plan.v1',scope:'privateConversionInputs',executable:false,commits,bindings:{corpus:'fixture',scope:'fixture'},rows},plan={...body,fingerprint:digest(body)};
+ for(const r of rows){
+  expect(isIsolatedPhysicalRoot(r)).toBe(true);
+  expect(isRecoveredPhysicalRoot(r)).toBe(false);
+  expect(isRecoveredCanonicalRoot(r)).toBe(false);
+  expect(referenceUsage(r)).toBeNull();
+ }
+ const fallbackCoordinates=physicalFallbackCoordinates(plan,new Set());
+ const refs=buildReferencePacks(plan,rows.map((descriptor,i)=>({descriptor,value:values[i]})),{fallbackCoordinates});
+ expect(refs.flatMap((p:any)=>p.records).every((r:any)=>r.usage==='mechanicalReferencePending'&&r.mechanicallyExecutable===false&&r.provenance.isolatedIdentityReview===true)).toBe(true);
+ const result=assembleReviewConversion(plan,[],stageImportV3,refs,{preservePhysicalFallback:true});
+ expect(result.manifest.counts).toMatchObject({homebrewPending:2,definitionSupportReview:0,mechanicalReferencePending:0,referenceRecords:2,exportedItems:0});
+ expect(result.manifest.ledger.every((r:any)=>r.status==='homebrewPending'&&!r.outputs.length&&r.referenceOutput.usage==='mechanicalReferencePending')).toBe(true);
+});
