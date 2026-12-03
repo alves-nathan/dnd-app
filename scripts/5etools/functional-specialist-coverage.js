@@ -59,7 +59,7 @@ function buildSpecialistReports(plan,manifest,snapshots,inputs,variantOutputs){
   mainLookupEvidence:require('./functional-main-lookup-evidence').buildMainLookupEvidence(plan,manifest,snapshots,inputs,variantOutputs),
   mainNavigationEvidence:require('./functional-main-navigation-evidence').buildMainNavigationEvidence(plan,manifest,snapshots,inputs),
   brewMetadataEvidence:require('./functional-brew-metadata-evidence').buildBrewMetadataEvidence(plan,manifest,snapshots,inputs),
-  mechanicalSupportEvidence:require('./functional-mechanical-support-evidence').buildMechanicalSupportEvidence(plan,manifest,snapshots,inputs)
+  mechanicalSupportEvidence:require('./functional-mechanical-support-evidence').buildMechanicalSupportEvidence(plan,manifest,snapshots,inputs,variantOutputs)
  };
 }
 module.exports={buildSpecialistCoverage,buildSpecialistReports};

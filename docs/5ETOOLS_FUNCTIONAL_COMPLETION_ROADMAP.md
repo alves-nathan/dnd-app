@@ -981,3 +981,8 @@ Ver [5ETOOLS_FUNCTIONAL_SPECIALIST_COVERAGE.md](5ETOOLS_FUNCTIONAL_SPECIALIST_CO
 ## Handoff 19A.8b
 
 Ver [5ETOOLS_FUNCTIONAL_MECHANICAL_SUPPORT_EVIDENCE.md](5ETOOLS_FUNCTIONAL_MECHANICAL_SUPPORT_EVIDENCE.md). Corpus 8a: 5777/5778 classificados, 3576/3761 specialist rows cobertos; 185 mechanical agora com verificador estrutural, ainda sem consumers/semântica. Próxima 19A.8c: URI residual e corpus agrupado, contratos semânticos. Gate 19A aberto.
+
+
+## Handoff 19A.8c
+
+Ver [5ETOOLS_FUNCTIONAL_LINKED_LOOT_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_LINKED_LOOT_ENDPOINTS.md). Segunda URI schema Brew confirmada no pinned; evidência de endpoints de loot por output derivado/readback e tabela física. Corpus conjunto 8b/8c wave 2. Próxima 19A.8d: aferir e delimitar obrigações semânticas. Gate 19A aberto.

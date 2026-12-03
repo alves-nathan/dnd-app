@@ -32,7 +32,10 @@ const exactText=v=>text(v)&&v.trim()===v;
 const stringList=v=>Array.isArray(v)&&v.length>0&&v.every(exactText);
 // Exact schema URI observed in the pinned Brew snapshot. This is a
 // tooling declaration only: never fetch the URL, execute or validate against it.
-const brewSchemaUri='https://raw.githubusercontent.com/TheGiddyLimit/5etools-utils/master/schema/brew-fast/homebrew.json';
+const brewSchemaUris=new Set([
+ 'https://raw.githubusercontent.com/TheGiddyLimit/5etools-utils/master/schema/brew-fast/homebrew.json',
+ 'https://raw.githubusercontent.com/TheGiddyLimit/5etools-utils/master/schema/brew/homebrew.json'
+]);
 // Root npm manifests belong to the pinned repository's tooling, not
 // to a publication. Match only inspected paths, fields and value shapes.
 // Never install dependencies, run scripts or infer ownership from metadata.
@@ -169,7 +172,7 @@ function classifyMainResidualSupport(r,v,snapshot){
 function classifyNeutralSupport(r,value,snapshot){
  if(isBrewNpmCandidate(r))return classifyBrewNpm(r,value);
  if(isBrewTestCandidate(r))return classifyBrewTest(value);
- if(isBrewSchemaCandidate(r))return value===brewSchemaUri?'homebrewSchemaDeclarationSupport':null;
+ if(isBrewSchemaCandidate(r))return brewSchemaUris.has(value)?'homebrewSchemaDeclarationSupport':null;
  if(isMainResidualSupport(r))return classifyMainResidualSupport(r,value,snapshot);
  if(isMainResidualCollection(r))return classifyMainResidualCollection(r,value);
  if(isBrewSupportCandidate(r)){

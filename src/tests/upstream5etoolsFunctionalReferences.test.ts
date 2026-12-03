@@ -931,6 +931,7 @@ test('preserves observed Main metadata and exact Brew schema declarations as non
  const uri='https://raw.githubusercontent.com/TheGiddyLimit/5etools-utils/master/schema/brew-fast/homebrew.json',brewPath='class/fixture.json';
  const schemaRow={...base,origin:'homebrew',sourceId:JSON.stringify(['homebrew',null]),path:brewPath,kind:'$schema',lane:'supportValue',valueFingerprint:digest(uri)};
  expect(classifyNeutralSupport(schemaRow,uri)).toBe('homebrewSchemaDeclarationSupport');
+ expect(classifyNeutralSupport(schemaRow,uri.replace('/brew-fast/','/brew/'))).toBe('homebrewSchemaDeclarationSupport');
  expect(classifyNeutralSupport(schemaRow,uri+'?fixture')).toBeNull();
  expect(classifyNeutralSupport(schemaRow,'https://example.com/schema.json')).toBeNull();
  expect(classifyNeutralSupport({...schemaRow,path:'_generated/fixture.json'},uri)).toBeNull();
@@ -1336,4 +1337,24 @@ test('verifies mechanical support shapes and complete collections without execut
  expect(JSON.stringify(report.summary)).not.toContain('Private fixture');
  data[p].dragonMundaneItems[0]={...intervals[0],max:40};
  expect(()=>session.prepareSpecialistCoverage(doc)).toThrow('functionalPendingMaterializationInputMismatch');
+});
+
+
+test('binds linked loot declarations to physical tables while missing variant readback stays pending',()=>{
+ const {createAttributionDispositionSession}=require('../../scripts/5etools/functional-attribution-disposition');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40),p='data/magicvariants.json',q='data/loot.json';
+ const declaration={FIX:{'Fixture Blade':['Fixture Table','Absent Table']}},table={name:'Fixture Table',source:'FIX',table:[{min:1,max:100,item:'Fixture'}]};
+ const base={...plan.rows[8],blob,attribution:'unattributed'};
+ const extra=[{...base,path:p,kind:'linkedLootTables',lane:'supportValue',valueFingerprint:digest(declaration)},{...plan.rows[4],path:q,blob,kind:'magicItems',lane:'otherCollection',disposition:'sourcePending',valueFingerprint:digest(table)}];
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...extra]},next={...extended,fingerprint:digest(extended)};
+ const manifest=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)).manifest;
+ const data:Record<string,any>={[p]:{linkedLootTables:declaration},[q]:{magicItems:[table]},'data/reference-fixture.json':{_meta:{sources:['Fixture']}}};
+ const main={commit:commits.main,files:new Map(Object.keys(data).map(p=>[p,p==='data/reference-fixture.json'?'d'.repeat(40):blob] as [string,string])),readJson:(p:string)=>data[p]};
+ const session=createAttributionDispositionSession(next,manifest,{main}),doc={...session.templates.neutral,decisions:session.templates.neutral.decisions.map((d:any)=>({...d,disposition:'requireMechanicalSupport',reviewer:'fixture',reason:'verify loot declaration'}))};
+ const result=session.prepareSpecialistCoverage(doc).reports.mechanicalSupportEvidence;
+ expect(result.summary).toMatchObject({rows:1,shapeVerified:1,linkedLootEdges:2,linkedLootByStatus:{endpointEvidencePending:2},linkedLootItemByStatus:{readbackNotProvided:1},linkedLootTableByStatus:{physicalTableVerified:1,tableMissing:1},consumerContractsEstablished:0});
+ expect(result.records[0].linkedLootEdges[0]).toMatchObject({tableStatus:'physicalTableVerified',itemStatus:'readbackNotProvided',tables:[{inputFingerprint:digest(table)}],runtimeEligible:false});
+ expect(JSON.stringify(result.summary)).not.toContain('Fixture Blade');
+ data[q].magicItems[0]={...table,name:'Tampered'};
+ expect(()=>session.prepareSpecialistCoverage(doc)).toThrow('functionalMechanicalSupportLootTargetMismatch');
 });
