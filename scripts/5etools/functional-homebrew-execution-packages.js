@@ -1,0 +1,89 @@
+'use strict';
+// Partition the remaining review queue, preserving whole-file context.
+// No identity resolution, inferred edition or approval from a proposal.
+const {digest}=require('./integrated-review');
+const {buildHomebrewReviewQueue}=require('./functional-homebrew-review-queue');
+const {buildDecisionTemplate,decisionBindingMatches}=require('./functional-homebrew-review-decisions');
+const assert=(ok,code)=>{if(!ok)throw Error(code);};
+const cmp=(a,b)=>a<b?-1:a>b?1:0;
+const sorted=xs=>[...xs].sort((a,b)=>cmp(a.sourceId,b.sourceId));
+const text=v=>typeof v==='string'&&v.trim().length>0;
+function prepareExecutionPackages(draft,worksheet,priorDecisions=[]){
+ const queue=buildHomebrewReviewQueue(draft,worksheet),template=buildDecisionTemplate(draft,worksheet);
+ const allowed=new Map(template.decisions.map(d=>[d.sourceId,d])),prior=new Map();
+ for(const d of priorDecisions){
+  assert(decisionBindingMatches(d,allowed.get(d?.sourceId))&&d.approved===true&&!prior.has(d.sourceId),'functionalExecutionPackagePriorMismatch');
+  prior.set(d.sourceId,d);
+ }
+ const packages=[],identityCases=[],seen=new Set(),buckets=new Map();
+ const summary={sources:queue.summary.sources,priorApproved:prior.size,reviewSources:0,identityPending:0,reviewRootRows:0,identityRootRows:0,priorRootRows:0,byRoute:{},packages:0,oversizedPackages:0};
+ // 64/5000 mirrors existing standalone review budgets; whole groups are
+ // never truncated. Oversized groups remain explicitly reviewable.
+ function finish(bucket){
+  const {route,editionCandidate,groups,members,rootRows}=bucket;
+  const body={route,editionCandidate,groups,members,rootRows,oversized:members.length>64||rootRows>5000,decisionsTemplate:buildDecisionTemplate(draft,worksheet,members.map(m=>m.sourceId)),approval:false,runtimeEligible:false,executable:false};
+  packages.push({...body,packageId:'source-review:'+digest([route,editionCandidate,members.map(m=>m.sourceId)]),fingerprint:digest(body)});
+ }
+ for(const g of queue.groups){
+  const pending=[];
+  const t=summary.byRoute[g.route]??={sources:0,priorApproved:0,reviewSources:0,identityPending:0,rootRows:0};
+  for(const m of g.members){
+   assert(!seen.has(m.sourceId),'functionalExecutionPackageCoverageMismatch');seen.add(m.sourceId);
+   t.sources++;t.rootRows+=m.rootRows;
+   if(g.route==='identityResolution'){
+    assert(!allowed.has(m.sourceId)&&!prior.has(m.sourceId),'functionalExecutionPackageIdentityMismatch');
+    const body={groupId:g.groupId,groupFingerprint:g.fingerprint,member:m,route:'identityResolution',priority:m.rootRows?'selectedRootEvidenceRequired':'indirectReferenceEvidenceRequired',decision:'unresolved',approval:false,runtimeEligible:false,executable:false};
+    identityCases.push({...body,fingerprint:digest(body)});
+    t.identityPending++;summary.identityPending++;summary.identityRootRows+=m.rootRows;
+   }else if(prior.has(m.sourceId)){
+    t.priorApproved++;summary.priorRootRows+=m.rootRows;
+   }else{
+    assert(allowed.has(m.sourceId),'functionalExecutionPackageCoverageMismatch');
+    pending.push(m);t.reviewSources++;summary.reviewSources++;summary.reviewRootRows+=m.rootRows;
+   }
+  }
+  if(!pending.length)continue;
+  const rootRows=pending.reduce((n,m)=>n+m.rootRows,0);
+  const group={groupId:g.groupId,groupFingerprint:g.fingerprint,...(g.path?{path:g.path,blob:g.blob,dependencies:g.dependencies}:{}),members:g.members.map(m=>({...m,priorApproved:prior.has(m.sourceId)}))};
+  const k=JSON.stringify([g.route,g.editionCandidate]);
+  let bucket=buckets.get(k);
+  if(bucket&&(bucket.members.length+pending.length>64||bucket.rootRows+rootRows>5000)){finish(bucket);bucket=undefined;}
+  if(!bucket){bucket={route:g.route,editionCandidate:g.editionCandidate,groups:[],members:[],rootRows:0};buckets.set(k,bucket);}
+  bucket.groups.push(group);bucket.members.push(...pending);bucket.rootRows+=rootRows;
+ }
+ for(const b of buckets.values())finish(b);
+ packages.sort((a,b)=>b.rootRows-a.rootRows||cmp(a.packageId,b.packageId));
+ identityCases.sort((a,b)=>b.member.rootRows-a.member.rootRows||cmp(a.member.sourceId,b.member.sourceId));
+ summary.packages=packages.length;summary.oversizedPackages=packages.filter(p=>p.oversized).length;
+ const pendingIds=packages.flatMap(p=>p.members.map(m=>m.sourceId));
+ assert(seen.size===summary.sources&&new Set(pendingIds).size===summary.reviewSources&&pendingIds.length===summary.reviewSources&&summary.priorApproved+summary.reviewSources+summary.identityPending===summary.sources&&summary.reviewRootRows+summary.identityRootRows+summary.priorRootRows===queue.summary.rootRows&&summary.identityPending===worksheet.counts.identityPending,'functionalExecutionPackageCoverageMismatch');
+ const body={schemaVersion:'dnd-upstream-source-execution-packages.v1',commits:draft.commits,bindings:{corpus:draft.fingerprint,worksheet:worksheet.fingerprint,queue:queue.fingerprint,prior:digest(sorted(priorDecisions))},packages,identityCases,summary,approval:false,complete:false,runtimeEligible:false,executable:false};
+ return {...body,fingerprint:digest(body)};
+}
+function composeExecutionPackageDecisions(draft,worksheet,proposal,doc,priorDecisions=[]){
+ const rebuilt=prepareExecutionPackages(draft,worksheet,priorDecisions);
+ assert(digest(rebuilt)===digest(proposal),'functionalExecutionPackageStale');
+ assert(doc?.schemaVersion==='dnd-upstream-source-execution-decisions.v1'&&doc.proposalFingerprint===proposal.fingerprint&&Array.isArray(doc.batches)&&doc.batches.length>0,'functionalExecutionPackageDocumentInvalid');
+ const prior=new Map(priorDecisions.map(d=>[d.sourceId,d])),byId=new Map(proposal.packages.map(p=>[p.packageId,p])),seen=new Set();
+ let reviewed=0,approved=0,declined=0;
+ for(const batch of doc.batches){
+  const p=byId.get(batch?.packageId);
+  assert(p&&batch.packageFingerprint===p.fingerprint&&!seen.has(p.packageId),'functionalExecutionPackageMembershipMismatch');seen.add(p.packageId);
+  const template=p.decisionsTemplate,decisions=batch.decisions;
+  assert(decisions?.schemaVersion===template.schemaVersion&&decisions.worksheetFingerprint===worksheet.fingerprint&&Array.isArray(decisions.decisions)&&decisions.decisions.length===template.decisions.length,'functionalExecutionPackageIncomplete');
+  const expected=new Map(template.decisions.map(d=>[d.sourceId,d]));
+  for(const d of decisions.decisions){
+   assert(decisionBindingMatches(d,expected.get(d?.sourceId))&&!prior.has(d.sourceId),'functionalExecutionPackageMembershipMismatch');
+   expected.delete(d.sourceId);
+   assert(text(d.reviewer)&&text(d.evidence),'functionalExecutionPackageEvidenceRequired');
+   // A mixed/unknown edition requires an explicit per-member decision.
+   // Known file edition hints remain guarded; exceptional overrides use
+   // the original apply route after independent evidence review.
+   assert(d.approved?['homebrew','third-party'].includes(d.classification)&&['2014','2024'].includes(d.rulesEra)&&(p.editionCandidate==='unknown'||d.rulesEra===p.editionCandidate):d.classification===null&&d.rulesEra===null,'functionalExecutionPackageClassificationMismatch');
+   reviewed++;if(d.approved){prior.set(d.sourceId,d);approved++;}else declined++;
+  }
+  assert(expected.size===0,'functionalExecutionPackageIncomplete');
+ }
+ return {decisionsDoc:{...buildDecisionTemplate(draft,worksheet),decisions:sorted(prior.values())},summary:{packages:seen.size,reviewed,approved,declined,priorApproved:priorDecisions.length,totalApproved:prior.size,complete:false,runtimeEligible:false,executable:false}};
+}
+module.exports={prepareExecutionPackages,composeExecutionPackageDecisions};

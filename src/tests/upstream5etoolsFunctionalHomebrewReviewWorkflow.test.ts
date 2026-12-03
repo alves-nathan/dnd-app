@@ -239,3 +239,33 @@ test('reports source authorization separately from bound row coverage and preser
  expect(()=>buildReviewReadiness(f.snapshot,f.inventory,draft,selection,plan,result.manifest,contract)).toThrow('functionalReviewReadinessReviewBindingMismatch');
  expect(()=>buildReviewReadiness(f.snapshot,f.inventory,draft,approved,plan,result.manifest,{...contract,fingerprint:'stale'})).toThrow('functionalReviewReadinessBindingMismatch');
 });
+
+test('exports remaining explicit review packages and applies them without losing prior approval',()=>{
+ const {prepareExecutionPackages,composeExecutionPackageDecisions}=require('../../scripts/5etools/functional-homebrew-execution-packages');
+ const {applyExecutionPackages}=require('../../scripts/5etools/functional-homebrew-review-workflow');
+ const f=fixture(),{fingerprint:old,...body}=f.draft;
+ const enriched={...body,sources:body.sources.map(s=>({...s,observations:{resolverRows:1,otherRootRows:0},coverage:{spell:{observed:1}}}))};
+ const draft={...enriched,fingerprint:digest(enriched)},selection={...f.selection,corpusFingerprint:draft.fingerprint};
+ const args=[f.snapshot,f.inventory,draft,selection],{worksheet}=prepareReview(...args);
+ const proposal=prepareExecutionPackages(draft,worksheet),p=proposal.packages[0];
+ expect(proposal.summary).toMatchObject({sources:1,reviewSources:1,identityPending:0,priorApproved:0});
+ expect(p.decisionsTemplate.decisions[0]).toMatchObject({approved:false,rulesEra:null});
+ const decision={...p.decisionsTemplate.decisions[0],approved:true,reviewer:'fixture',evidence:'explicit evidence',classification:'third-party',rulesEra:'2024'};
+ const doc={schemaVersion:'dnd-upstream-source-execution-decisions.v1',proposalFingerprint:proposal.fingerprint,batches:[{packageId:p.packageId,packageFingerprint:p.fingerprint,decisions:{...p.decisionsTemplate,decisions:[decision]}}]};
+ expect(()=>applyExecutionPackages(...args,worksheet,{...doc,batches:[{...doc.batches[0],decisions:p.decisionsTemplate}]})).toThrow('functionalExecutionPackageEvidenceRequired');
+ expect(()=>applyExecutionPackages(...args,worksheet,{...doc,batches:[...doc.batches,...doc.batches]})).toThrow('functionalExecutionPackageMembershipMismatch');
+ expect(()=>applyExecutionPackages(...args,worksheet,{...doc,batches:[{...doc.batches[0],decisions:{...p.decisionsTemplate,decisions:[{...decision,rulesEra:'2014'}]}}]})).toThrow('functionalExecutionPackageClassificationMismatch');
+ const result=applyExecutionPackages(...args,worksheet,doc);
+ expect(result.selection.homebrewReviewDecisions).toEqual([decision]);
+ expect(result.executionSummary).toMatchObject({reviewed:1,approved:1,priorApproved:0});
+ const prior=prepareExecutionPackages(draft,worksheet,[decision]);
+ expect(prior.summary).toMatchObject({priorApproved:1,reviewSources:0,packages:0});
+ expect(()=>composeExecutionPackageDecisions(draft,worksheet,proposal,doc,[decision])).toThrow('functionalExecutionPackageStale');
+ f.data[f.file]._meta.sources.push({json:'fix',full:'Collision'});
+ const identity=prepareReview(...args).worksheet,blocked=prepareExecutionPackages(draft,identity);
+ expect(blocked.packages).toEqual([]);
+ expect(blocked.identityCases).toHaveLength(1);
+ expect(blocked.identityCases[0]).toMatchObject({decision:'unresolved',approval:false});
+ expect(blocked.identityCases[0]).not.toHaveProperty('decisionsTemplate');
+ expect(JSON.stringify(blocked.summary)).not.toContain('Private Fixture');
+});
