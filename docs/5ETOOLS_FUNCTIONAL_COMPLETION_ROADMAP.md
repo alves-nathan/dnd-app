@@ -876,3 +876,8 @@ Ver [5ETOOLS_FUNCTIONAL_SCHEMA_DECLARATION_SUPPORT.md](5ETOOLS_FUNCTIONAL_SCHEMA
 ## Handoff 19A.7g
 
 Ver [5ETOOLS_FUNCTIONAL_PRIVATE_RESIDUAL_REVIEW.md](5ETOOLS_FUNCTIONAL_PRIVATE_RESIDUAL_REVIEW.md). Inventário privado dos registros residuais vinculado a readback e worksheet, sem decisão implícita; auditoria conjunta 7f/7g. Próxima 19A.7h: aferir remanescentes e definir disposição explícita ou bloqueio por evidência insuficiente. Gate 19A aberto.
+
+
+## Handoff 19A.7h
+
+Ver [5ETOOLS_FUNCTIONAL_RESIDUAL_DISPOSITION.md](5ETOOLS_FUNCTIONAL_RESIDUAL_DISPOSITION.md). 5756/5778 classificados confirmados, Main sem residual, 22 Brew bloqueados. Decisões privadas registram somente ações de revisão com vínculo ao raw. Próxima 19A.7i: integrar contabilidade de disposição neutra/residual e distinguir gate de atribuição dos demais gates. Gate 19A aberto.
