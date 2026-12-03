@@ -946,3 +946,8 @@ Ver [5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_QUALIFIED_IDENTITIES.md](5ETOOLS_FUNCTIONAL_
 ## Handoff 19A.7u
 
 Ver [5ETOOLS_FUNCTIONAL_BREW_PUBLICATION_TIMESTAMP.md](5ETOOLS_FUNCTIONAL_BREW_PUBLICATION_TIMESTAMP.md). Timestamp p Brew por contrato do gerador fixado; diagnóstico de redirects Main por página, sem promoção semântica. Corpus conjunto 7t/7u wave 2. Próxima 19A.7v: aferir deltas e tratar destinos residuais sob evidência upstream. Gate 19A aberto.
+
+
+## Handoff 19A.7v
+
+Ver [5ETOOLS_FUNCTIONAL_MAIN_DERIVED_LOOKUP_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_MAIN_DERIVED_LOOKUP_ENDPOINTS.md). Corpus 7u: 25499/26045 físicos, Brew metadata integralmente verificado. Grupos de itens e subraça sem nome; pares derivados de itens preservados como evidência pendente, sem confundir com raiz física. Próxima 19A.7w: proveniência dos outputs de conversão e aferição conjunta. Gate 19A aberto.

@@ -1066,27 +1066,28 @@ test('checks Main lookup candidates by exact qualified identity, not grants or r
  const foundryClass='data/class/foundry.json',foundrySpell='data/spells/foundry.json';
  const cls={name:'Wizard',source:'FIX'},sub={name:'Fixture School',shortName:'School',source:'FIX',classSource:'FIX',className:'Wizard'},spell={name:'Private Spell',source:'FIX'};
  const sc='data/generated/gendata-subclass-lookup.json',sp='data/generated/gendata-spell-source-lookup.json',ss='data/spells/sources.json',tags='data/generated/gendata-tag-redirects.json';
- const race={name:'Folk (Coast)',source:'FIX'},sr={name:'Wave',source:'FIX',raceName:race.name,raceSource:'FIX'},orphan={name:'Wave',source:'FIX',raceName:'Missing Folk',raceSource:'FIX'},unicode={name:'Écho',source:'FIX'},variant={name:'Private Variant',inherits:{source:'FIX'}};
- const subLookup={Wizard:{FIX:{School:{name:'Fixture School'}}}},access={'private spell':{class:{FIX:{Wizard:true,Missing:true,Ambiguous:true}},subclass:{FIX:subLookup},race:{FIX:{'Folk (Coast; Wave)':{baseName:race.name,baseSource:'FIX'},'Wrong':{baseName:race.name,baseSource:'FIX'},'Missing Folk (Wave)':{baseName:'Missing Folk',baseSource:'FIX'}}}}},sourceAccess={'Private Spell':{class:[{name:'Wizard',source:'FIX'}]}},redirect={'old_fix':'private%20spell_fix','bad_fix':'missing_fix','unicode_fix':'%c3%a9cho_fix'},itemRedirect={'old_fix':'private%20variant_fix'};
+ const race={name:'Folk (Coast)',source:'FIX'},sr={name:'Wave',source:'FIX',raceName:race.name,raceSource:'FIX'},unnamed={source:'FIX',raceName:race.name,raceSource:'FIX'},orphan={name:'Wave',source:'FIX',raceName:'Missing Folk',raceSource:'FIX'},unicode={name:'Écho',source:'FIX'},variant={name:'Private Variant',inherits:{source:'FIX'}};
+ const subLookup={Wizard:{FIX:{School:{name:'Fixture School'}}}},access={'private spell':{class:{FIX:{Wizard:true,Missing:true,Ambiguous:true}},subclass:{FIX:subLookup},race:{FIX:{'Folk (Coast; Wave)':{baseName:race.name,baseSource:'FIX'},'Folk (Coast)':{baseName:race.name,baseSource:'FIX'},'Wrong':{baseName:race.name,baseSource:'FIX'},'Missing Folk (Wave)':{baseName:'Missing Folk',baseSource:'FIX'}}}}},sourceAccess={'Private Spell':{class:[{name:'Wizard',source:'FIX'}]}},redirect={'old_fix':'private%20spell_fix','bad_fix':'missing_fix','unicode_fix':'%c3%a9cho_fix'},itemRedirect={'old_fix':'private%20variant_fix','group_fix':'fixture%20group_fix','generated_fix':'shiny%20fixture%20blade_fix'};
  const base={...plan.rows[8],blob,attribution:'unattributed',lane:'supportValue'};
  const index=(path:string,kind:string,value:unknown)=>({...base,path,kind,valueFingerprint:digest(value)});
  const root=(kind:string,value:unknown)=>({...plan.rows[4],path:p,kind,blob,disposition:'sourcePending',valueFingerprint:digest(value)});
  const a1={name:'Ambiguous',source:'FIX',entries:['one']},a2={name:'Ambiguous',source:'FIX',entries:['two']};
  const vttCls={...cls,migrationVersion:1,advancement:[]},vttOnly={name:'Missing',source:'FIX',migrationVersion:1,advancement:[]},vttSub={...sub,migrationVersion:1,advancement:[]},vttSpell={...spell,migrationVersion:1,system:{}};
  const projection=(path:string,kind:string,value:unknown,index=0)=>({...root(kind,value),path,index,lane:'unscannedEntity'});
- const extra=[index(sc,'FIX',subLookup),index(sp,'fix',access),index(ss,'PHB',sourceAccess),index(tags,'spells.html',redirect),index(tags,'items.html',itemRedirect),root('race',race),root('subrace',sr),{...root('subrace',orphan),index:1},root('magicvariant',variant),{...root('spell',unicode),index:1},root('class',cls),{...root('class',a1),index:1},{...root('class',a2),index:2},root('subclass',sub),root('spell',spell),projection(foundryClass,'class',vttCls),projection(foundryClass,'class',vttOnly,1),projection(foundryClass,'subclass',vttSub),projection(foundrySpell,'spell',vttSpell)];
+ const group={name:'Fixture Group',source:'FIX'},baseItem={name:'Fixture Blade',source:'FIX',weapon:true,edition:'one'},templateItem={name:'Shiny Template',requires:[{weapon:true}],inherits:{namePrefix:'Shiny ',source:'FIX'}};
+ const extra=[index(sc,'FIX',subLookup),index(sp,'fix',access),index(ss,'PHB',sourceAccess),index(tags,'spells.html',redirect),index(tags,'items.html',itemRedirect),root('race',race),root('subrace',sr),{...root('subrace',orphan),index:1},{...root('subrace',unnamed),index:2},{...root('itemGroup',group),path:'data/items.json'},{...root('baseitem',baseItem),path:'data/items-base.json'},{...root('magicvariant',templateItem),path:'data/magicvariants.json'},root('magicvariant',variant),{...root('spell',unicode),index:1},root('class',cls),{...root('class',a1),index:1},{...root('class',a2),index:2},root('subclass',sub),root('spell',spell),projection(foundryClass,'class',vttCls),projection(foundryClass,'class',vttOnly,1),projection(foundryClass,'subclass',vttSub),projection(foundrySpell,'spell',vttSpell)];
  // Keep the source index declaration on a recognized key, and bind its
  // physical spell endpoint to that exact source separately.
  const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...extra]},next={...extended,fingerprint:digest(extended)};
  const manifest=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)).manifest;
- const data:Record<string,any>={[p]:{class:[cls,a1,a2],subclass:[sub],spell:[spell,unicode],race:[race],subrace:[sr,orphan],magicvariant:[variant]},[foundryClass]:{class:[vttCls,vttOnly],subclass:[vttSub]},[foundrySpell]:{spell:[vttSpell]},[sc]:{FIX:subLookup},[sp]:{fix:access},[ss]:{PHB:sourceAccess},[tags]:{'spells.html':redirect,'items.html':itemRedirect},'data/reference-fixture.json':{_meta:{sources:['Fixture']},table:[{name:'Fixture table',rows:[[1,'Fixture']]}],itemProperty:[{abbreviation:'FIX',entries:['Fixture definition']}],disease:[{name:'Fixture disease',entries:['Fixture']}],spell:[{name:'Fixture spell'}]}};
+ const data:Record<string,any>={[p]:{class:[cls,a1,a2],subclass:[sub],spell:[spell,unicode],race:[race],subrace:[sr,orphan,unnamed],magicvariant:[variant]},'data/items.json':{itemGroup:[group]},'data/items-base.json':{baseitem:[baseItem]},'data/magicvariants.json':{magicvariant:[templateItem]},[foundryClass]:{class:[vttCls,vttOnly],subclass:[vttSub]},[foundrySpell]:{spell:[vttSpell]},[sc]:{FIX:subLookup},[sp]:{fix:access},[ss]:{PHB:sourceAccess},[tags]:{'spells.html':redirect,'items.html':itemRedirect},'data/reference-fixture.json':{_meta:{sources:['Fixture']},table:[{name:'Fixture table',rows:[[1,'Fixture']]}],itemProperty:[{abbreviation:'FIX',entries:['Fixture definition']}],disease:[{name:'Fixture disease',entries:['Fixture']}],spell:[{name:'Fixture spell'}]}};
  const main={commit:commits.main,files:new Map(Object.keys(data).map(k=>[k,k==='data/reference-fixture.json'?'d'.repeat(40):blob] as [string,string])),readJson:(k:string)=>data[k]};
  const session=createAttributionDispositionSession(next,manifest,{main}),template=session.templates.neutral;
  const doc={...template,decisions:template.decisions.map((d:any)=>({...d,disposition:'requireDependencySupport',reviewer:'fixture',reason:'verify lookup'}))};
  expect(session.prepareMainLookupEvidence().mainLookupEvidence.summary.rows).toBe(0);
  const result=session.prepareMainLookupEvidence(doc).mainLookupEvidence;
- expect(result).toMatchObject({summary:{rows:5,edges:15,physicalCandidatesVerified:9,physicalCandidatesPending:6,projectionAffectedEdges:7,projectionSeparatedEdges:6,projectionByKind:{class:2,subclass:1,spell:1},semanticEndpointsResolved:0,grantsEstablished:0},ownership:'notEstablished',semanticClosure:'notEstablished',runtimeEligible:false,executable:false});
- expect(result.summary.byStatus).toMatchObject({physicalIdentityCandidateVerified:9,identityMissing:2,projectionOnlyPending:1,identityAmbiguous:1,variantIdentityPending:1,parentIdentityPending:1});
+ expect(result).toMatchObject({summary:{rows:5,edges:18,physicalCandidatesVerified:11,physicalCandidatesPending:7,projectionAffectedEdges:7,projectionSeparatedEdges:6,projectionByKind:{class:2,subclass:1,spell:1},semanticEndpointsResolved:0,grantsEstablished:0},ownership:'notEstablished',semanticClosure:'notEstablished',runtimeEligible:false,executable:false});
+ expect(result.summary.byStatus).toMatchObject({physicalIdentityCandidateVerified:11,identityMissing:2,projectionOnlyPending:1,identityAmbiguous:1,variantIdentityPending:1,parentIdentityPending:1,derivedIdentityPending:1});
  const relations=result.records.flatMap((r:any)=>r.relations);
  const parent=relations.find((r:any)=>r.relation==='subclassLookup');
  expect(parent).toMatchObject({status:'physicalIdentityCandidateVerified',matches:[{role:'ruleCandidate'}],auxiliaryMatches:[{role:'foundryProjection'}],parent:{matches:[{role:'ruleCandidate'}],auxiliaryMatches:[{role:'foundryProjection'}]}});
@@ -1097,8 +1098,12 @@ test('checks Main lookup candidates by exact qualified identity, not grants or r
  expect(relations.find((r:any)=>r.claim.target==='Missing Folk (Wave)')).toMatchObject({status:'parentIdentityPending',matches:[{kind:'subrace'}]});
  expect(relations.find((r:any)=>r.claim.hash==='%c3%a9cho_fix')).toMatchObject({status:'physicalIdentityCandidateVerified',matches:[{kind:'spell'}]});
  expect(relations.find((r:any)=>r.claim.hash==='private%20variant_fix')).toMatchObject({status:'physicalIdentityCandidateVerified',matches:[{kind:'magicvariant'}]});
- expect(result.summary.redirectByPage).toEqual({'spells.html':3,'items.html':1});
- expect(result.summary.redirectPendingByPage).toEqual({[JSON.stringify(['spells.html','identityMissing'])]:1});
+ expect(relations.find((r:any)=>r.claim.target==='Folk (Coast)')).toMatchObject({status:'physicalIdentityCandidateVerified',matches:[{kind:'subrace'}]});
+ expect(relations.find((r:any)=>r.claim.hash==='fixture%20group_fix')).toMatchObject({status:'physicalIdentityCandidateVerified',matches:[{kind:'itemGroup'}]});
+ expect(relations.find((r:any)=>r.claim.hash==='shiny%20fixture%20blade_fix')).toMatchObject({status:'derivedIdentityPending',matches:[],derivedMatches:[{base:{kind:'baseitem'},template:{kind:'magicvariant'}}]});
+ expect(result.summary).toMatchObject({derivedRedirectCandidates:1,derivedRedirectUnique:1,derivedRedirectAmbiguous:0});
+ expect(result.summary.redirectByPage).toEqual({'spells.html':3,'items.html':3});
+ expect(result.summary.redirectPendingByPage).toEqual({[JSON.stringify(['spells.html','identityMissing'])]:1,[JSON.stringify(['items.html','derivedIdentityPending'])]:1});
  expect(JSON.stringify(result.summary)).not.toContain('Private Spell');
  expect(session.prepareMainLookupEvidence(doc).mainLookupEvidence).toEqual(result);
  data[p].spell[0]={name:'Tampered',source:'FIX'};
@@ -1175,4 +1180,21 @@ test('verifies Brew publication timestamp from latest valid source release date,
  expect(publicationTimestampStatus([{dateReleased:'2024-02-30'}],{p:0})).toBe('fieldContractPending');
  expect(publicationTimestampStatus([{dateReleased:'2024-02-29T00:00:00'}],{p:0})).toBe('fieldContractPending');
  expect(publicationTimestampStatus([...sources,{dateReleased:123}],{p:172800})).toBe('fieldContractPending');
+});
+
+
+test('derives only qualified specific variant names and sources without materializing item mechanics',()=>{
+ const {specificVariantIdentity}=require('../../scripts/5etools/functional-main-variant-hash-evidence');
+ const base={name:'Fixture Blade',source:'FIX',edition:'one',weapon:true,property:['A','B']};
+ const variant={name:'Fixture Template',requires:[{weapon:true,property:['B','C']}],excludes:{property:'Z'},inherits:{nameRemove:' Blade',namePrefix:'Shiny ',nameSuffix:' Sword',source:'OTHER'}};
+ expect(specificVariantIdentity(base,variant)).toEqual({name:'Shiny Fixture Sword',source:'OTHER'});
+ expect(specificVariantIdentity({...base,edition:'classic'},variant)).toBeNull();
+ expect(specificVariantIdentity({...base,packContents:[]},variant)).toBeNull();
+ expect(specificVariantIdentity({...base,property:['A']},variant)).toBeNull();
+ expect(specificVariantIdentity({...base,property:['B','Z']},variant)).toBeNull();
+ expect(specificVariantIdentity(base,{...variant,requires:[{weapon:{nested:true}}]})).toBeNull();
+ expect(specificVariantIdentity(base,{...variant,_copy:{name:'Other'}})).toBeNull();
+ expect(specificVariantIdentity(base,{...variant,inherits:{...variant.inherits,name:'Override'}})).toBeNull();
+ expect(specificVariantIdentity(base,{...variant,edition:'classic'})).toBeNull();
+ expect(specificVariantIdentity(base,{...variant,inherits:{...variant.inherits,edition:'one'}})).toEqual({name:'Shiny Fixture Sword',source:'OTHER'});
 });

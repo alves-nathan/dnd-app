@@ -4,6 +4,7 @@
 const {digest}=require('./integrated-review');
 const {readPendingValue}=require('./functional-pending-materialization');
 const {classifyNeutralSupport}=require('./functional-neutral-support-evidence');
+const {specificVariantIdentity}=require('./functional-main-variant-hash-evidence');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const seal=b=>({...b,fingerprint:digest(b)});
 const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
@@ -13,7 +14,7 @@ const bump=(o,k)=>o[k]=(o[k]||0)+1;
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const categories=new Set(['mainSubclassLookupSupport','mainSpellAccessLookupSupport','spellSourceIndexSupport','tagRedirectSupport']);
 const pages=new Map([
- ['actions.html',['action']],['backgrounds.html',['background']],['bestiary.html',['monster']],['charcreationoptions.html',['charoption']],['classes.html',['class']],['conditionsdiseases.html',['condition','disease','status']],['cultsboons.html',['cult','boon']],['feats.html',['feat']],['items.html',['item','baseitem','magicvariant']],['itemProperty',['itemProperty']],['languages.html',['language']],['objects.html',['object']],['optionalfeatures.html',['optionalfeature']],['races.html',['race','subrace']],['rewards.html',['reward']],['sense',['sense']],['skill',['skill']],['spells.html',['spell']],['trapshazards.html',['trap','hazard']],['variantrules.html',['variantrule']],['vehicles.html',['vehicle']]
+ ['actions.html',['action']],['backgrounds.html',['background']],['bestiary.html',['monster']],['charcreationoptions.html',['charoption']],['classes.html',['class']],['conditionsdiseases.html',['condition','disease','status']],['cultsboons.html',['cult','boon']],['feats.html',['feat']],['items.html',['item','baseitem','magicvariant','itemGroup']],['itemProperty',['itemProperty']],['languages.html',['language']],['objects.html',['object']],['optionalfeatures.html',['optionalfeature']],['races.html',['race','subrace']],['rewards.html',['reward']],['sense',['sense']],['skill',['skill']],['spells.html',['spell']],['trapshazards.html',['trap','hazard']],['variantrules.html',['variantrule']],['vehicles.html',['vehicle']]
 ]);
 // Pinned Main Foundry files inspected for their actual root kinds. The
 // same identity in a VTT projection is supporting evidence, never a second
@@ -40,13 +41,14 @@ const nameSourceHash=(name,source)=>[name,source].map(hashPart).join('_');
 // Renderer.race.getSubraceName uses the merged display name, preserving
 // the existing parenthetical qualifier as part of a compound name.
 const mergedRaceName=(base,name)=>{
+ if(!name)return base;
  const bracket=/^(.*?)(\(.*?\))$/i.exec(base);
  return bracket?`${bracket[1]}(${bracket[2].slice(1,-1)}; ${name})`:`${base} (${name})`;
 };
 function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
  assert(specialistInputs.bindings.inputPlan===plan.fingerprint&&specialistInputs.bindings.manifest===manifest.fingerprint,'functionalMainLookupBindingMismatch');
  const candidates=specialistInputs.items.filter(i=>i.route==='dependencySupport'&&categories.has(i.category));
- const snapshot=snapshots.main,rows=new Map(),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),identity=new Map(),spellKeys=new Map(),subclassKeys=new Map(),subraceKeys=new Map(),hashes=new Map(),records=[],seen=new Set(),byCategory={},byRelation={},byStatus={},pendingByRelation={},projectionByKind={},projectionByRelation={},redirectByPage={},redirectPendingByPage={};
+ const snapshot=snapshots.main,rows=new Map(),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),identity=new Map(),spellKeys=new Map(),subclassKeys=new Map(),subraceKeys=new Map(),hashes=new Map(),records=[],seen=new Set(),byCategory={},byRelation={},byStatus={},pendingByRelation={},projectionByKind={},projectionByRelation={},redirectByPage={},redirectPendingByPage={},derivedHashes=new Map(),baseItems=[],variantTemplates=[];
  if(candidates.length)assert(snapshot?.commit===plan.commits.main,'functionalMainLookupSnapshotMismatch');
  let lastPath,json;
  const read=r=>readPendingValue(r,snapshot,plan.commits.main,()=>{
@@ -64,23 +66,32 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
   // Items page uses SourceUtil.getEntitySource; an inherited source is
   // only a hash witness and never an inferred canonical identity.
   const itemHashSource=['item','baseitem','magicvariant'].includes(r.kind)?(source||v.inherits?.source):source;
-  if(!text(name)||(!text(source)&&!text(itemHashSource)))continue;
+  const unnamedSubrace=r.kind==='subrace'&&!Object.hasOwn(v,'name')&&text(v.raceName)&&text(v.raceSource)&&!Object.hasOwn(v,'_copy');
+  if((!text(name)&&!unnamedSubrace)||(!text(source)&&!text(itemHashSource)))continue;
   const role=projectionRole(r,v);
   if(role==='foundryProjection')bump(projectionByKind,r.kind);
   const witness={coordinate,inputFingerprint:r.valueFingerprint,sourceId:r.sourceId,ledgerStatus:l.status,kind:r.kind,role};
-  if(text(source))append(identity,key(r.kind,source,name),witness);
+  if(text(source)&&text(name))append(identity,key(r.kind,source,name),witness);
+  if(r.kind==='baseitem'&&r.path==='data/items-base.json'&&role==='ruleCandidate')baseItems.push({value:v,witness});
+  if(r.kind==='magicvariant'&&r.path==='data/magicvariants.json'&&role==='ruleCandidate')variantTemplates.push({value:v,witness});
   if(r.kind==='spell')append(spellKeys,key(lower(source),lower(name)),witness);
   if(r.kind==='subclass'&&text(v.classSource)&&text(v.className)&&text(v.shortName))append(subclassKeys,key(v.classSource,v.className,source,v.shortName),{...witness,displayName:name});
-  if(r.kind==='subrace'&&text(v.name)&&text(source)&&text(v.raceName)&&text(v.raceSource)){
+  if(r.kind==='subrace'&&(text(v.name)||unnamedSubrace)&&text(source)&&text(v.raceName)&&text(v.raceSource)){
    append(subraceKeys,key(source,mergedRaceName(v.raceName,v.name),v.raceName,v.raceSource),witness);
   }
   // Item properties use the abbreviation even when a display name exists.
   // Subrace page hashes require the merged entity and parent evidence;
   // never index their unqualified raw name as a race-page endpoint.
   const hashName=r.kind==='itemProperty'?v.abbreviation:name;
-  if(r.kind!=='subrace'&&text(hashName)&&text(itemHashSource))append(hashes,key(r.kind,nameSourceHash(hashName,itemHashSource)),witness);
+  if(r.kind!=='subrace'&&(r.kind!=='itemGroup'||r.path==='data/items.json')&&text(hashName)&&text(itemHashSource))append(hashes,key(r.kind,nameSourceHash(hashName,itemHashSource)),witness);
  }
- let edges=0,verified=0,projectionAffectedEdges=0,projectionSeparatedEdges=0;
+ // Generate identity witnesses only from the two verified raw root sets.
+ // Preserve every pair, including collisions; no generated item is emitted.
+ for(const base of baseItems)for(const variant of variantTemplates){
+  const id=specificVariantIdentity(base.value,variant.value);
+  if(id)append(derivedHashes,nameSourceHash(id.name,id.source),{base:base.witness,template:variant.witness});
+ }
+ let edges=0,verified=0,projectionAffectedEdges=0,projectionSeparatedEdges=0,derivedRedirectCandidates=0,derivedRedirectUnique=0,derivedRedirectAmbiguous=0;
  const endpoint=(allMatches)=>{
   const matches=allMatches.filter(m=>m.role!=='foundryProjection'),auxiliaryMatches=allMatches.filter(m=>m.role==='foundryProjection');
   return {status:matches.length===1?'physicalIdentityCandidateVerified':matches.length?'identityAmbiguous':auxiliaryMatches.length?'projectionOnlyPending':'identityMissing',matches,auxiliaryMatches};
@@ -166,6 +177,17 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
    for(const [from,leaf] of Object.entries(value)){
     const page=typeof leaf==='string'?r.kind:rec(leaf)?leaf.page:undefined,hash=typeof leaf==='string'?leaf:rec(leaf)?leaf.hash:undefined;
     const result=pages.has(page)&&text(hash)?endpoint(pages.get(page).flatMap(kind=>hashes.get(key(kind,hash))||[])):{status:'unsupportedDeclarationShape',matches:[]};
+    if(page==='items.html'&&text(hash)){
+     const derivedMatches=derivedHashes.get(hash)||[];
+     if(derivedMatches.length){
+      result.derivedMatches=derivedMatches;
+      derivedRedirectCandidates++;
+      if(derivedMatches.length===1)derivedRedirectUnique++;else derivedRedirectAmbiguous++;
+      // A derived match is not a physical endpoint. Even a single pair
+      // stays pending materialization and review; direct collisions remain visible.
+      if(result.status==='identityMissing'||result.status==='projectionOnlyPending')result.status=derivedMatches.length===1?'derivedIdentityPending':'derivedIdentityAmbiguous';
+     }
+    }
     // Only fixed page labels and controlled status codes enter public
     // aggregates. Keep raw hashes and coordinates in the private report.
     const pageKey=pages.has(page)?page:'unsupportedPage';
@@ -176,8 +198,8 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
   }
   records.push({coordinate:row.coordinate,inputFingerprint:row.inputFingerprint,workId:item.workId,workFingerprint:item.fingerprint,category:item.category,relations,ownership:'notEstablished',runtimeEligible:false,executable:false});
  }
- assert(seen.size===candidates.reduce((n,i)=>n+i.rowCount,0)&&edges===Object.values(byStatus).reduce((n,v)=>n+v,0),'functionalMainLookupCoverageMismatch');
+ assert(seen.size===candidates.reduce((n,i)=>n+i.rowCount,0)&&edges===Object.values(byStatus).reduce((n,v)=>n+v,0)&&derivedRedirectCandidates===derivedRedirectUnique+derivedRedirectAmbiguous,'functionalMainLookupCoverageMismatch');
  records.sort((a,b)=>cmp(a.coordinate,b.coordinate));
- return seal({schemaVersion:'dnd-upstream-functional-main-lookup-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,edges,physicalCandidatesVerified:verified,physicalCandidatesPending:edges-verified,byCategory,byRelation,byStatus,pendingByRelation,projectionByKind,projectionByRelation,redirectByPage,redirectPendingByPage,projectionAffectedEdges,projectionSeparatedEdges,semanticEndpointsResolved:0,grantsEstablished:0},records,scope:'privateMainLookupEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
+ return seal({schemaVersion:'dnd-upstream-functional-main-lookup-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,edges,physicalCandidatesVerified:verified,physicalCandidatesPending:edges-verified,byCategory,byRelation,byStatus,pendingByRelation,projectionByKind,projectionByRelation,redirectByPage,redirectPendingByPage,derivedRedirectCandidates,derivedRedirectUnique,derivedRedirectAmbiguous,projectionAffectedEdges,projectionSeparatedEdges,semanticEndpointsResolved:0,grantsEstablished:0},records,scope:'privateMainLookupEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
 }
 module.exports={buildMainLookupEvidence};
