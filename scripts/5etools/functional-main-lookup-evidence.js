@@ -34,10 +34,19 @@ const accessKinds=new Set(['class','classVariant','subclass','feat','reward','ba
 const kinds=new Set([...pages.values()].flat().concat(['subclass']));
 const key=(...args)=>JSON.stringify(args);
 const lower=x=>x.toLowerCase();
+// Pinned UrlUtil.encodeForHash lowercases after URI encoding as well.
+const hashPart=x=>encodeURIComponent(lower(x)).toLowerCase();
+const nameSourceHash=(name,source)=>[name,source].map(hashPart).join('_');
+// Renderer.race.getSubraceName uses the merged display name, preserving
+// the existing parenthetical qualifier as part of a compound name.
+const mergedRaceName=(base,name)=>{
+ const bracket=/^(.*?)(\(.*?\))$/i.exec(base);
+ return bracket?`${bracket[1]}(${bracket[2].slice(1,-1)}; ${name})`:`${base} (${name})`;
+};
 function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
  assert(specialistInputs.bindings.inputPlan===plan.fingerprint&&specialistInputs.bindings.manifest===manifest.fingerprint,'functionalMainLookupBindingMismatch');
  const candidates=specialistInputs.items.filter(i=>i.route==='dependencySupport'&&categories.has(i.category));
- const snapshot=snapshots.main,rows=new Map(),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),identity=new Map(),spellKeys=new Map(),subclassKeys=new Map(),hashes=new Map(),records=[],seen=new Set(),byCategory={},byRelation={},byStatus={},pendingByRelation={},projectionByKind={},projectionByRelation={};
+ const snapshot=snapshots.main,rows=new Map(),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),identity=new Map(),spellKeys=new Map(),subclassKeys=new Map(),subraceKeys=new Map(),hashes=new Map(),records=[],seen=new Set(),byCategory={},byRelation={},byStatus={},pendingByRelation={},projectionByKind={},projectionByRelation={};
  if(candidates.length)assert(snapshot?.commit===plan.commits.main,'functionalMainLookupSnapshotMismatch');
  let lastPath,json;
  const read=r=>readPendingValue(r,snapshot,plan.commits.main,()=>{
@@ -52,17 +61,24 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
   assert(l&&l.inputFingerprint===r.valueFingerprint&&l.sourceId===r.sourceId,'functionalMainLookupTargetMismatch');
   if(!rec(v))continue;
   const source=v.source,name=v.name??(r.kind==='itemProperty'?v.abbreviation:undefined);
-  if(!text(source)||!text(name))continue;
+  // Items page uses SourceUtil.getEntitySource; an inherited source is
+  // only a hash witness and never an inferred canonical identity.
+  const itemHashSource=['item','baseitem','magicvariant'].includes(r.kind)?(source||v.inherits?.source):source;
+  if(!text(name)||(!text(source)&&!text(itemHashSource)))continue;
   const role=projectionRole(r,v);
   if(role==='foundryProjection')bump(projectionByKind,r.kind);
   const witness={coordinate,inputFingerprint:r.valueFingerprint,sourceId:r.sourceId,ledgerStatus:l.status,kind:r.kind,role};
-  append(identity,key(r.kind,source,name),witness);
+  if(text(source))append(identity,key(r.kind,source,name),witness);
   if(r.kind==='spell')append(spellKeys,key(lower(source),lower(name)),witness);
   if(r.kind==='subclass'&&text(v.classSource)&&text(v.className)&&text(v.shortName))append(subclassKeys,key(v.classSource,v.className,source,v.shortName),{...witness,displayName:name});
-  // Standard simple name/source hash only. More complex page-specific
-  // formats are left pending rather than approximated by fuzzy matching.
-  const hash=encodeURIComponent(lower(name))+'_'+encodeURIComponent(lower(source));
-  append(hashes,key(r.kind,hash),witness);
+  if(r.kind==='subrace'&&text(v.name)&&text(source)&&text(v.raceName)&&text(v.raceSource)){
+   append(subraceKeys,key(source,mergedRaceName(v.raceName,v.name),v.raceName,v.raceSource),witness);
+  }
+  // Item properties use the abbreviation even when a display name exists.
+  // Subrace page hashes require the merged entity and parent evidence;
+  // never index their unqualified raw name as a race-page endpoint.
+  const hashName=r.kind==='itemProperty'?v.abbreviation:name;
+  if(r.kind!=='subrace'&&text(hashName)&&text(itemHashSource))append(hashes,key(r.kind,nameSourceHash(hashName,itemHashSource)),witness);
  }
  let edges=0,verified=0,projectionAffectedEdges=0,projectionSeparatedEdges=0;
  const endpoint=(allMatches)=>{
@@ -119,9 +135,16 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
      for(const [source,entries] of Object.entries(bySource)){
       if(!rec(entries)||!accessKinds.has(kind)){add('spellAccessUnsupported',{name,kind,source},{status:'unsupportedDeclarationShape',matches:[]});continue;}
       for(const [target,leaf] of Object.entries(entries)){
-       // Race variant metadata identifies a base, not the variant itself.
-       // It is kept pending instead of binding to the base incorrectly.
-       const result=kind==='race'&&rec(leaf)&&Object.hasOwn(leaf,'baseName')?{status:'variantIdentityPending',matches:[]}:exact(kind==='classVariant'?'class':kind,source,target);
+       let result;
+       if(kind==='race'&&rec(leaf)&&(Object.hasOwn(leaf,'baseName')||Object.hasOwn(leaf,'baseSource'))){
+        if(!text(leaf.baseName)||!text(leaf.baseSource))result={status:'variantIdentityPending',matches:[]};
+        else{
+         const variant=endpoint(subraceKeys.get(key(source,target,leaf.baseName,leaf.baseSource))||[]);
+         const parent=exact('race',leaf.baseSource,leaf.baseName);
+         const status=variant.status==='identityMissing'?'variantIdentityPending':variant.status!=='physicalIdentityCandidateVerified'?variant.status:parent.status!=='physicalIdentityCandidateVerified'?'parentIdentityPending':variant.status;
+         result={...variant,status,parent};
+        }
+       }else result=exact(kind==='classVariant'?'class':kind,source,target);
        add('spellAccess:'+kind,{spellSource:r.kind,spellName:name,source,target,leaf},result);
       }
      }

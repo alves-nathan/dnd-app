@@ -936,3 +936,8 @@ Ver [5ETOOLS_FUNCTIONAL_BREW_METADATA_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_BREW_META
 ## Handoff 19A.7s
 
 Ver [5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_PROJECTION_ROLES.md](5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_PROJECTION_ROLES.md). Projeções Foundry separadas dos candidatos de regras sem exclusão de ocorrências ou escolha de identidade ambígua. Auditoria conjunta 7r/7s. Próxima 19A.7t: aferir resultados, tratar identidade de subraças e formatos de hash específicos com evidência upstream, e diagnosticar pendências Brew. Gate 19A aberto.
+
+
+## Handoff 19A.7t
+
+Ver [5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_QUALIFIED_IDENTITIES.md](5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_QUALIFIED_IDENTITIES.md). Corpus 7s: 24621/26045 candidatos físicos, Brew 1107/1319 registros; 212 campos publicationTimestamp pendentes. Identidade de subraça por nome mesclado e pai qualificado, hash por contratos observados. Próxima 19A.7u: investigar timestamp p Brew e redirecionamentos remanescentes; auditoria conjunta 7t/7u. Gate 19A aberto.
