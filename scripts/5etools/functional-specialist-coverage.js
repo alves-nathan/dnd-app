@@ -12,7 +12,8 @@ const contracts=[
  ['brewSharedDeclarationEvidence','brew-shared-declaration-evidence',['homebrewSharedDeclarationSupport'],'dependencySupport','indexEvidenceVerified','indexEvidencePending','declarations'],
  ['mainLookupEvidence','main-lookup-evidence',['mainSubclassLookupSupport','mainSpellAccessLookupSupport','spellSourceIndexSupport','tagRedirectSupport'],'dependencySupport','endpointEvidenceVerified','endpointEvidencePending','edges'],
  ['mainNavigationEvidence','main-navigation-evidence',['dmScreenIndexSupport','dmScreenMetadataSupport','publicationReferenceSupport'],null,'physicalNavigationVerified','physicalNavigationPending','edges'],
- ['brewMetadataEvidence','brew-metadata-evidence',['homebrewMetadataIndexSupport'],'consultation','fieldsVerified','fieldsPending','fields']
+ ['brewMetadataEvidence','brew-metadata-evidence',['homebrewMetadataIndexSupport'],'consultation','fieldsVerified','fieldsPending','fields'],
+ ['mechanicalSupportEvidence','mechanical-support-evidence',['challengeRatingSupport','creatureFeatureParameterSupport','lifeTrinketSupport','lootTableSupport'],'mechanicalSupport','shapeVerified','shapePending','rows']
 ];
 const routeFor=(category,route)=>category==='dmScreenIndexSupport'?route==='dependencySupport':route==='consultation';
 const bump=(o,k)=>o[k]=(o[k]||0)+1;
@@ -57,7 +58,8 @@ function buildSpecialistReports(plan,manifest,snapshots,inputs,variantOutputs){
   brewSharedDeclarationEvidence:require('./functional-brew-shared-declaration-evidence').buildBrewSharedDeclarationEvidence(plan,manifest,snapshots,inputs),
   mainLookupEvidence:require('./functional-main-lookup-evidence').buildMainLookupEvidence(plan,manifest,snapshots,inputs,variantOutputs),
   mainNavigationEvidence:require('./functional-main-navigation-evidence').buildMainNavigationEvidence(plan,manifest,snapshots,inputs),
-  brewMetadataEvidence:require('./functional-brew-metadata-evidence').buildBrewMetadataEvidence(plan,manifest,snapshots,inputs)
+  brewMetadataEvidence:require('./functional-brew-metadata-evidence').buildBrewMetadataEvidence(plan,manifest,snapshots,inputs),
+  mechanicalSupportEvidence:require('./functional-mechanical-support-evidence').buildMechanicalSupportEvidence(plan,manifest,snapshots,inputs)
  };
 }
 module.exports={buildSpecialistCoverage,buildSpecialistReports};

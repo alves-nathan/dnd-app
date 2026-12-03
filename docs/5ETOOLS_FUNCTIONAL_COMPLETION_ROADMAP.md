@@ -976,3 +976,8 @@ Ver [5ETOOLS_FUNCTIONAL_BREW_NPM_TOOLING_SUPPORT.md](5ETOOLS_FUNCTIONAL_BREW_NPM
 ## Handoff 19A.8a
 
 Ver [5ETOOLS_FUNCTIONAL_SPECIALIST_COVERAGE.md](5ETOOLS_FUNCTIONAL_SPECIALIST_COVERAGE.md). Classificação de metadata Brew de teste e consolidação privada dos sete verificadores especializados, com partição de linhas e unidades distintas. Corpus conjunto 7z/8a wave 2. Próxima 19A.8b: aferir e tratar residuais e verificadores pendentes. Gate 19A aberto.
+
+
+## Handoff 19A.8b
+
+Ver [5ETOOLS_FUNCTIONAL_MECHANICAL_SUPPORT_EVIDENCE.md](5ETOOLS_FUNCTIONAL_MECHANICAL_SUPPORT_EVIDENCE.md). Corpus 8a: 5777/5778 classificados, 3576/3761 specialist rows cobertos; 185 mechanical agora com verificador estrutural, ainda sem consumers/semântica. Próxima 19A.8c: URI residual e corpus agrupado, contratos semânticos. Gate 19A aberto.

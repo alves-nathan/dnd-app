@@ -1311,3 +1311,29 @@ test('consolidates specialist reports by exact row binding without approving sem
  const alternate={...doc,decisions:doc.decisions.map((d:any)=>({...d,disposition:'requireConsultation'}))};
  expect(session.prepareSpecialistCoverage(alternate).specialistCoverage.summary).toMatchObject({rows:1,structuralReportRows:0,verifierPendingRows:1});
 });
+
+
+test('verifies mechanical support shapes and complete collections without executing expressions',()=>{
+ const {createAttributionDispositionSession}=require('../../scripts/5etools/functional-attribution-disposition');
+ const {inspectMechanicalValue}=require('../../scripts/5etools/functional-mechanical-support-evidence');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40),p='data/loot.json',q='data/monsterfeatures.json';
+ const intervals=[{min:1,max:50,item:'Private fixture A'},{min:51,max:100,item:'Private fixture B'}],feature={name:'Fixture',example:'Fixture',effect:'Fixture',hp:'trait * 3',hasNumberParam:true};
+ const base={...plan.rows[8],blob,rootArray:true,lane:'otherCollection',attribution:'unattributed',disposition:'sourcePending'};
+ const extra=[...intervals.map((v,index)=>({...base,path:p,kind:'dragonMundaneItems',index,valueFingerprint:digest(v)})),{...base,path:q,kind:'monsterfeatures',index:0,valueFingerprint:digest(feature)}];
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...extra]},next={...extended,fingerprint:digest(extended)};
+ const manifest=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)).manifest;
+ const data:Record<string,any>={[p]:{dragonMundaneItems:intervals},[q]:{monsterfeatures:[feature]},'data/reference-fixture.json':{_meta:{sources:['Fixture']}}};
+ const main={commit:commits.main,files:new Map(Object.keys(data).map(p=>[p,p==='data/reference-fixture.json'?'d'.repeat(40):blob] as [string,string])),readJson:(p:string)=>data[p]};
+ const session=createAttributionDispositionSession(next,manifest,{main}),doc={...session.templates.neutral,decisions:session.templates.neutral.decisions.map((d:any)=>({...d,disposition:'requireMechanicalSupport',reviewer:'fixture',reason:'verify mechanical shape'}))};
+ const result=session.prepareSpecialistCoverage(doc),report=result.reports.mechanicalSupportEvidence;
+ expect(report.summary).toMatchObject({rows:3,shapeVerified:3,shapePending:0,collectionByStatus:{collectionStructureVerified:2},formulaEvaluations:0,consumerContractsEstablished:0});
+ expect(report.records.find((r:any)=>r.shape==='creatureFeatureParameter')).toMatchObject({evidence:{formulaFields:['hp'],formulaExecution:'notExecuted'},runtimeEligible:false,executable:false});
+ expect(result.specialistCoverage.summary).toMatchObject({rows:3,structuralReportRows:3,verifierPendingRows:0,semanticChecksEstablished:0});
+ expect(inspectMechanicalValue('rollInterval',{min:10,max:2,item:'x'})).toBeNull();
+ expect(inspectMechanicalValue('challengeRatingRow',{_cr:'1',pb:2,ac:13,hpMin:1,hpMax:6,attackBonus:3,dprMin:0,dprMax:1,saveDc:13})).toMatchObject({rating:'1',numericFields:8});
+ expect(inspectMechanicalValue('linkedLootDeclaration',{FIX:{Fixture:['Table']}})).toMatchObject({sourceCount:1,itemCount:1,tableReferences:1,endpointsResolved:0});
+ expect(inspectMechanicalValue('linkedLootDeclaration',{FIX:{Fixture:['Table','Table']}})).toBeNull();
+ expect(JSON.stringify(report.summary)).not.toContain('Private fixture');
+ data[p].dragonMundaneItems[0]={...intervals[0],max:40};
+ expect(()=>session.prepareSpecialistCoverage(doc)).toThrow('functionalPendingMaterializationInputMismatch');
+});
