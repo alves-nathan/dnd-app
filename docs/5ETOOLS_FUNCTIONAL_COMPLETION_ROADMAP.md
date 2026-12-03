@@ -986,3 +986,8 @@ Ver [5ETOOLS_FUNCTIONAL_MECHANICAL_SUPPORT_EVIDENCE.md](5ETOOLS_FUNCTIONAL_MECHA
 ## Handoff 19A.8c
 
 Ver [5ETOOLS_FUNCTIONAL_LINKED_LOOT_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_LINKED_LOOT_ENDPOINTS.md). Segunda URI schema Brew confirmada no pinned; evidência de endpoints de loot por output derivado/readback e tabela física. Corpus conjunto 8b/8c wave 2. Próxima 19A.8d: aferir e delimitar obrigações semânticas. Gate 19A aberto.
+
+
+## Handoff 19A.8d
+
+Ver [5ETOOLS_FUNCTIONAL_SPECIALIST_OBLIGATIONS.md](5ETOOLS_FUNCTIONAL_SPECIALIST_OBLIGATIONS.md). Corpus 8c confirma zero residual e 3761/3761 relatórios, 30 linked loot edges pendentes. Ledger de obrigações semânticas por rota/owner, sem fechamento automático. Próxima 19A.8e: investigar divergências de outputs loot e planejar fechamento dos blockers 19A. Gate 19A aberto.

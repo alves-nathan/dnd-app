@@ -148,11 +148,16 @@ function createAttributionDispositionSession(plan,manifest,snapshots,neutralEvid
   const reports=buildSpecialistReports(plan,manifest,snapshots,result.specialistInputs,variantOutputs);
   return {...result,reports,specialistCoverage:buildSpecialistCoverage(plan,manifest,result.specialistInputs,reports)};
  }
+ function prepareSpecialistObligations(neutralDoc,residualDoc,variantOutputs){
+  const result=prepareSpecialistCoverage(neutralDoc,residualDoc,variantOutputs);
+  const specialistObligations=require('./functional-specialist-obligations').buildSpecialistObligations(plan,manifest,result.specialistInputs,result.reports,result.specialistCoverage);
+  return {...result,specialistObligations};
+ }
  function prepareReviewBundle(){
   const {proposal,decisionsTemplate}=neutral.prepareBatches();
   const {prepareNeutralReviewGuide}=require('./functional-neutral-support-disposition');
   return {schemaVersion:'dnd-upstream-functional-attribution-review-bundle.v1',neutral:{worksheet:clone(bundleWorksheet),proposal,decisionsTemplate,reviewGuide:prepareNeutralReviewGuide(bundleWorksheet,proposal)},residual:{review:clone(bundleResidualReview),decisionsTemplate:clone(templates.residual)},approval:false,complete:false,runtimeEligible:false,executable:false};
  }
- return {neutral,residual,templates:clone(templates),apply,prepareWorkQueue,prepareSpecialistInputs,prepareMainFileIndexEvidence,prepareMainMetadataEvidence,prepareBrewIndexEvidence,prepareBrewSharedDeclarationEvidence,prepareMainLookupEvidence,prepareMainNavigationEvidence,prepareBrewMetadataEvidence,prepareSpecialistCoverage,prepareReviewBundle};
+ return {neutral,residual,templates:clone(templates),apply,prepareWorkQueue,prepareSpecialistInputs,prepareMainFileIndexEvidence,prepareMainMetadataEvidence,prepareBrewIndexEvidence,prepareBrewSharedDeclarationEvidence,prepareMainLookupEvidence,prepareMainNavigationEvidence,prepareBrewMetadataEvidence,prepareSpecialistCoverage,prepareSpecialistObligations,prepareReviewBundle};
 }
 module.exports={createAttributionDispositionSession};

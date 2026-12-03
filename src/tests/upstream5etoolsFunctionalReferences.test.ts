@@ -1302,7 +1302,10 @@ test('consolidates specialist reports by exact row binding without approving sem
  const data:Record<string,any>={[index]:{FIX:'spells-fixture.json'},[target]:{spell:[value]},'data/reference-fixture.json':{_meta:{sources:['Fixture']}}};
  const main={commit:commits.main,files:new Map([[index,blob],[target,blob],['data/reference-fixture.json','d'.repeat(40)]]),readJson:(p:string)=>data[p]};
  const session=createAttributionDispositionSession(next,manifest,{main}),doc={...session.templates.neutral,decisions:session.templates.neutral.decisions.map((d:any)=>({...d,disposition:'requireDependencySupport',reviewer:'fixture',reason:'verify endpoint'}))};
- const result=session.prepareSpecialistCoverage(doc),report=result.specialistCoverage;
+ const result=session.prepareSpecialistObligations(doc),report=result.specialistCoverage;
+ expect(result.specialistObligations.summary).toMatchObject({rows:1,obligations:3,structuralPendingRows:0,byOwner:{'19A':2,'19D':1},semanticChecksEstablished:0,runtimeChecksEstablished:0});
+ expect(result.specialistObligations.transition).toEqual({gate19A:'blocked',gate19B:'notAuthorized'});
+ expect(result.specialistObligations.records[0].obligations.every((o:any)=>o.status==='pending')).toBe(true);
  expect(report.summary).toMatchObject({rows:1,structuralReportRows:1,verifierPendingRows:0,semanticChecksEstablished:0,runtimeChecksEstablished:0,verifiers:{mainFileIndexEvidence:{rows:1,unit:'rows',verified:1,pending:0,total:1}}});
  expect(report.records[0]).toMatchObject({status:'structuralReportPresent',category:'mainFileIndexSupport',semanticClosure:'notEstablished',runtimeEligible:false});
  expect(session.prepareSpecialistCoverage().specialistCoverage.summary.rows).toBe(0);
@@ -1311,6 +1314,9 @@ test('consolidates specialist reports by exact row binding without approving sem
  expect(JSON.stringify(report.summary)).not.toContain('Private target spell');
  const alternate={...doc,decisions:doc.decisions.map((d:any)=>({...d,disposition:'requireConsultation'}))};
  expect(session.prepareSpecialistCoverage(alternate).specialistCoverage.summary).toMatchObject({rows:1,structuralReportRows:0,verifierPendingRows:1});
+ expect(session.prepareSpecialistObligations(alternate).specialistObligations.summary).toMatchObject({rows:1,obligations:4,structuralPendingRows:1});
+ const {buildSpecialistObligations}=require('../../scripts/5etools/functional-specialist-obligations');
+ expect(()=>buildSpecialistObligations(next,manifest,result.specialistInputs,result.reports,{...report,records:[]})).toThrow('functionalSpecialistObligationsCoverageMismatch');
 });
 
 
@@ -1351,7 +1357,8 @@ test('binds linked loot declarations to physical tables while missing variant re
  const data:Record<string,any>={[p]:{linkedLootTables:declaration},[q]:{magicItems:[table]},'data/reference-fixture.json':{_meta:{sources:['Fixture']}}};
  const main={commit:commits.main,files:new Map(Object.keys(data).map(p=>[p,p==='data/reference-fixture.json'?'d'.repeat(40):blob] as [string,string])),readJson:(p:string)=>data[p]};
  const session=createAttributionDispositionSession(next,manifest,{main}),doc={...session.templates.neutral,decisions:session.templates.neutral.decisions.map((d:any)=>({...d,disposition:'requireMechanicalSupport',reviewer:'fixture',reason:'verify loot declaration'}))};
- const result=session.prepareSpecialistCoverage(doc).reports.mechanicalSupportEvidence;
+ const prepared=session.prepareSpecialistObligations(doc),result=prepared.reports.mechanicalSupportEvidence;
+ expect(prepared.specialistObligations.summary).toMatchObject({rows:1,obligations:4,linkedLootEdges:2,linkedLootPending:2,byObligation:{reconcileLinkedLootVariantOutputs:1}});
  expect(result.summary).toMatchObject({rows:1,shapeVerified:1,linkedLootEdges:2,linkedLootByStatus:{endpointEvidencePending:2},linkedLootItemByStatus:{readbackNotProvided:1},linkedLootTableByStatus:{physicalTableVerified:1,tableMissing:1},consumerContractsEstablished:0});
  expect(result.records[0].linkedLootEdges[0]).toMatchObject({tableStatus:'physicalTableVerified',itemStatus:'readbackNotProvided',tables:[{inputFingerprint:digest(table)}],runtimeEligible:false});
  expect(JSON.stringify(result.summary)).not.toContain('Fixture Blade');
