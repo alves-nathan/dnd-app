@@ -977,3 +977,31 @@ test('verifies physical Main index targets against raw roots and ledger without 
  data[target].spell=[value];main.files.delete(target);
  expect(session.prepareMainFileIndexEvidence(doc).mainFileIndexEvidence.summary.byStatus).toEqual({targetMissing:1});
 });
+
+
+test('verifies Main metadata scopes through exact index keys and local roots without executing copies',()=>{
+ const {createAttributionDispositionSession}=require('../../scripts/5etools/functional-attribution-disposition');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40),index='data/bestiary/index.json',local='data/bestiary/bestiary-fixture.json',target='data/bestiary/bestiary-target.json';
+ const meta={dependencies:{monster:['TARGET','ABSENT']},internalCopies:['monster'],otherSources:{monster:{TARGET:'LOCAL'}}};
+ const localValue={name:'Private fixture creature',source:'LOCAL',_copy:{name:'Base',source:'TARGET'}},targetValue={name:'Private target',source:'TARGET'};
+ const base={...plan.rows[8],blob,attribution:'unattributed'};
+ const idx=(kind:string,value:string)=>({...base,path:index,kind,lane:'supportValue',valueFingerprint:digest(value)});
+ const root=(p:string,source:string,value:unknown)=>({...plan.rows[4],path:p,blob,kind:'monster',sourceId:JSON.stringify(['main',source]),disposition:'sourcePending',valueFingerprint:digest(value)});
+ const extra=[{...base,path:local,valueFingerprint:digest(meta)},idx('TARGET','bestiary-target.json'),idx('LOCAL','bestiary-fixture.json'),root(local,'LOCAL',localValue),root(target,'TARGET',targetValue)];
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...extra]},next={...extended,fingerprint:digest(extended)};
+ const manifest=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)).manifest;
+ const data:Record<string,any>={[index]:{TARGET:'bestiary-target.json',LOCAL:'bestiary-fixture.json'},[local]:{_meta:meta,monster:[localValue]},[target]:{monster:[targetValue]},'data/reference-fixture.json':{_meta:{sources:['Fixture']}}};
+ const main={commit:commits.main,files:new Map([[index,blob],[local,blob],[target,blob],['data/reference-fixture.json','d'.repeat(40)]]),readJson:(p:string)=>data[p]};
+ const session=createAttributionDispositionSession(next,manifest,{main}),template=session.templates.neutral;
+ const doc={...template,decisions:template.decisions.map((d:any)=>({...d,disposition:'requireDependencySupport',reviewer:'fixture',reason:'verify declared scope'}))};
+ expect(session.prepareMainMetadataEvidence().mainMetadataEvidence.summary.rows).toBe(0);
+ const result=session.prepareMainMetadataEvidence(doc).mainMetadataEvidence;
+ expect(result).toMatchObject({summary:{rows:1,declarations:4,physicalScopesVerified:3,physicalScopesPending:1,copyOccurrences:1,byRelation:{dependency:2,internalCopyScope:1,otherSourcePair:1},byStatus:{physicalScopeVerified:3,indexKeyMissing:1},semanticEndpointsResolved:0,copyTransformsExecuted:0},ownership:'notEstablished',semanticClosure:'notEstablished',runtimeEligible:false});
+ expect(result.records[0].relations.find((r:any)=>r.relation==='internalCopyScope').target.observations[0]).toMatchObject({hasCopy:true,ledgerStatus:'sourcePending'});
+ expect(JSON.stringify(result.summary)).not.toContain('Private fixture creature');
+ expect(session.prepareMainMetadataEvidence(doc).mainMetadataEvidence).toEqual(result);
+ data[target].monster.push({name:'Unobserved'});
+ expect(session.prepareMainMetadataEvidence(doc).mainMetadataEvidence.summary.byStatus).toMatchObject({targetPlanCoverageMissing:1,otherSourcePairPending:1});
+ data[target].monster[0]={name:'Tampered'};
+ expect(()=>session.prepareMainMetadataEvidence(doc)).toThrow('functionalMainMetadataTargetMismatch');
+});

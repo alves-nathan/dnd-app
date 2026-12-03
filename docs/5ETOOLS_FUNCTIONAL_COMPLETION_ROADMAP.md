@@ -901,3 +901,8 @@ Ver [5ETOOLS_FUNCTIONAL_ATTRIBUTION_SPECIALIST_INPUTS.md](5ETOOLS_FUNCTIONAL_ATT
 ## Handoff 19A.7l
 
 Ver [5ETOOLS_FUNCTIONAL_MAIN_FILE_INDEX_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_MAIN_FILE_INDEX_ENDPOINTS.md). Verificação física dos destinos Main e correspondência raw/plano/ledger, sem resolver identidade ou semântica. Próxima 19A.7m: metadados de dependência/cópias e aferição conjunta. Gate 19A aberto.
+
+
+## Handoff 19A.7m
+
+Ver [5ETOOLS_FUNCTIONAL_MAIN_METADATA_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_MAIN_METADATA_ENDPOINTS.md). Evidência física de declarações Main por índice exato, escopo de cópias e pares otherSources; auditoria conjunta 7l/7m. Próxima 19A.7n: aferir e tratar índices Homebrew de fontes e propriedades. Gate 19A aberto.
