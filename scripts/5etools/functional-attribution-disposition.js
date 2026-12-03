@@ -142,6 +142,11 @@ function createAttributionDispositionSession(plan,manifest,snapshots,neutralEvid
   const brewMetadataEvidence=require('./functional-brew-metadata-evidence').buildBrewMetadataEvidence(plan,manifest,snapshots,result.specialistInputs);
   return {...result,brewMetadataEvidence};
  }
+ function prepareMechanicalSupportEvidence(neutralDoc,residualDoc,variantOutputs){
+  const result=prepareSpecialistInputs(neutralDoc,residualDoc);
+  const mechanicalSupportEvidence=require('./functional-mechanical-support-evidence').buildMechanicalSupportEvidence(plan,manifest,snapshots,result.specialistInputs,variantOutputs);
+  return {...result,mechanicalSupportEvidence};
+ }
  function prepareSpecialistCoverage(neutralDoc,residualDoc,variantOutputs){
   const result=prepareSpecialistInputs(neutralDoc,residualDoc);
   const {buildSpecialistReports,buildSpecialistCoverage}=require('./functional-specialist-coverage');
@@ -158,6 +163,6 @@ function createAttributionDispositionSession(plan,manifest,snapshots,neutralEvid
   const {prepareNeutralReviewGuide}=require('./functional-neutral-support-disposition');
   return {schemaVersion:'dnd-upstream-functional-attribution-review-bundle.v1',neutral:{worksheet:clone(bundleWorksheet),proposal,decisionsTemplate,reviewGuide:prepareNeutralReviewGuide(bundleWorksheet,proposal)},residual:{review:clone(bundleResidualReview),decisionsTemplate:clone(templates.residual)},approval:false,complete:false,runtimeEligible:false,executable:false};
  }
- return {neutral,residual,templates:clone(templates),apply,prepareWorkQueue,prepareSpecialistInputs,prepareMainFileIndexEvidence,prepareMainMetadataEvidence,prepareBrewIndexEvidence,prepareBrewSharedDeclarationEvidence,prepareMainLookupEvidence,prepareMainNavigationEvidence,prepareBrewMetadataEvidence,prepareSpecialistCoverage,prepareSpecialistObligations,prepareReviewBundle};
+ return {neutral,residual,templates:clone(templates),apply,prepareWorkQueue,prepareSpecialistInputs,prepareMainFileIndexEvidence,prepareMainMetadataEvidence,prepareBrewIndexEvidence,prepareBrewSharedDeclarationEvidence,prepareMainLookupEvidence,prepareMainNavigationEvidence,prepareBrewMetadataEvidence,prepareMechanicalSupportEvidence,prepareSpecialistCoverage,prepareSpecialistObligations,prepareReviewBundle};
 }
 module.exports={createAttributionDispositionSession};

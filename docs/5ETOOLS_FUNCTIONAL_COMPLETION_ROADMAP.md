@@ -1016,3 +1016,8 @@ Hotfix de unicidade literal de fontes identityPending no [handoff 19A.8g](5ETOOL
 ## Handoff 19A.8g.2
 
 Correção da colisão entre declaração válida e seleção literal pendente no [handoff 19A.8g](5ETOOLS_FUNCTIONAL_REVIEW_EXECUTION_PACKAGES.md). Validação por seleção exata, partição disjunta; repetir corpus wave 2. Gate 19A aberto.
+
+
+## Handoff 19A.8h
+
+Ver [5ETOOLS_FUNCTIONAL_LINKED_LOOT_REVIEW.md](5ETOOLS_FUNCTIONAL_LINKED_LOOT_REVIEW.md). 8f/8g aferidos: 38 pacotes para 1402 fontes aguardando; 124 identidades sem raiz. Worksheet e disposição estreita de lookup loot, sem alias global ou fechamento semântico. Próxima 19A.8i: evidência de referência indireta das identidades e disposição explícita, corpus agrupado. Gate 19A aberto.
