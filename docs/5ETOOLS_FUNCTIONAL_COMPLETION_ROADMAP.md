@@ -896,3 +896,8 @@ Ver [5ETOOLS_FUNCTIONAL_ATTRIBUTION_WORK_QUEUE.md](5ETOOLS_FUNCTIONAL_ATTRIBUTIO
 ## Handoff 19A.7k
 
 Ver [5ETOOLS_FUNCTIONAL_ATTRIBUTION_SPECIALIST_INPUTS.md](5ETOOLS_FUNCTIONAL_ATTRIBUTION_SPECIALIST_INPUTS.md). Entradas privadas de revisão especializada com raw verificado e contratos de consulta/dependência/mecânica; auditoria conjunta 7j/7k. Próxima 19A.7l: aferir e implementar verificação concreta das declarações de dependência Main, começando por índices de arquivos. Gate 19A aberto.
+
+
+## Handoff 19A.7l
+
+Ver [5ETOOLS_FUNCTIONAL_MAIN_FILE_INDEX_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_MAIN_FILE_INDEX_ENDPOINTS.md). Verificação física dos destinos Main e correspondência raw/plano/ledger, sem resolver identidade ou semântica. Próxima 19A.7m: metadados de dependência/cópias e aferição conjunta. Gate 19A aberto.

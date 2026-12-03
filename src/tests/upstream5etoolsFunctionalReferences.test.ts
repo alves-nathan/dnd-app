@@ -950,3 +950,30 @@ test('preserves observed Main metadata and exact Brew schema declarations as non
  brewData.$schema='https://example.com/changed.json';
  expect(()=>buildNeutralSupportEvidence(next,result.manifest,snapshots)).toThrow('functionalNeutralSupportInputMismatch');
 });
+
+
+test('verifies physical Main index targets against raw roots and ledger without resolving source identity',()=>{
+ const {createAttributionDispositionSession}=require('../../scripts/5etools/functional-attribution-disposition');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40),index='data/spells/index.json',target='data/spells/spells-fixture.json',value={name:'Private target spell',source:'FIX'};
+ const base={...plan.rows[8],path:index,blob,kind:'FIX',lane:'supportValue',attribution:'unattributed',valueFingerprint:digest('spells-fixture.json')};
+ const endpoint={...plan.rows[4],path:target,blob,sourceId:JSON.stringify(['main','FIX']),disposition:'sourcePending',valueFingerprint:digest(value)};
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,base,endpoint]},next={...extended,fingerprint:digest(extended)};
+ const manifest=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)).manifest;
+ const data:Record<string,any>={[index]:{FIX:'spells-fixture.json'},[target]:{spell:[value]},'data/reference-fixture.json':{_meta:{sources:['Fixture']}}};
+ const main={commit:commits.main,files:new Map([[index,blob],[target,blob],['data/reference-fixture.json','d'.repeat(40)]]),readJson:(p:string)=>data[p]};
+ const session=createAttributionDispositionSession(next,manifest,{main});
+ const doc={...session.templates.neutral,decisions:session.templates.neutral.decisions.map((d:any)=>({...d,disposition:'requireDependencySupport',reviewer:'fixture',reason:'verify file endpoint'}))};
+ expect(session.prepareMainFileIndexEvidence().mainFileIndexEvidence.summary.rows).toBe(0);
+ const result=session.prepareMainFileIndexEvidence(doc).mainFileIndexEvidence;
+ expect(result).toMatchObject({summary:{rows:1,physicalEndpointsVerified:1,physicalEndpointsPending:0,uniqueTargets:1,byFamily:{spells:1},targetKinds:{spell:1},semanticEndpointsResolved:0},ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,runtimeEligible:false});
+ expect(result.records[0].target).toMatchObject({path:target,blob,status:'physicalEndpointVerified',observations:[{kind:'spell',inputFingerprint:digest(value),sourceId:endpoint.sourceId,ledgerStatus:'sourcePending'}]});
+ expect(JSON.stringify(result.summary)).not.toContain(target);
+ expect(JSON.stringify(result.summary)).not.toContain('Private target spell');
+ expect(session.prepareMainFileIndexEvidence(doc).mainFileIndexEvidence).toEqual(result);
+ data[target].spell.push({name:'Unobserved'});
+ expect(session.prepareMainFileIndexEvidence(doc).mainFileIndexEvidence.summary).toMatchObject({physicalEndpointsVerified:0,physicalEndpointsPending:1,byStatus:{targetPlanCoverageMissing:1}});
+ data[target].spell[0]={name:'Tampered'};
+ expect(()=>session.prepareMainFileIndexEvidence(doc)).toThrow('functionalMainFileIndexTargetMismatch');
+ data[target].spell=[value];main.files.delete(target);
+ expect(session.prepareMainFileIndexEvidence(doc).mainFileIndexEvidence.summary.byStatus).toEqual({targetMissing:1});
+});

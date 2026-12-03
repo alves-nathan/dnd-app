@@ -107,11 +107,16 @@ function createAttributionDispositionSession(plan,manifest,snapshots,neutralEvid
   const specialistInputs=require('./functional-attribution-specialist-inputs').buildSpecialistInputs(report,queue,specialistEvidence);
   return {report,queue,specialistInputs};
  }
+ function prepareMainFileIndexEvidence(neutralDoc,residualDoc){
+  const result=prepareSpecialistInputs(neutralDoc,residualDoc);
+  const mainFileIndexEvidence=require('./functional-main-file-index-evidence').buildMainFileIndexEvidence(plan,manifest,snapshots,result.specialistInputs);
+  return {...result,mainFileIndexEvidence};
+ }
  function prepareReviewBundle(){
   const {proposal,decisionsTemplate}=neutral.prepareBatches();
   const {prepareNeutralReviewGuide}=require('./functional-neutral-support-disposition');
   return {schemaVersion:'dnd-upstream-functional-attribution-review-bundle.v1',neutral:{worksheet:clone(bundleWorksheet),proposal,decisionsTemplate,reviewGuide:prepareNeutralReviewGuide(bundleWorksheet,proposal)},residual:{review:clone(bundleResidualReview),decisionsTemplate:clone(templates.residual)},approval:false,complete:false,runtimeEligible:false,executable:false};
  }
- return {neutral,residual,templates:clone(templates),apply,prepareWorkQueue,prepareSpecialistInputs,prepareReviewBundle};
+ return {neutral,residual,templates:clone(templates),apply,prepareWorkQueue,prepareSpecialistInputs,prepareMainFileIndexEvidence,prepareReviewBundle};
 }
 module.exports={createAttributionDispositionSession};
