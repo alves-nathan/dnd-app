@@ -44,4 +44,11 @@ function applyResidualDecisions(plan,manifest,snapshots,review,doc){
  assert(digest(review)===digest(rebuilt),'functionalResidualDecisionReviewStale');
  return evaluateVerifiedReview(rebuilt,doc);
 }
-module.exports={prepareResidualDecisions,applyResidualDecisions};
+// Reuse a freshly verified readback for multiple decision evaluations.
+// The public review is cloned, so caller mutation cannot change the evaluator.
+function createResidualDispositionSession(plan,manifest,snapshots){
+ const {evidence,residualReview}=buildAttributionEvidenceAndResidual(plan,manifest,snapshots);
+ const clone=v=>JSON.parse(JSON.stringify(v)),review=clone(residualReview);
+ return {prepared:{evidence,residualReview},apply(doc){return evaluateVerifiedReview(review,doc);}};
+}
+module.exports={prepareResidualDecisions,applyResidualDecisions,createResidualDispositionSession};
