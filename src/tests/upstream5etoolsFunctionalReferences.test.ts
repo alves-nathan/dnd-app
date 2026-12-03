@@ -1115,3 +1115,31 @@ test('verifies generated DM screen navigation and repeated Quick Reference witho
  raw[quick].data={'bookref-quick':[{type:'entries',entries:[]}]};
  expect(()=>session.prepareMainNavigationEvidence(doc)).toThrow('functionalPendingMaterializationInputMismatch');
 });
+
+
+test('checks Brew metadata basename uniqueness and exact source declarations without runtime authorization',()=>{
+ const {createAttributionDispositionSession}=require('../../scripts/5etools/functional-attribution-disposition');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40),mi='_generated/index-meta.json',ti='_generated/index-timestamps.json',file='spell/fixture.json';
+ const v={n:['Private name'],a:['FIX'],e:1,p:1,s:'wip'},t={a:12,m:34},m={sources:[{json:'FIX',full:'Private name',abbreviation:'FIX',partnered:true}],edition:'one',status:'wip',dateAdded:12,dateLastModified:34};
+ const base={origin:'homebrew',blob,index:null,rootArray:false,lane:'supportMetadata',sourceId:JSON.stringify(['homebrew',null]),attribution:'unattributed',disposition:'sharedSupportPending'};
+ const row=(path:string,kind:string,value:unknown)=>({...base,path,kind,valueFingerprint:digest(value)});
+ const extra=[row(mi,'fixture.json',v),row(ti,file,t),row(file,'_meta',m)];
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...extra]},next={...extended,fingerprint:digest(extended)};
+ const manifest=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)).manifest;
+ const raw:Record<string,any>={[mi]:{'fixture.json':v},[ti]:{[file]:t},[file]:{_meta:m}};
+ const homebrew={commit:commits.homebrew,files:new Map(Object.keys(raw).map(p=>[p,blob] as [string,string])),readJson:(p:string)=>raw[p]};
+ const main={commit:commits.main,files:new Map([['data/reference-fixture.json','d'.repeat(40)]]),readJson:()=>({_meta:{sources:['Fixture']}})};
+ const session=createAttributionDispositionSession(next,manifest,{main,homebrew}),template=session.templates.neutral,worksheet=session.neutral.prepared.worksheet;
+ const doc={...template,decisions:template.decisions.map((d:any)=>({...d,disposition:worksheet.candidates.find((g:any)=>g.groupId===d.groupId).category==='homebrewMetadataIndexSupport'?'requireConsultation':'keepPending',reviewer:'fixture',reason:'verify metadata'}))};
+ expect(session.prepareBrewMetadataEvidence().brewMetadataEvidence.summary.rows).toBe(0);
+ const result=session.prepareBrewMetadataEvidence(doc).brewMetadataEvidence;
+ expect(result).toMatchObject({summary:{rows:1,physicalMetadataVerified:1,physicalMetadataPending:0,fields:8,fieldsVerified:8,fieldsPending:0,byStatus:{physicalMetadataVerified:1},consultationRuntimeEstablished:0},ownership:'notEstablished',approval:false,runtimeEligible:false});
+ expect(JSON.stringify(result.summary)).not.toContain('Private name');
+ expect(JSON.stringify(result)).not.toContain('Private name');
+ expect(session.prepareBrewMetadataEvidence(doc).brewMetadataEvidence).toEqual(result);
+ homebrew.files.set('item/fixture.json',blob);
+ expect(session.prepareBrewMetadataEvidence(doc).brewMetadataEvidence.summary.byStatus).toEqual({basenameAmbiguous:1});
+ homebrew.files.delete('item/fixture.json');
+ raw[file]._meta={...m,dateAdded:13};
+ expect(()=>session.prepareBrewMetadataEvidence(doc)).toThrow('functionalPendingMaterializationInputMismatch');
+});

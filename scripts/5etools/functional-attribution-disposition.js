@@ -137,11 +137,16 @@ function createAttributionDispositionSession(plan,manifest,snapshots,neutralEvid
   const mainNavigationEvidence=require('./functional-main-navigation-evidence').buildMainNavigationEvidence(plan,manifest,snapshots,result.specialistInputs);
   return {...result,mainNavigationEvidence};
  }
+ function prepareBrewMetadataEvidence(neutralDoc,residualDoc){
+  const result=prepareSpecialistInputs(neutralDoc,residualDoc);
+  const brewMetadataEvidence=require('./functional-brew-metadata-evidence').buildBrewMetadataEvidence(plan,manifest,snapshots,result.specialistInputs);
+  return {...result,brewMetadataEvidence};
+ }
  function prepareReviewBundle(){
   const {proposal,decisionsTemplate}=neutral.prepareBatches();
   const {prepareNeutralReviewGuide}=require('./functional-neutral-support-disposition');
   return {schemaVersion:'dnd-upstream-functional-attribution-review-bundle.v1',neutral:{worksheet:clone(bundleWorksheet),proposal,decisionsTemplate,reviewGuide:prepareNeutralReviewGuide(bundleWorksheet,proposal)},residual:{review:clone(bundleResidualReview),decisionsTemplate:clone(templates.residual)},approval:false,complete:false,runtimeEligible:false,executable:false};
  }
- return {neutral,residual,templates:clone(templates),apply,prepareWorkQueue,prepareSpecialistInputs,prepareMainFileIndexEvidence,prepareMainMetadataEvidence,prepareBrewIndexEvidence,prepareBrewSharedDeclarationEvidence,prepareMainLookupEvidence,prepareMainNavigationEvidence,prepareReviewBundle};
+ return {neutral,residual,templates:clone(templates),apply,prepareWorkQueue,prepareSpecialistInputs,prepareMainFileIndexEvidence,prepareMainMetadataEvidence,prepareBrewIndexEvidence,prepareBrewSharedDeclarationEvidence,prepareMainLookupEvidence,prepareMainNavigationEvidence,prepareBrewMetadataEvidence,prepareReviewBundle};
 }
 module.exports={createAttributionDispositionSession};
