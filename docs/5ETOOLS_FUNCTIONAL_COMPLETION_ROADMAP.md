@@ -1011,3 +1011,8 @@ Ver [5ETOOLS_FUNCTIONAL_REVIEW_EXECUTION_PACKAGES.md](5ETOOLS_FUNCTIONAL_REVIEW_
 ## Handoff 19A.8g.1
 
 Hotfix de unicidade literal de fontes identityPending no [handoff 19A.8g](5ETOOLS_FUNCTIONAL_REVIEW_EXECUTION_PACKAGES.md). Corpus anterior falhou; repetir wave 2, sem alterar política de aprovação ou escopo. Próxima 19A.8h após checks verdes.
+
+
+## Handoff 19A.8g.2
+
+Correção da colisão entre declaração válida e seleção literal pendente no [handoff 19A.8g](5ETOOLS_FUNCTIONAL_REVIEW_EXECUTION_PACKAGES.md). Validação por seleção exata, partição disjunta; repetir corpus wave 2. Gate 19A aberto.

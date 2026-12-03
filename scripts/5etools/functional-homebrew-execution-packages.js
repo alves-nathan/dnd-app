@@ -11,6 +11,9 @@ const text=v=>typeof v==='string'&&v.trim().length>0;
 function prepareExecutionPackages(draft,worksheet,priorDecisions=[]){
  const queue=buildHomebrewReviewQueue(draft,worksheet),template=buildDecisionTemplate(draft,worksheet);
  const allowed=new Map(template.decisions.map(d=>[d.sourceId,d])),prior=new Map();
+ const candidates=new Map(worksheet.candidates.map(c=>[c.selectionId,c]));
+ const reviewCandidates=new Map(worksheet.candidates.filter(c=>c.status==='reviewRequired').map(c=>[c.sourceId,c]));
+ assert(candidates.size===worksheet.candidates.length&&reviewCandidates.size===allowed.size,'functionalExecutionPackageCoverageMismatch');
  for(const d of priorDecisions){
   assert(decisionBindingMatches(d,allowed.get(d?.sourceId))&&d.approved===true&&!prior.has(d.sourceId),'functionalExecutionPackagePriorMismatch');
   prior.set(d.sourceId,d);
@@ -33,21 +36,28 @@ function prepareExecutionPackages(draft,worksheet,priorDecisions=[]){
    // must remain separate cases and never become approval candidates.
    assert(!seen.has(m.selectionId),'functionalExecutionPackageCoverageMismatch');seen.add(m.selectionId);
    t.sources++;t.rootRows+=m.rootRows;
+   const candidate=candidates.get(m.selectionId);
+   assert(candidate&&candidate.sourceId===m.sourceId,'functionalExecutionPackageCoverageMismatch');
    if(g.route==='identityResolution'){
-    assert(!allowed.has(m.sourceId)&&!prior.has(m.sourceId),'functionalExecutionPackageIdentityMismatch');
+    // A pending literal code can share a normalized review identifier
+    // with an independently valid indexed declaration. Check the exact
+    // candidate, not the existence of that other candidate's template.
+    assert(candidate.status==='identityPending'&&reviewCandidates.get(m.sourceId)?.selectionId!==m.selectionId,'functionalExecutionPackageIdentityMismatch');
     const body={groupId:g.groupId,groupFingerprint:g.fingerprint,member:m,route:'identityResolution',priority:m.rootRows?'selectedRootEvidenceRequired':'indirectReferenceEvidenceRequired',decision:'unresolved',approval:false,runtimeEligible:false,executable:false};
     identityCases.push({...body,fingerprint:digest(body)});
     t.identityPending++;summary.identityPending++;summary.identityRootRows+=m.rootRows;
-   }else if(prior.has(m.sourceId)){
-    t.priorApproved++;summary.priorRootRows+=m.rootRows;
    }else{
-    assert(allowed.has(m.sourceId),'functionalExecutionPackageCoverageMismatch');
-    pending.push(m);t.reviewSources++;summary.reviewSources++;summary.reviewRootRows+=m.rootRows;
+    assert(candidate.status==='reviewRequired'&&reviewCandidates.get(m.sourceId)?.selectionId===m.selectionId&&allowed.has(m.sourceId),'functionalExecutionPackageCoverageMismatch');
+    if(prior.has(m.sourceId)){
+     t.priorApproved++;summary.priorRootRows+=m.rootRows;
+    }else{
+     pending.push(m);t.reviewSources++;summary.reviewSources++;summary.reviewRootRows+=m.rootRows;
+    }
    }
   }
   if(!pending.length)continue;
   const rootRows=pending.reduce((n,m)=>n+m.rootRows,0);
-  const group={groupId:g.groupId,groupFingerprint:g.fingerprint,...(g.path?{path:g.path,blob:g.blob,dependencies:g.dependencies}:{}),members:g.members.map(m=>({...m,priorApproved:prior.has(m.sourceId)}))};
+  const group={groupId:g.groupId,groupFingerprint:g.fingerprint,...(g.path?{path:g.path,blob:g.blob,dependencies:g.dependencies}:{}),members:g.members.map(m=>({...m,priorApproved:reviewCandidates.get(m.sourceId)?.selectionId===m.selectionId&&prior.has(m.sourceId)}))};
   const k=JSON.stringify([g.route,g.editionCandidate]);
   let bucket=buckets.get(k);
   if(bucket&&(bucket.members.length+pending.length>64||bucket.rootRows+rootRows>5000)){finish(bucket);bucket=undefined;}
@@ -60,6 +70,10 @@ function prepareExecutionPackages(draft,worksheet,priorDecisions=[]){
  summary.packages=packages.length;summary.oversizedPackages=packages.filter(p=>p.oversized).length;
  const pendingIds=packages.flatMap(p=>p.members.map(m=>m.sourceId));
  const identityIds=identityCases.map(c=>c.member.selectionId);
+ const pendingSelections=packages.flatMap(p=>p.members.map(m=>m.selectionId));
+ const approvedSelections=[...prior.keys()].map(id=>reviewCandidates.get(id)?.selectionId);
+ const partition=[...identityIds,...pendingSelections,...approvedSelections];
+ assert(partition.length===candidates.size&&new Set(partition).size===candidates.size&&partition.every(id=>candidates.has(id)),'functionalExecutionPackageCoverageMismatch');
  assert(identityIds.length===summary.identityPending&&new Set(identityIds).size===identityIds.length,'functionalExecutionPackageIdentityMismatch');
  assert(seen.size===summary.sources&&new Set(pendingIds).size===summary.reviewSources&&pendingIds.length===summary.reviewSources&&summary.priorApproved+summary.reviewSources+summary.identityPending===summary.sources&&summary.reviewRootRows+summary.identityRootRows+summary.priorRootRows===queue.summary.rootRows&&summary.identityPending===worksheet.counts.identityPending,'functionalExecutionPackageCoverageMismatch');
  const body={schemaVersion:'dnd-upstream-source-execution-packages.v1',commits:draft.commits,bindings:{corpus:draft.fingerprint,worksheet:worksheet.fingerprint,queue:queue.fingerprint,prior:digest(sorted(priorDecisions))},packages,identityCases,summary,approval:false,complete:false,runtimeEligible:false,executable:false};

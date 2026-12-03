@@ -288,3 +288,29 @@ test('keeps literal selection identities separate when normalized Brew review id
  expect(report.identityCases.every((c:any)=>c.approval===false&&!c.decisionsTemplate)).toBe(true);
  expect(prepareExecutionPackages(draft,worksheet)).toEqual(report);
 });
+
+test('does not transfer a valid indexed source approval to a pending literal case alias',()=>{
+ const {prepareExecutionPackages}=require('../../scripts/5etools/functional-homebrew-execution-packages');
+ const {applyExecutionPackages}=require('../../scripts/5etools/functional-homebrew-review-workflow');
+ const f=fixture(),{fingerprint:old,...body}=f.draft;
+ const alias=JSON.stringify(['homebrew','fix']),exact=JSON.stringify(['homebrew','FIX']);
+ // Only the exact uppercase code has an indexed physical declaration.
+ const sources=[...body.sources,{id:alias,origin:'homebrew',source:'fix'}].map((s:any,i:number)=>({...s,observations:{resolverRows:i+1,otherRootRows:0},coverage:{spell:{observed:i+1}}}));
+ const enriched={...body,sources},draft={...enriched,fingerprint:digest(enriched)};
+ const selection={...f.selection,corpusFingerprint:draft.fingerprint,decisions:[...f.selection.decisions,{sourceId:alias,disposition:'include',reason:'fixture literal alias'}]};
+ const args=[f.snapshot,f.inventory,draft,selection],{worksheet}=prepareReview(...args);
+ expect(worksheet.counts).toEqual({selected:2,reviewRequired:1,identityPending:1});
+ expect(new Set(worksheet.candidates.map((c:any)=>c.sourceId)).size).toBe(1);
+ const report=prepareExecutionPackages(draft,worksheet),p=report.packages[0];
+ expect(report.summary).toMatchObject({sources:2,reviewSources:1,identityPending:1,reviewRootRows:1,identityRootRows:2,priorApproved:0});
+ expect(p.members.map((m:any)=>m.selectionId)).toEqual([exact]);
+ expect(report.identityCases[0]).toMatchObject({member:{selectionId:alias},approval:false,decision:'unresolved'});
+ const d={...p.decisionsTemplate.decisions[0],approved:true,reviewer:'fixture',evidence:'exact indexed declaration',classification:'third-party',rulesEra:'2024'};
+ const doc={schemaVersion:'dnd-upstream-source-execution-decisions.v1',proposalFingerprint:report.fingerprint,batches:[{packageId:p.packageId,packageFingerprint:p.fingerprint,decisions:{...p.decisionsTemplate,decisions:[d]}}]};
+ const result=applyExecutionPackages(...args,worksheet,doc);
+ expect(result.reviewSummary).toMatchObject({approved:1,identityPending:1,awaitingReview:0});
+ const next=prepareExecutionPackages(draft,worksheet,result.selection.homebrewReviewDecisions);
+ expect(next.summary).toMatchObject({sources:2,priorApproved:1,reviewSources:0,identityPending:1,priorRootRows:1,identityRootRows:2});
+ expect(next.packages).toEqual([]);
+ expect(next.identityCases).toEqual(report.identityCases);
+});
