@@ -56,6 +56,14 @@ function isBrewNpmCandidate(r){
 function classifyBrewNpm(r,value){
  return npmFields.get(r.path).get(r.kind)(value)?'homebrewNpmToolingSupport':null;
 }
+// Pinned schema-template/homebrew.json defines _test as validation-only
+// references and permitted image sources, not runtime dependencies.
+function isBrewTestCandidate(r){
+ return r.origin==='homebrew'&&r.sourceId===JSON.stringify(['homebrew',null])&&r.attribution==='unattributed'&&r.disposition==='sharedSupportPending'&&r.lane==='supportMetadata'&&r.rootArray===false&&r.index===null&&r.kind==='_test'&&isBrewContentPath(r.path);
+}
+function classifyBrewTest(value){
+ return rec(value)&&Object.keys(value).length>0&&Object.entries(value).every(([k,v])=>k==='references'?stringList(v)&&new Set(v).size===v.length:k==='additionalImageSources'&&stringList(v))?'homebrewTestMetadataSupport':null;
+}
 function isBrewSchemaCandidate(r){
  return r.origin==='homebrew'&&r.sourceId===JSON.stringify(['homebrew',null])&&r.attribution==='unattributed'&&r.disposition==='sharedSupportPending'&&r.lane==='supportValue'&&r.rootArray===false&&r.index===null&&r.kind==='$schema'&&isBrewContentPath(r.path);
 }
@@ -160,6 +168,7 @@ function classifyMainResidualSupport(r,v,snapshot){
 }
 function classifyNeutralSupport(r,value,snapshot){
  if(isBrewNpmCandidate(r))return classifyBrewNpm(r,value);
+ if(isBrewTestCandidate(r))return classifyBrewTest(value);
  if(isBrewSchemaCandidate(r))return value===brewSchemaUri?'homebrewSchemaDeclarationSupport':null;
  if(isMainResidualSupport(r))return classifyMainResidualSupport(r,value,snapshot);
  if(isMainResidualCollection(r))return classifyMainResidualCollection(r,value);
@@ -193,7 +202,7 @@ function buildNeutralSupportEvidence(plan,manifest,snapshots,worksheet){
  const pending=new Set(rebuilt.candidates.flatMap(g=>g.rows.map(r=>r.coordinate))),records=[],byCategory={};let lastPath=null,json;
  for(const r of plan.rows){
   const mainCategory=classifyNeutralSupport(r);
-  if(!mainCategory&&!isBrewSupportCandidate(r)&&!isBrewSchemaCandidate(r)&&!isBrewNpmCandidate(r)&&!isMainResidualCollection(r)&&!isMainResidualSupport(r))continue;
+  if(!mainCategory&&!isBrewSupportCandidate(r)&&!isBrewSchemaCandidate(r)&&!isBrewNpmCandidate(r)&&!isBrewTestCandidate(r)&&!isMainResidualCollection(r)&&!isMainResidualSupport(r))continue;
   const key=coord(r),snapshot=snapshots[r.origin],fileKey=JSON.stringify([r.origin,r.path]);
   assert(pending.has(key)&&snapshot&&snapshot.commit===plan.commits[r.origin]&&snapshot.files.get(r.path)===r.blob,'functionalNeutralSupportSnapshotMismatch');
   if(lastPath!==fileKey){json=snapshot.readJson(r.path);lastPath=fileKey;}

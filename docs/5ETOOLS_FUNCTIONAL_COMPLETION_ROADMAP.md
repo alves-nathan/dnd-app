@@ -971,3 +971,8 @@ Ver [5ETOOLS_FUNCTIONAL_MAIN_EMPTY_INDEX_SCOPE.md](5ETOOLS_FUNCTIONAL_MAIN_EMPTY
 ## Handoff 19A.7z
 
 Ver [5ETOOLS_FUNCTIONAL_BREW_NPM_TOOLING_SUPPORT.md](5ETOOLS_FUNCTIONAL_BREW_NPM_TOOLING_SUPPORT.md). Corpus 7y confirma evidência integral dos índices Main/Brew e metadata Brew, sem fechamento semântico. Classificação técnica dos 18 campos npm Brew, decisão explícita; estimados quatro residuais. Próxima 19A.8a: investigar residuais e consolidar cobertura especializada. Gate 19A aberto.
+
+
+## Handoff 19A.8a
+
+Ver [5ETOOLS_FUNCTIONAL_SPECIALIST_COVERAGE.md](5ETOOLS_FUNCTIONAL_SPECIALIST_COVERAGE.md). Classificação de metadata Brew de teste e consolidação privada dos sete verificadores especializados, com partição de linhas e unidades distintas. Corpus conjunto 7z/8a wave 2. Próxima 19A.8b: aferir e tratar residuais e verificadores pendentes. Gate 19A aberto.

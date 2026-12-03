@@ -142,11 +142,17 @@ function createAttributionDispositionSession(plan,manifest,snapshots,neutralEvid
   const brewMetadataEvidence=require('./functional-brew-metadata-evidence').buildBrewMetadataEvidence(plan,manifest,snapshots,result.specialistInputs);
   return {...result,brewMetadataEvidence};
  }
+ function prepareSpecialistCoverage(neutralDoc,residualDoc,variantOutputs){
+  const result=prepareSpecialistInputs(neutralDoc,residualDoc);
+  const {buildSpecialistReports,buildSpecialistCoverage}=require('./functional-specialist-coverage');
+  const reports=buildSpecialistReports(plan,manifest,snapshots,result.specialistInputs,variantOutputs);
+  return {...result,reports,specialistCoverage:buildSpecialistCoverage(plan,manifest,result.specialistInputs,reports)};
+ }
  function prepareReviewBundle(){
   const {proposal,decisionsTemplate}=neutral.prepareBatches();
   const {prepareNeutralReviewGuide}=require('./functional-neutral-support-disposition');
   return {schemaVersion:'dnd-upstream-functional-attribution-review-bundle.v1',neutral:{worksheet:clone(bundleWorksheet),proposal,decisionsTemplate,reviewGuide:prepareNeutralReviewGuide(bundleWorksheet,proposal)},residual:{review:clone(bundleResidualReview),decisionsTemplate:clone(templates.residual)},approval:false,complete:false,runtimeEligible:false,executable:false};
  }
- return {neutral,residual,templates:clone(templates),apply,prepareWorkQueue,prepareSpecialistInputs,prepareMainFileIndexEvidence,prepareMainMetadataEvidence,prepareBrewIndexEvidence,prepareBrewSharedDeclarationEvidence,prepareMainLookupEvidence,prepareMainNavigationEvidence,prepareBrewMetadataEvidence,prepareReviewBundle};
+ return {neutral,residual,templates:clone(templates),apply,prepareWorkQueue,prepareSpecialistInputs,prepareMainFileIndexEvidence,prepareMainMetadataEvidence,prepareBrewIndexEvidence,prepareBrewSharedDeclarationEvidence,prepareMainLookupEvidence,prepareMainNavigationEvidence,prepareBrewMetadataEvidence,prepareSpecialistCoverage,prepareReviewBundle};
 }
 module.exports={createAttributionDispositionSession};

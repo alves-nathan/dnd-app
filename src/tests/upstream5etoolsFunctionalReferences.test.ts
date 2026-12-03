@@ -1279,3 +1279,35 @@ test('preserves only exact root Brew npm tooling fields as technical evidence',(
  raw[pkg].scripts={build:'tampered'};
  expect(()=>buildNeutralSupportEvidence(next,manifest,snapshots)).toThrow('functionalNeutralSupportInputMismatch');
 });
+
+
+test('classifies Brew validation-only metadata without treating it as runtime dependency',()=>{
+ const {classifyNeutralSupport}=require('../../scripts/5etools/functional-neutral-support-evidence');
+ const r={origin:'homebrew',path:'class/fixture.json',kind:'_test',lane:'supportMetadata',rootArray:false,index:null,sourceId:JSON.stringify(['homebrew',null]),attribution:'unattributed',disposition:'sharedSupportPending'};
+ expect(classifyNeutralSupport(r,{references:['FIX']})).toBe('homebrewTestMetadataSupport');
+ expect(classifyNeutralSupport(r,{additionalImageSources:['FIX']})).toBe('homebrewTestMetadataSupport');
+ expect(classifyNeutralSupport(r,{references:['FIX','FIX']})).toBeNull();
+ expect(classifyNeutralSupport(r,{dependencies:['FIX']})).toBeNull();
+ expect(classifyNeutralSupport({...r,kind:'_meta'},{references:['FIX']})).toBeNull();
+});
+test('consolidates specialist reports by exact row binding without approving semantics',()=>{
+ const {createAttributionDispositionSession}=require('../../scripts/5etools/functional-attribution-disposition');
+ const {buildSpecialistCoverage}=require('../../scripts/5etools/functional-specialist-coverage');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40),index='data/spells/index.json',target='data/spells/spells-fixture.json',value={name:'Private target spell',source:'FIX'};
+ const base={...plan.rows[8],path:index,blob,kind:'FIX',lane:'supportValue',attribution:'unattributed',valueFingerprint:digest('spells-fixture.json')};
+ const endpoint={...plan.rows[4],path:target,blob,sourceId:JSON.stringify(['main','FIX']),disposition:'sourcePending',valueFingerprint:digest(value)};
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,base,endpoint]},next={...extended,fingerprint:digest(extended)};
+ const manifest=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)).manifest;
+ const data:Record<string,any>={[index]:{FIX:'spells-fixture.json'},[target]:{spell:[value]},'data/reference-fixture.json':{_meta:{sources:['Fixture']}}};
+ const main={commit:commits.main,files:new Map([[index,blob],[target,blob],['data/reference-fixture.json','d'.repeat(40)]]),readJson:(p:string)=>data[p]};
+ const session=createAttributionDispositionSession(next,manifest,{main}),doc={...session.templates.neutral,decisions:session.templates.neutral.decisions.map((d:any)=>({...d,disposition:'requireDependencySupport',reviewer:'fixture',reason:'verify endpoint'}))};
+ const result=session.prepareSpecialistCoverage(doc),report=result.specialistCoverage;
+ expect(report.summary).toMatchObject({rows:1,structuralReportRows:1,verifierPendingRows:0,semanticChecksEstablished:0,runtimeChecksEstablished:0,verifiers:{mainFileIndexEvidence:{rows:1,unit:'rows',verified:1,pending:0,total:1}}});
+ expect(report.records[0]).toMatchObject({status:'structuralReportPresent',category:'mainFileIndexSupport',semanticClosure:'notEstablished',runtimeEligible:false});
+ expect(session.prepareSpecialistCoverage().specialistCoverage.summary.rows).toBe(0);
+ const bad={...result.reports,mainFileIndexEvidence:{...result.reports.mainFileIndexEvidence,records:[]}};
+ expect(()=>buildSpecialistCoverage(next,manifest,result.specialistInputs,bad)).toThrow('functionalSpecialistCoverageReportMismatch');
+ expect(JSON.stringify(report.summary)).not.toContain('Private target spell');
+ const alternate={...doc,decisions:doc.decisions.map((d:any)=>({...d,disposition:'requireConsultation'}))};
+ expect(session.prepareSpecialistCoverage(alternate).specialistCoverage.summary).toMatchObject({rows:1,structuralReportRows:0,verifierPendingRows:1});
+});
