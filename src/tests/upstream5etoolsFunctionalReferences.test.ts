@@ -1239,3 +1239,36 @@ test('verifies empty Main bestiary scope through exact otherSources declarations
  data[target].monster[0]={...value,otherSources:[]};
  expect(()=>session.prepareMainFileIndexEvidence(doc)).toThrow('functionalMainFileIndexTargetMismatch');
 });
+
+
+test('preserves only exact root Brew npm tooling fields as technical evidence',()=>{
+ const {classifyNeutralSupport,buildNeutralSupportEvidence}=require('../../scripts/5etools/functional-neutral-support-evidence');
+ const {buildUnattributedEvidence}=require('../../scripts/5etools/functional-unattributed-evidence');
+ const {prepareNeutralDisposition}=require('../../scripts/5etools/functional-neutral-support-disposition');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40),pkg='package.json',lock='package-lock.json';
+ const base={origin:'homebrew',blob,index:null,rootArray:false,lane:'supportValue',sourceId:JSON.stringify(['homebrew',null]),attribution:'unattributed',disposition:'sharedSupportPending'};
+ const pkgValue={name:'homebrew',version:'1.0.0',description:'Private fixture tooling',type:'module',private:true,scripts:{build:'fixture-not-executed'},repository:{type:'git',url:'fixture'},author:'Fixture',license:'MIT',bugs:{url:'fixture'},homepage:'fixture',devDependencies:{fixture:'1.0.0'}};
+ const lockValue={name:'homebrew',version:'1.0.0',lockfileVersion:2,requires:true,packages:{'':{name:'homebrew',version:'1.0.0'},'node_modules/fixture':{version:'1.0.0'}},dependencies:{fixture:{version:'1.0.0'}}};
+ const row=(path:string,kind:string,value:unknown)=>({...base,path,kind,valueFingerprint:digest(value)});
+ const extra=[...Object.entries(pkgValue).map(([k,v])=>row(pkg,k,v)),...Object.entries(lockValue).map(([k,v])=>row(lock,k,v)),row(pkg,'unexpected','Private residual')];
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...extra]},next={...extended,fingerprint:digest(extended)};
+ const manifest=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)).manifest;
+ const raw:Record<string,any>={[pkg]:{...pkgValue,unexpected:'Private residual'},[lock]:lockValue};
+ const homebrew={commit:commits.homebrew,files:new Map([[pkg,blob],[lock,blob]]),readJson:(p:string)=>raw[p]},main={commit:commits.main,files:new Map([['data/reference-fixture.json','d'.repeat(40)]]),readJson:()=>({_meta:{sources:['Fixture']}})},snapshots={main,homebrew};
+ expect(classifyNeutralSupport(row(pkg,'name','homebrew'),'homebrew')).toBe('homebrewNpmToolingSupport');
+ expect(classifyNeutralSupport(row(pkg,'name','other'),'other')).toBeNull();
+ expect(classifyNeutralSupport(row('collection/package.json','name','homebrew'),'homebrew')).toBeNull();
+ expect(classifyNeutralSupport(row(pkg,'private',false),false)).toBeNull();
+ expect(classifyNeutralSupport(row(lock,'lockfileVersion',3),3)).toBeNull();
+ expect(classifyNeutralSupport(row(lock,'packages',{}),{})).toBeNull();
+ const evidence=buildNeutralSupportEvidence(next,manifest,snapshots);
+ expect(evidence.summary.byCategory.homebrewNpmToolingSupport).toBe(18);
+ expect(evidence.summary.remainingUnclassifiedForNeutralSupport).toBe(1);
+ expect(buildUnattributedEvidence(next,manifest,snapshots).summary.byClassification).toMatchObject({classifiedNeutralSupport:18,unclassifiedAttributionEvidence:1});
+ const prepared=prepareNeutralDisposition(next,manifest,snapshots,evidence);
+ expect(prepared.worksheet.candidates.filter((g:any)=>g.category==='homebrewNpmToolingSupport')).toHaveLength(18);
+ expect(prepared.worksheet.candidates.every((g:any)=>g.role==='technicalEvidence'&&g.allowedDispositions.includes('retainTechnicalEvidence'))).toBe(true);
+ expect(JSON.stringify(evidence.summary)).not.toContain('Private fixture tooling');
+ raw[pkg].scripts={build:'tampered'};
+ expect(()=>buildNeutralSupportEvidence(next,manifest,snapshots)).toThrow('functionalNeutralSupportInputMismatch');
+});

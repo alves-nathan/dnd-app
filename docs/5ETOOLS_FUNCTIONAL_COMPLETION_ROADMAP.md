@@ -966,3 +966,8 @@ Ver [5ETOOLS_FUNCTIONAL_LOOKUP_AND_BREW_INDEX_EVIDENCE.md](5ETOOLS_FUNCTIONAL_LO
 ## Handoff 19A.7y
 
 Ver [5ETOOLS_FUNCTIONAL_MAIN_EMPTY_INDEX_SCOPE.md](5ETOOLS_FUNCTIONAL_MAIN_EMPTY_INDEX_SCOPE.md). Evidência do escopo vazio bestiary por metadata otherSources e raízes externas verificadas, sem executar merge. Corpus conjunto 7x/7y wave 2. Próxima 19A.7z: aferir resultados e tratar residuais de atribuição/índices. Gate 19A aberto.
+
+
+## Handoff 19A.7z
+
+Ver [5ETOOLS_FUNCTIONAL_BREW_NPM_TOOLING_SUPPORT.md](5ETOOLS_FUNCTIONAL_BREW_NPM_TOOLING_SUPPORT.md). Corpus 7y confirma evidência integral dos índices Main/Brew e metadata Brew, sem fechamento semântico. Classificação técnica dos 18 campos npm Brew, decisão explícita; estimados quatro residuais. Próxima 19A.8a: investigar residuais e consolidar cobertura especializada. Gate 19A aberto.

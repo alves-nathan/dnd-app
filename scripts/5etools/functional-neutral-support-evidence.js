@@ -33,6 +33,29 @@ const stringList=v=>Array.isArray(v)&&v.length>0&&v.every(exactText);
 // Exact schema URI observed in the pinned Brew snapshot. This is a
 // tooling declaration only: never fetch the URL, execute or validate against it.
 const brewSchemaUri='https://raw.githubusercontent.com/TheGiddyLimit/5etools-utils/master/schema/brew-fast/homebrew.json';
+// Root npm manifests belong to the pinned repository's tooling, not
+// to a publication. Match only inspected paths, fields and value shapes.
+// Never install dependencies, run scripts or infer ownership from metadata.
+const npmManifestFields=new Map([
+ ['name',v=>v==='homebrew'],['version',v=>exactText(v)&&/^\d+\.\d+\.\d+$/.test(v)],
+ ['description',text],['type',v=>v==='module'],['private',v=>v===true],
+ ['scripts',v=>nonemptyMap(v,text)],['repository',v=>rec(v)&&v.type==='git'&&text(v.url)],
+ ['author',text],['license',text],['bugs',v=>rec(v)&&text(v.url)],['homepage',text],
+ ['devDependencies',v=>nonemptyMap(v,text)]
+]);
+const npmLockFields=new Map([
+ ['name',npmManifestFields.get('name')],['version',npmManifestFields.get('version')],
+ ['lockfileVersion',v=>v===2],['requires',v=>v===true],
+ ['packages',v=>rec(v)&&rec(v[''])&&v[''].name==='homebrew'&&npmManifestFields.get('version')(v[''].version)&&Object.values(v).every(rec)],
+ ['dependencies',v=>nonemptyMap(v,rec)]
+]);
+const npmFields=new Map([['package.json',npmManifestFields],['package-lock.json',npmLockFields]]);
+function isBrewNpmCandidate(r){
+ return r.origin==='homebrew'&&r.sourceId===JSON.stringify(['homebrew',null])&&r.attribution==='unattributed'&&r.disposition==='sharedSupportPending'&&r.lane==='supportValue'&&r.rootArray===false&&r.index===null&&npmFields.get(r.path)?.has(r.kind);
+}
+function classifyBrewNpm(r,value){
+ return npmFields.get(r.path).get(r.kind)(value)?'homebrewNpmToolingSupport':null;
+}
 function isBrewSchemaCandidate(r){
  return r.origin==='homebrew'&&r.sourceId===JSON.stringify(['homebrew',null])&&r.attribution==='unattributed'&&r.disposition==='sharedSupportPending'&&r.lane==='supportValue'&&r.rootArray===false&&r.index===null&&r.kind==='$schema'&&isBrewContentPath(r.path);
 }
@@ -136,6 +159,7 @@ function classifyMainResidualSupport(r,v,snapshot){
  return null;
 }
 function classifyNeutralSupport(r,value,snapshot){
+ if(isBrewNpmCandidate(r))return classifyBrewNpm(r,value);
  if(isBrewSchemaCandidate(r))return value===brewSchemaUri?'homebrewSchemaDeclarationSupport':null;
  if(isMainResidualSupport(r))return classifyMainResidualSupport(r,value,snapshot);
  if(isMainResidualCollection(r))return classifyMainResidualCollection(r,value);
@@ -169,7 +193,7 @@ function buildNeutralSupportEvidence(plan,manifest,snapshots,worksheet){
  const pending=new Set(rebuilt.candidates.flatMap(g=>g.rows.map(r=>r.coordinate))),records=[],byCategory={};let lastPath=null,json;
  for(const r of plan.rows){
   const mainCategory=classifyNeutralSupport(r);
-  if(!mainCategory&&!isBrewSupportCandidate(r)&&!isBrewSchemaCandidate(r)&&!isMainResidualCollection(r)&&!isMainResidualSupport(r))continue;
+  if(!mainCategory&&!isBrewSupportCandidate(r)&&!isBrewSchemaCandidate(r)&&!isBrewNpmCandidate(r)&&!isMainResidualCollection(r)&&!isMainResidualSupport(r))continue;
   const key=coord(r),snapshot=snapshots[r.origin],fileKey=JSON.stringify([r.origin,r.path]);
   assert(pending.has(key)&&snapshot&&snapshot.commit===plan.commits[r.origin]&&snapshot.files.get(r.path)===r.blob,'functionalNeutralSupportSnapshotMismatch');
   if(lastPath!==fileKey){json=snapshot.readJson(r.path);lastPath=fileKey;}
