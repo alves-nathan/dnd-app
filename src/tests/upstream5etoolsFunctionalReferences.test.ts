@@ -1097,6 +1097,8 @@ test('checks Main lookup candidates by exact qualified identity, not grants or r
  expect(relations.find((r:any)=>r.claim.target==='Missing Folk (Wave)')).toMatchObject({status:'parentIdentityPending',matches:[{kind:'subrace'}]});
  expect(relations.find((r:any)=>r.claim.hash==='%c3%a9cho_fix')).toMatchObject({status:'physicalIdentityCandidateVerified',matches:[{kind:'spell'}]});
  expect(relations.find((r:any)=>r.claim.hash==='private%20variant_fix')).toMatchObject({status:'physicalIdentityCandidateVerified',matches:[{kind:'magicvariant'}]});
+ expect(result.summary.redirectByPage).toEqual({'spells.html':3,'items.html':1});
+ expect(result.summary.redirectPendingByPage).toEqual({[JSON.stringify(['spells.html','identityMissing'])]:1});
  expect(JSON.stringify(result.summary)).not.toContain('Private Spell');
  expect(session.prepareMainLookupEvidence(doc).mainLookupEvidence).toEqual(result);
  data[p].spell[0]={name:'Tampered',source:'FIX'};
@@ -1135,7 +1137,7 @@ test('verifies generated DM screen navigation and repeated Quick Reference witho
 test('checks Brew metadata basename uniqueness and exact source declarations without runtime authorization',()=>{
  const {createAttributionDispositionSession}=require('../../scripts/5etools/functional-attribution-disposition');
  const {plan,inputs}=fixture(),blob='e'.repeat(40),mi='_generated/index-meta.json',ti='_generated/index-timestamps.json',file='spell/fixture.json';
- const v={n:['Private name'],a:['FIX'],e:1,p:1,s:'wip'},t={a:12,m:34},m={sources:[{json:'FIX',full:'Private name',abbreviation:'FIX',partnered:true}],edition:'one',status:'wip',dateAdded:12,dateLastModified:34};
+ const v={n:['Private name'],a:['FIX'],e:1,p:1,s:'wip'},t={a:12,m:34,p:86400},m={sources:[{json:'FIX',full:'Private name',abbreviation:'FIX',partnered:true,dateReleased:'1970-01-02'}],edition:'one',status:'wip',dateAdded:12,dateLastModified:34};
  const base={origin:'homebrew',blob,index:null,rootArray:false,lane:'supportMetadata',sourceId:JSON.stringify(['homebrew',null]),attribution:'unattributed',disposition:'sharedSupportPending'};
  const row=(path:string,kind:string,value:unknown)=>({...base,path,kind,valueFingerprint:digest(value)});
  const extra=[row(mi,'fixture.json',v),row(ti,file,t),row(file,'_meta',m)];
@@ -1148,7 +1150,7 @@ test('checks Brew metadata basename uniqueness and exact source declarations wit
  const doc={...template,decisions:template.decisions.map((d:any)=>({...d,disposition:worksheet.candidates.find((g:any)=>g.groupId===d.groupId).category==='homebrewMetadataIndexSupport'?'requireConsultation':'keepPending',reviewer:'fixture',reason:'verify metadata'}))};
  expect(session.prepareBrewMetadataEvidence().brewMetadataEvidence.summary.rows).toBe(0);
  const result=session.prepareBrewMetadataEvidence(doc).brewMetadataEvidence;
- expect(result).toMatchObject({summary:{rows:1,physicalMetadataVerified:1,physicalMetadataPending:0,fields:8,fieldsVerified:8,fieldsPending:0,byStatus:{physicalMetadataVerified:1},consultationRuntimeEstablished:0},ownership:'notEstablished',approval:false,runtimeEligible:false});
+ expect(result).toMatchObject({summary:{rows:1,physicalMetadataVerified:1,physicalMetadataPending:0,fields:9,fieldsVerified:9,fieldsPending:0,byStatus:{physicalMetadataVerified:1},consultationRuntimeEstablished:0},ownership:'notEstablished',approval:false,runtimeEligible:false});
  expect(JSON.stringify(result.summary)).not.toContain('Private name');
  expect(JSON.stringify(result)).not.toContain('Private name');
  expect(session.prepareBrewMetadataEvidence(doc).brewMetadataEvidence).toEqual(result);
@@ -1157,4 +1159,20 @@ test('checks Brew metadata basename uniqueness and exact source declarations wit
  homebrew.files.delete('item/fixture.json');
  raw[file]._meta={...m,dateAdded:13};
  expect(()=>session.prepareBrewMetadataEvidence(doc)).toThrow('functionalPendingMaterializationInputMismatch');
+});
+
+
+test('verifies Brew publication timestamp from latest valid source release date, never the partnered flag',()=>{
+ const {publicationTimestampStatus}=require('../../scripts/5etools/functional-brew-metadata-evidence');
+ const sources=[{dateReleased:'1970-01-02'},{dateReleased:'1970-01-03'},{}];
+ expect(publicationTimestampStatus(sources,{p:172800})).toBe('fieldVerified');
+ expect(publicationTimestampStatus([...sources].reverse(),{p:172800})).toBe('fieldVerified');
+ expect(publicationTimestampStatus(sources,{p:86400})).toBe('fieldMismatch');
+ expect(publicationTimestampStatus(sources,{})).toBe('fieldMismatch');
+ expect(publicationTimestampStatus([{}],{p:1})).toBe('fieldMismatch');
+ expect(publicationTimestampStatus([{}],{})).toBeNull();
+ expect(publicationTimestampStatus([{dateReleased:'1970-01-01'}],{p:0})).toBe('fieldVerified');
+ expect(publicationTimestampStatus([{dateReleased:'2024-02-30'}],{p:0})).toBe('fieldContractPending');
+ expect(publicationTimestampStatus([{dateReleased:'2024-02-29T00:00:00'}],{p:0})).toBe('fieldContractPending');
+ expect(publicationTimestampStatus([...sources,{dateReleased:123}],{p:172800})).toBe('fieldContractPending');
 });

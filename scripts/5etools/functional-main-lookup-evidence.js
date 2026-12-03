@@ -46,7 +46,7 @@ const mergedRaceName=(base,name)=>{
 function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
  assert(specialistInputs.bindings.inputPlan===plan.fingerprint&&specialistInputs.bindings.manifest===manifest.fingerprint,'functionalMainLookupBindingMismatch');
  const candidates=specialistInputs.items.filter(i=>i.route==='dependencySupport'&&categories.has(i.category));
- const snapshot=snapshots.main,rows=new Map(),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),identity=new Map(),spellKeys=new Map(),subclassKeys=new Map(),subraceKeys=new Map(),hashes=new Map(),records=[],seen=new Set(),byCategory={},byRelation={},byStatus={},pendingByRelation={},projectionByKind={},projectionByRelation={};
+ const snapshot=snapshots.main,rows=new Map(),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),identity=new Map(),spellKeys=new Map(),subclassKeys=new Map(),subraceKeys=new Map(),hashes=new Map(),records=[],seen=new Set(),byCategory={},byRelation={},byStatus={},pendingByRelation={},projectionByKind={},projectionByRelation={},redirectByPage={},redirectPendingByPage={};
  if(candidates.length)assert(snapshot?.commit===plan.commits.main,'functionalMainLookupSnapshotMismatch');
  let lastPath,json;
  const read=r=>readPendingValue(r,snapshot,plan.commits.main,()=>{
@@ -166,6 +166,11 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
    for(const [from,leaf] of Object.entries(value)){
     const page=typeof leaf==='string'?r.kind:rec(leaf)?leaf.page:undefined,hash=typeof leaf==='string'?leaf:rec(leaf)?leaf.hash:undefined;
     const result=pages.has(page)&&text(hash)?endpoint(pages.get(page).flatMap(kind=>hashes.get(key(kind,hash))||[])):{status:'unsupportedDeclarationShape',matches:[]};
+    // Only fixed page labels and controlled status codes enter public
+    // aggregates. Keep raw hashes and coordinates in the private report.
+    const pageKey=pages.has(page)?page:'unsupportedPage';
+    bump(redirectByPage,pageKey);
+    if(result.status!=='physicalIdentityCandidateVerified')bump(redirectPendingByPage,key(pageKey,result.status));
     add('tagRedirectDestination',{fromPage:r.kind,from,page,hash},result);
    }
   }
@@ -173,6 +178,6 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
  }
  assert(seen.size===candidates.reduce((n,i)=>n+i.rowCount,0)&&edges===Object.values(byStatus).reduce((n,v)=>n+v,0),'functionalMainLookupCoverageMismatch');
  records.sort((a,b)=>cmp(a.coordinate,b.coordinate));
- return seal({schemaVersion:'dnd-upstream-functional-main-lookup-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,edges,physicalCandidatesVerified:verified,physicalCandidatesPending:edges-verified,byCategory,byRelation,byStatus,pendingByRelation,projectionByKind,projectionByRelation,projectionAffectedEdges,projectionSeparatedEdges,semanticEndpointsResolved:0,grantsEstablished:0},records,scope:'privateMainLookupEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
+ return seal({schemaVersion:'dnd-upstream-functional-main-lookup-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,edges,physicalCandidatesVerified:verified,physicalCandidatesPending:edges-verified,byCategory,byRelation,byStatus,pendingByRelation,projectionByKind,projectionByRelation,redirectByPage,redirectPendingByPage,projectionAffectedEdges,projectionSeparatedEdges,semanticEndpointsResolved:0,grantsEstablished:0},records,scope:'privateMainLookupEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
 }
 module.exports={buildMainLookupEvidence};

@@ -10,6 +10,21 @@ const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const bump=(o,k)=>o[k]=(o[k]||0)+1;
 const metaPath='_generated/index-meta.json',timePath='_generated/index-timestamps.json';
+// BrewIndexGenerator v0.17.38 uses the newest source dateReleased,
+// converted to Unix seconds. Accept only unambiguous calendar dates; an
+// unsupported or malformed release date cannot silently establish evidence.
+function publicationTimestampStatus(sources,timestamp){
+ const dates=sources.map(s=>s.dateReleased).filter(v=>v!==undefined&&v!==null&&v!=='');
+ if(!dates.length)return Object.hasOwn(timestamp,'p')?'fieldMismatch':null;
+ const seconds=[];
+ for(const date of dates){
+  if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return 'fieldContractPending';
+  const millis=Date.parse(date+'T00:00:00.000Z');
+  if(!Number.isFinite(millis)||new Date(millis).toISOString().slice(0,10)!==date||millis<0)return 'fieldContractPending';
+  seconds.push(millis/1000);
+ }
+ return timestamp.p===Math.max(...seconds)?'fieldVerified':'fieldMismatch';
+}
 function buildBrewMetadataEvidence(plan,manifest,snapshots,specialistInputs){
  assert(specialistInputs.bindings.inputPlan===plan.fingerprint&&specialistInputs.bindings.manifest===manifest.fingerprint,'functionalBrewMetadataBindingMismatch');
  const candidates=specialistInputs.items.filter(i=>i.route==='consultation'&&i.category==='homebrewMetadataIndexSupport');
@@ -68,9 +83,10 @@ function buildBrewMetadataEvidence(plan,manifest,snapshots,specialistInputs){
      check('timestampPath','fieldVerified');
      compare('dateAdded',timestamp.value.a,m.dateAdded);
      compare('dateLastModified',timestamp.value.m,m.dateLastModified);
-     // p is a publication date in the timestamp index, not the partner flag.
-     // Do not derive it from dates without an independently established contract.
-     if(Object.hasOwn(timestamp.value,'p'))check('publicationTimestamp','fieldContractPending');
+     // Independent contract from pinned BrewIndexGenerator; also detect
+     // omitted p when a valid source release date exists.
+     const publication=publicationTimestampStatus(m.sources,timestamp.value);
+     if(publication)check('publicationTimestamp',publication);
     }else check('timestampPath','fieldWitnessMissing');
     status=checks.every(c=>c.status==='fieldVerified')?'physicalMetadataVerified':'metadataFieldPending';
    }
@@ -82,4 +98,4 @@ function buildBrewMetadataEvidence(plan,manifest,snapshots,specialistInputs){
  records.sort((a,b)=>cmp(a.coordinate,b.coordinate));
  return seal({schemaVersion:'dnd-upstream-functional-brew-metadata-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,physicalMetadataVerified:verified,physicalMetadataPending:seen.size-verified,fields,fieldsVerified,fieldsPending:fields-fieldsVerified,byStatus,byFieldStatus,consultationRuntimeEstablished:0},records,scope:'privateBrewMetadataEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
 }
-module.exports={buildBrewMetadataEvidence};
+module.exports={buildBrewMetadataEvidence,publicationTimestampStatus};

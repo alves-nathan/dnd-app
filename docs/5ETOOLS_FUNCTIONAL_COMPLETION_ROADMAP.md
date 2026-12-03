@@ -941,3 +941,8 @@ Ver [5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_PROJECTION_ROLES.md](5ETOOLS_FUNCTIONAL_MAIN
 ## Handoff 19A.7t
 
 Ver [5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_QUALIFIED_IDENTITIES.md](5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_QUALIFIED_IDENTITIES.md). Corpus 7s: 24621/26045 candidatos físicos, Brew 1107/1319 registros; 212 campos publicationTimestamp pendentes. Identidade de subraça por nome mesclado e pai qualificado, hash por contratos observados. Próxima 19A.7u: investigar timestamp p Brew e redirecionamentos remanescentes; auditoria conjunta 7t/7u. Gate 19A aberto.
+
+
+## Handoff 19A.7u
+
+Ver [5ETOOLS_FUNCTIONAL_BREW_PUBLICATION_TIMESTAMP.md](5ETOOLS_FUNCTIONAL_BREW_PUBLICATION_TIMESTAMP.md). Timestamp p Brew por contrato do gerador fixado; diagnóstico de redirects Main por página, sem promoção semântica. Corpus conjunto 7t/7u wave 2. Próxima 19A.7v: aferir deltas e tratar destinos residuais sob evidência upstream. Gate 19A aberto.
