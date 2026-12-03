@@ -1005,3 +1005,31 @@ test('verifies Main metadata scopes through exact index keys and local roots wit
  data[target].monster[0]={name:'Tampered'};
  expect(()=>session.prepareMainMetadataEvidence(doc)).toThrow('functionalMainMetadataTargetMismatch');
 });
+
+
+test('verifies Brew index source declarations and exact property coverage without assigning identity',()=>{
+ const {createAttributionDispositionSession}=require('../../scripts/5etools/functional-attribution-disposition');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40),sourceIndex='_generated/index-sources.json',propsIndex='_generated/index-props.json',file='spell/fixture.json';
+ const meta={sources:[{json:'FIX',full:'Private source'},{json:'DUP'},{json:'DUP'}]},value={name:'Private spell',source:'FIX'};
+ const base={origin:'homebrew',blob,index:null,rootArray:false,lane:'supportMetadata',sourceId:JSON.stringify(['homebrew',null]),attribution:'unattributed',disposition:'sharedSupportPending'};
+ const idx=(p:string,kind:string,v:unknown)=>({...base,path:p,kind,valueFingerprint:digest(v)});
+ const props={[file]:'spell'};
+ const extra=[idx(sourceIndex,'FIX',file),idx(sourceIndex,'ABSENT',file),idx(sourceIndex,'DUP',file),idx(propsIndex,'spell',props),idx(propsIndex,'item',props),idx(file,'_meta',meta),{...plan.rows[4],origin:'homebrew',path:file,blob,sourceId:JSON.stringify(['homebrew','FIX']),disposition:'sourcePending',valueFingerprint:digest(value)}];
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...extra]},next={...extended,fingerprint:digest(extended)};
+ const manifest=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)).manifest;
+ const data:Record<string,any>={[sourceIndex]:{FIX:file,ABSENT:file,DUP:file},[propsIndex]:{spell:props,item:props},[file]:{_meta:meta,spell:[value]}};
+ const homebrew={commit:commits.homebrew,files:new Map(Object.keys(data).map(p=>[p,blob] as [string,string])),readJson:(p:string)=>data[p]};
+ const main={commit:commits.main,files:new Map([['data/reference-fixture.json','d'.repeat(40)]]),readJson:()=>({_meta:{sources:['Fixture']}})};
+ const session=createAttributionDispositionSession(next,manifest,{main,homebrew}),template=session.templates.neutral;
+ const doc={...template,decisions:template.decisions.map((d:any)=>({...d,disposition:'requireDependencySupport',reviewer:'fixture',reason:'verify physical index'}))};
+ expect(session.prepareBrewIndexEvidence().brewIndexEvidence.summary.rows).toBe(0);
+ const result=session.prepareBrewIndexEvidence(doc).brewIndexEvidence;
+ expect(result).toMatchObject({summary:{rows:5,edges:5,physicalEdgesVerified:2,physicalEdgesPending:3,uniqueTargets:1,verifiedRoots:2,byRelation:{sourceDeclaration:3,propertyPresence:2},byStatus:{physicalSourceDeclarationVerified:1,sourceDeclarationMissing:1,sourceDeclarationAmbiguous:1,physicalPropertyVerified:1,propertyMissing:1},semanticEndpointsResolved:0},ownership:'notEstablished',approval:false,runtimeEligible:false,executable:false});
+ expect(JSON.stringify(result.summary)).not.toContain(file);
+ expect(JSON.stringify(result)).not.toContain('Private spell');
+ expect(session.prepareBrewIndexEvidence(doc).brewIndexEvidence).toEqual(result);
+ data[file].spell.push({name:'Unobserved'});
+ expect(session.prepareBrewIndexEvidence(doc).brewIndexEvidence.summary.byStatus.targetPlanCoverageMissing).toBe(1);
+ data[file].spell[0]={name:'Tampered'};
+ expect(()=>session.prepareBrewIndexEvidence(doc)).toThrow('functionalBrewIndexTargetMismatch');
+});
