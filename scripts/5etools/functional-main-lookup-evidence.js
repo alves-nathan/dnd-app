@@ -93,7 +93,7 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs,varian
   const id=specificVariantIdentity(base.value,variant.value);
   if(id)append(derivedHashes,nameSourceHash(id.name,id.source),{base:base.witness,template:variant.witness,name:id.name,source:id.source,baseName:base.value.name,baseSource:base.value.source});
  }
- let edges=0,verified=0,projectionAffectedEdges=0,projectionSeparatedEdges=0,derivedRedirectCandidates=0,derivedRedirectUnique=0,derivedRedirectAmbiguous=0,derivedOutputByStatus={};
+ let edges=0,verified=0,projectionAffectedEdges=0,projectionSeparatedEdges=0,derivedRedirectCandidates=0,derivedRedirectUnique=0,derivedRedirectAmbiguous=0,derivedOutputByStatus={},endpointEvidenceByStatus={};
  const endpoint=(allMatches)=>{
   const matches=allMatches.filter(m=>m.role!=='foundryProjection'),auxiliaryMatches=allMatches.filter(m=>m.role==='foundryProjection');
   return {status:matches.length===1?'physicalIdentityCandidateVerified':matches.length?'identityAmbiguous':auxiliaryMatches.length?'projectionOnlyPending':'identityMissing',matches,auxiliaryMatches};
@@ -114,6 +114,12 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs,varian
   const relations=[];
   function add(relation,claim,result){
    edges++;bump(byRelation,relation);bump(byStatus,result.status);
+   // Disjoint evidence partition, independent of physical-root counts.
+   // A unique raw candidate and a derived review output are not equivalent
+   // runtime entities. A competing derived witness prevents uniqueness.
+   const evidenceStatus=result.status==='physicalIdentityCandidateVerified'&&!result.derivedMatches?.length?'physicalRootWitness':
+    result.status==='derivedIdentityPending'&&result.derivedOutputEvidence?.status==='reviewOutputVerified'?'derivedReviewOutputWitness':'endpointEvidencePending';
+   bump(endpointEvidenceByStatus,evidenceStatus);
    const direct=result.auxiliaryMatches?.length||0,parent=result.parent?.auxiliaryMatches?.length||0;
    if(direct||parent){
     projectionAffectedEdges++;bump(projectionByRelation,relation);
@@ -123,7 +129,7 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs,varian
    }
    if(result.status==='physicalIdentityCandidateVerified')verified++;
    else bump(pendingByRelation,key(relation,result.status));
-   relations.push({relation,claim,...result,semanticClosure:'notEstablished',runtimeEligible:false,executable:false});
+   relations.push({relation,claim,...result,endpointEvidenceStatus:evidenceStatus,semanticClosure:'notEstablished',runtimeEligible:false,executable:false});
   }
   function subclasses(cs,byClass,relation,context={}){
    if(!rec(byClass)){add(relation,{...context,cs},{status:'unsupportedDeclarationShape',matches:[]});return;}
@@ -204,8 +210,8 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs,varian
   }
   records.push({coordinate:row.coordinate,inputFingerprint:row.inputFingerprint,workId:item.workId,workFingerprint:item.fingerprint,category:item.category,relations,ownership:'notEstablished',runtimeEligible:false,executable:false});
  }
- assert(seen.size===candidates.reduce((n,i)=>n+i.rowCount,0)&&edges===Object.values(byStatus).reduce((n,v)=>n+v,0)&&derivedRedirectCandidates===derivedRedirectUnique+derivedRedirectAmbiguous&&derivedRedirectCandidates===Object.values(derivedOutputByStatus).reduce((n,v)=>n+v,0),'functionalMainLookupCoverageMismatch');
+ assert(seen.size===candidates.reduce((n,i)=>n+i.rowCount,0)&&edges===Object.values(byStatus).reduce((n,v)=>n+v,0)&&derivedRedirectCandidates===derivedRedirectUnique+derivedRedirectAmbiguous&&derivedRedirectCandidates===Object.values(derivedOutputByStatus).reduce((n,v)=>n+v,0)&&edges===Object.values(endpointEvidenceByStatus).reduce((n,v)=>n+v,0),'functionalMainLookupCoverageMismatch');
  records.sort((a,b)=>cmp(a.coordinate,b.coordinate));
- return seal({schemaVersion:'dnd-upstream-functional-main-lookup-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint,...(variantOutputIndex?{variantOutputs:variantOutputIndex.fingerprint}:{})},summary:{rows:seen.size,edges,physicalCandidatesVerified:verified,physicalCandidatesPending:edges-verified,byCategory,byRelation,byStatus,pendingByRelation,projectionByKind,projectionByRelation,redirectByPage,redirectPendingByPage,derivedRedirectCandidates,derivedRedirectUnique,derivedRedirectAmbiguous,derivedOutputByStatus,projectionAffectedEdges,projectionSeparatedEdges,semanticEndpointsResolved:0,grantsEstablished:0},records,scope:'privateMainLookupEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
+ return seal({schemaVersion:'dnd-upstream-functional-main-lookup-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint,...(variantOutputIndex?{variantOutputs:variantOutputIndex.fingerprint}:{})},summary:{rows:seen.size,edges,physicalCandidatesVerified:verified,physicalCandidatesPending:edges-verified,byCategory,byRelation,byStatus,pendingByRelation,projectionByKind,projectionByRelation,redirectByPage,redirectPendingByPage,derivedRedirectCandidates,derivedRedirectUnique,derivedRedirectAmbiguous,derivedOutputByStatus,endpointEvidenceByStatus,endpointEvidenceVerified:(endpointEvidenceByStatus.physicalRootWitness||0)+(endpointEvidenceByStatus.derivedReviewOutputWitness||0),endpointEvidencePending:endpointEvidenceByStatus.endpointEvidencePending||0,projectionAffectedEdges,projectionSeparatedEdges,semanticEndpointsResolved:0,grantsEstablished:0},records,scope:'privateMainLookupEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
 }
 module.exports={buildMainLookupEvidence};

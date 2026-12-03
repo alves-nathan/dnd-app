@@ -38,7 +38,7 @@ function buildBrewIndexEvidence(plan,manifest,snapshots,specialistInputs){
   if(item.category==='homebrewSourceIndexSupport')enqueue(value,{record,relation:'sourceDeclaration',kind:'_meta',key:r.kind});
   else for(const [path,directory] of Object.entries(value))enqueue(path,{record,relation:'propertyPresence',kind:r.kind,directory});
  }
- let edges=0,verified=0,verifiedRoots=0,emptyProperties=0;
+ let edges=0,verified=0,verifiedRoots=0,emptyProperties=0,includeDeclarationsVerified=0;
  for(const [path,list] of [...tasks].sort(([a],[b])=>cmp(a,b))){
   const blob=snapshot.files.get(path);
   assert(blob,'functionalBrewIndexSnapshotMismatch');
@@ -74,6 +74,16 @@ function buildBrewIndexEvidence(plan,manifest,snapshots,specialistInputs){
    }else{
     details={...details,directory:task.directory};
     if(status==='physicalPropertyVerified'&&target.rootCount===0)emptyProperties++;
+    // The pinned generator also indexes keys of _meta.includes even
+    // when the actual root property is absent. Verify that declaration
+    // against the metadata row; never invent imported roots.
+    if(status==='propertyMissing'&&rec(json?._meta?.includes)&&Object.hasOwn(json._meta.includes,task.kind)){
+     const metaTarget=scope('_meta'),sources=json._meta.includes[task.kind];
+     if(metaTarget.status==='physicalPropertyVerified'&&Array.isArray(sources)&&sources.length&&sources.every(s=>typeof s==='string'&&s.trim()===s&&s.length)){
+      status='includeDeclarationVerified';includeDeclarationsVerified++;
+      details.includeDeclaration={metadata:metaTarget,sourceCount:sources.length,collectionMaterialized:false};
+     }else status='includeDeclarationPending';
+    }
    }
    edges++;bump(byRelation,task.relation);bump(byStatus,status);
    if(['physicalSourceDeclarationVerified','physicalPropertyVerified'].includes(status))verified++;
@@ -83,6 +93,6 @@ function buildBrewIndexEvidence(plan,manifest,snapshots,specialistInputs){
  for(const r of records)r.relations.sort((a,b)=>cmp(a.target.path,b.target.path));
  records.sort((a,b)=>cmp(a.coordinate,b.coordinate));
  assert(seen.size===candidates.reduce((n,i)=>n+i.rowCount,0)&&edges===Object.values(byStatus).reduce((n,v)=>n+v,0),'functionalBrewIndexCoverageMismatch');
- return seal({schemaVersion:'dnd-upstream-functional-brew-index-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,edges,physicalEdgesVerified:verified,physicalEdgesPending:edges-verified,uniqueTargets:tasks.size,verifiedRoots,emptyProperties,byCategory,byRelation,byStatus,semanticEndpointsResolved:0},records,scope:'privateBrewIndexEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
+ return seal({schemaVersion:'dnd-upstream-functional-brew-index-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,edges,physicalEdgesVerified:verified,physicalEdgesPending:edges-verified,uniqueTargets:tasks.size,verifiedRoots,emptyProperties,includeDeclarationsVerified,indexEvidenceVerified:verified+includeDeclarationsVerified,indexEvidencePending:edges-verified-includeDeclarationsVerified,byCategory,byRelation,byStatus,semanticEndpointsResolved:0},records,scope:'privateBrewIndexEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
 }
 module.exports={buildBrewIndexEvidence};

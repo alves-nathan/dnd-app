@@ -15,7 +15,7 @@ function buildBrewSharedDeclarationEvidence(plan,manifest,snapshots,specialistIn
  assert(specialistInputs.bindings.inputPlan===plan.fingerprint&&specialistInputs.bindings.manifest===manifest.fingerprint,'functionalBrewSharedBindingMismatch');
  const candidates=specialistInputs.items.filter(i=>i.route==='dependencySupport'&&i.category==='homebrewSharedDeclarationSupport');
  const snapshot=snapshots.homebrew,rows=new Map(plan.rows.filter(r=>r.origin==='homebrew').map(r=>[coord(r),r])),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),seen=new Set(),records=[],byStatus={},metadataCache=new Map();
- let declarations=0,verified=0;
+ let declarations=0,verified=0,unlistedDeclarationsVerified=0;
  if(candidates.length)assert(snapshot?.commit===plan.commits.homebrew,'functionalBrewSharedSnapshotMismatch');
  const indexBlob=candidates.length?snapshot.files.get(indexPath):undefined;
  const index=indexBlob?snapshot.readJson(indexPath):null;
@@ -47,7 +47,15 @@ function buildBrewSharedDeclarationEvidence(plan,manifest,snapshots,specialistIn
    const key=source.json,localMatches=local.codes.filter(c=>c===key).length;
    const edge={ordinal,key,localMatches,indexBlob:indexBlob??null,status:'sourceIndexMissing'};
    if(indexBlob){
-    if(!rec(index)||!Object.hasOwn(index,key))edge.status='sourceIndexKeyMissing';
+    if(!rec(index)||!Object.hasOwn(index,key)){
+     // Generator skips the complete file when _meta.unlisted is true.
+     // This establishes why the local declaration is not indexed, not
+     // permission to exclude its content from the application.
+     if(rec(index)&&value.unlisted===true&&localMatches===1){
+      edge.status='unlistedDeclarationVerified';unlistedDeclarationsVerified++;
+      edge.localWitness={coordinate:local.coordinate,inputFingerprint:local.inputFingerprint,blob:local.blob};
+     }else edge.status='sourceIndexKeyMissing';
+    }
     else{
      const targetPath=index[key],coordinate=JSON.stringify(['homebrew',indexPath,key,null]),descriptor=rows.get(coordinate),l=ledger.get(coordinate);
      if(!descriptor)edge.status='sourceIndexPlanCoverageMissing';
@@ -72,6 +80,6 @@ function buildBrewSharedDeclarationEvidence(plan,manifest,snapshots,specialistIn
  }
  assert(seen.size===candidates.reduce((n,i)=>n+i.rowCount,0)&&declarations===Object.values(byStatus).reduce((n,v)=>n+v,0),'functionalBrewSharedCoverageMismatch');
  records.sort((a,b)=>cmp(a.coordinate,b.coordinate));
- return seal({schemaVersion:'dnd-upstream-functional-brew-shared-declaration-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,declarations,physicalDeclarationsVerified:verified,physicalDeclarationsPending:declarations-verified,byStatus,semanticEndpointsResolved:0},records,scope:'privateBrewSharedDeclarationEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
+ return seal({schemaVersion:'dnd-upstream-functional-brew-shared-declaration-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,declarations,physicalDeclarationsVerified:verified,physicalDeclarationsPending:declarations-verified,unlistedDeclarationsVerified,indexEvidenceVerified:verified+unlistedDeclarationsVerified,indexEvidencePending:declarations-verified-unlistedDeclarationsVerified,byStatus,semanticEndpointsResolved:0},records,scope:'privateBrewSharedDeclarationEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
 }
 module.exports={buildBrewSharedDeclarationEvidence};
