@@ -891,3 +891,8 @@ Ver [5ETOOLS_FUNCTIONAL_ATTRIBUTION_DISPOSITION_GATE.md](5ETOOLS_FUNCTIONAL_ATTR
 ## Handoff 19A.7j
 
 Ver [5ETOOLS_FUNCTIONAL_ATTRIBUTION_WORK_QUEUE.md](5ETOOLS_FUNCTIONAL_ATTRIBUTION_WORK_QUEUE.md). Contabilidade real sem decisões e sintética confirmadas; bundle privado único e filas especializadas vinculadas às decisões, sem alterar gate de ativação. Próxima 19A.7k: aferir filas no corpus e integrar encaminhamento com contratos de revisão especializados. Gate 19A aberto.
+
+
+## Handoff 19A.7k
+
+Ver [5ETOOLS_FUNCTIONAL_ATTRIBUTION_SPECIALIST_INPUTS.md](5ETOOLS_FUNCTIONAL_ATTRIBUTION_SPECIALIST_INPUTS.md). Entradas privadas de revisão especializada com raw verificado e contratos de consulta/dependência/mecânica; auditoria conjunta 7j/7k. Próxima 19A.7l: aferir e implementar verificação concreta das declarações de dependência Main, começando por índices de arquivos. Gate 19A aberto.

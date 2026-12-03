@@ -76,6 +76,8 @@ function createAttributionDispositionSession(plan,manifest,snapshots,neutralEvid
  const templates=JSON.parse(JSON.stringify({neutral:neutralTemplate,residual:residualTemplate}));
  const batchProposal=neutral.prepareBatches().proposal;
  const bundleWorksheet=clone(worksheet),bundleResidualReview=clone(residualReview);
+ // Keep the raw evidence snapshot private from caller mutation.
+ const specialistEvidence=clone(evidence);
  function evaluate(neutralDoc=templates.neutral,residualDoc=templates.residual){
   const n=neutralDoc?.schemaVersion==='dnd-upstream-neutral-support-batch-decisions.v1'?neutral.applyBatches(batchProposal,neutralDoc):neutral.apply(neutralDoc);
   const u=residual.apply(residualDoc);
@@ -100,11 +102,16 @@ function createAttributionDispositionSession(plan,manifest,snapshots,neutralEvid
   const {report,n,u}=evaluate(neutralDoc,residualDoc);
   return {report,queue:buildWorkQueue(report,n,u,groupIndex,residualIndex,namedRows)};
  }
+ function prepareSpecialistInputs(neutralDoc,residualDoc){
+  const {report,queue}=prepareWorkQueue(neutralDoc,residualDoc);
+  const specialistInputs=require('./functional-attribution-specialist-inputs').buildSpecialistInputs(report,queue,specialistEvidence);
+  return {report,queue,specialistInputs};
+ }
  function prepareReviewBundle(){
   const {proposal,decisionsTemplate}=neutral.prepareBatches();
   const {prepareNeutralReviewGuide}=require('./functional-neutral-support-disposition');
   return {schemaVersion:'dnd-upstream-functional-attribution-review-bundle.v1',neutral:{worksheet:clone(bundleWorksheet),proposal,decisionsTemplate,reviewGuide:prepareNeutralReviewGuide(bundleWorksheet,proposal)},residual:{review:clone(bundleResidualReview),decisionsTemplate:clone(templates.residual)},approval:false,complete:false,runtimeEligible:false,executable:false};
  }
- return {neutral,residual,templates:clone(templates),apply,prepareWorkQueue,prepareReviewBundle};
+ return {neutral,residual,templates:clone(templates),apply,prepareWorkQueue,prepareSpecialistInputs,prepareReviewBundle};
 }
 module.exports={createAttributionDispositionSession};

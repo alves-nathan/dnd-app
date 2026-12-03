@@ -494,6 +494,18 @@ test('retains every unattributed observation privately without inventing ownersh
  const batch=bundle.neutral.decisionsTemplate;
  const bd={...batch,decisions:batch.decisions.map((d:any)=>({...d,disposition:'requireMechanicalSupport',reviewer:'fixture',reason:'specialist work'}))};
  expect(session.prepareWorkQueue(bd,rd)).toEqual(work);
+ const specialistEmpty=session.prepareSpecialistInputs(),specialist=session.prepareSpecialistInputs(nd,rd);
+ expect(specialistEmpty.specialistInputs.summary).toMatchObject({groups:0,rows:0,checksEstablished:0});
+ expect(specialist.specialistInputs).toMatchObject({bindings:{workQueue:work.queue.fingerprint},summary:{groups:1,rows:1,byRoute:{mechanicalSupport:1},checksEstablished:0},approval:false,complete:false,runtimeEligible:false,executable:false});
+ expect(specialist.specialistInputs.items[0]).toMatchObject({route:'mechanicalSupport',owner:'19C/19D',target:'mechanicalConsumerContract',records:[{value:support,inputFingerprint:digest(support)}],approval:false});
+ expect(specialist.specialistInputs.items[0].checks.every((c:any)=>c.status==='pending')).toBe(true);
+ expect(JSON.stringify(specialist.specialistInputs.summary)).not.toContain(file);
+ expect(session.prepareSpecialistInputs(bd,rd)).toEqual(specialist);
+ specialist.specialistInputs.items[0].records[0].value.pb=99;
+ expect(session.prepareSpecialistInputs(nd,rd).specialistInputs.items[0].records[0].value).toEqual(support);
+ const consultation={...nd,decisions:nd.decisions.map((d:any)=>({...d,disposition:'requireConsultation'}))};
+ expect(session.prepareSpecialistInputs(consultation,rd).specialistInputs.items[0]).toMatchObject({route:'consultation',target:'privateConsultationProjection',owner:'19A/19B'});
+ expect(session.prepareSpecialistInputs({...nd,decisions:nd.decisions.map((d:any)=>({...d,disposition:'keepPending'}))},rd).specialistInputs.summary.rows).toBe(0);
  expect(()=>session.apply({...nd,worksheetFingerprint:'stale'},rd)).toThrow('functionalNeutralDispositionDecisionsInvalid');
  expect(()=>session.apply(nd,{...rd,reviewFingerprint:'stale'})).toThrow('functionalResidualDecisionsInvalid');
  session.templates.neutral.decisions.length=0;
