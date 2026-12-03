@@ -1087,3 +1087,31 @@ test('checks Main lookup candidates by exact qualified identity, not grants or r
  data[p].spell[0]={name:'Tampered',source:'FIX'};
  expect(()=>session.prepareMainLookupEvidence(doc)).toThrow('functionalPendingMaterializationInputMismatch');
 });
+
+
+test('verifies generated DM screen navigation and repeated Quick Reference without granting runtime consultation',()=>{
+ const {createAttributionDispositionSession}=require('../../scripts/5etools/functional-attribution-disposition');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40),index='data/generated/bookref-dmscreen-index.json',dm='data/generated/bookref-dmscreen.json',quick='data/generated/bookref-quick.json';
+ const meta={id:{'1':'bookref-quick','2':'bookref-dmscreen'},name:{'1':'Quick','2':'DM'},section:{'1':'Fixture section','2':'Other section'}};
+ const qRef={name:'Quick',id:'bookref-quick',contents:[{name:'Fixture section',headers:['Private heading']}]},dRef={name:'DM',id:'bookref-dmscreen',contents:[{name:'Other section',headers:['Other heading']}]};
+ const qData=[{type:'entries',entries:[{type:'section',name:'Private heading',entries:['Private prose']}]}],dData=[{type:'entries',entries:[{type:'section',name:'Other heading',entries:['Other prose']}]}];
+ const ref={'bookref-quick':qRef,'bookref-dmscreen':dRef},data={'bookref-quick':qData,'bookref-dmscreen':dData},qr={'bookref-quick':qRef},qd={'bookref-quick':qData};
+ const links=[{id:1,b:1,s:1,p:0,h:'Private heading'},{id:2,b:1,s:1,p:0,h:'Missing heading'}];
+ const base={...plan.rows[8],blob,attribution:'unattributed'};
+ const row=(p:string,kind:string,value:unknown)=>({...base,path:p,kind,lane:kind==='_meta'?'supportMetadata':'supportValue',valueFingerprint:digest(value)});
+ const extra=[row(index,'_meta',meta),row(dm,'reference',ref),row(dm,'data',data),row(quick,'reference',qr),row(quick,'data',qd),...links.map((v,i)=>({...base,path:index,kind:'data',lane:'otherCollection',index:i,rootArray:true,disposition:'sourcePending',valueFingerprint:digest(v)}))];
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...extra]},next={...extended,fingerprint:digest(extended)};
+ const manifest=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)).manifest;
+ const raw:Record<string,any>={[index]:{_meta:meta,data:links},[dm]:{reference:ref,data},[quick]:{reference:qr,data:qd},'data/reference-fixture.json':{_meta:{sources:['Fixture']}}};
+ const main={commit:commits.main,files:new Map(Object.keys(raw).map(p=>[p,p==='data/reference-fixture.json'?'d'.repeat(40):blob] as [string,string])),readJson:(p:string)=>raw[p]};
+ const session=createAttributionDispositionSession(next,manifest,{main}),template=session.templates.neutral,worksheet=session.neutral.prepared.worksheet;
+ const doc={...template,decisions:template.decisions.map((d:any)=>({...d,disposition:worksheet.candidates.find((g:any)=>g.groupId===d.groupId).role==='dependencySupport'?'requireDependencySupport':'requireConsultation',reviewer:'fixture',reason:'verify navigation'}))};
+ expect(session.prepareMainNavigationEvidence().mainNavigationEvidence.summary.rows).toBe(0);
+ const result=session.prepareMainNavigationEvidence(doc).mainNavigationEvidence;
+ expect(result).toMatchObject({summary:{rows:7,edges:12,physicalNavigationVerified:11,physicalNavigationPending:1,byRelation:{metadataVolume:2,metadataSection:2,dmScreenNavigation:2,publicationVolume:6},byStatus:{physicalNavigationVerified:11,indexHeaderMismatch:1},consultationRuntimeEstablished:0},ownership:'notEstablished',approval:false,runtimeEligible:false});
+ expect(JSON.stringify(result.summary)).not.toContain('Private heading');
+ expect(JSON.stringify(result)).not.toContain('Private prose');
+ expect(session.prepareMainNavigationEvidence(doc).mainNavigationEvidence).toEqual(result);
+ raw[quick].data={'bookref-quick':[{type:'entries',entries:[]}]};
+ expect(()=>session.prepareMainNavigationEvidence(doc)).toThrow('functionalPendingMaterializationInputMismatch');
+});

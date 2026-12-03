@@ -921,3 +921,8 @@ Ver [5ETOOLS_FUNCTIONAL_SHARED_DECLARATION_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_SHAR
 ## Handoff 19A.7p
 
 Ver [5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_ENDPOINTS.md). Auditoria 7o confirmou 116/116 metadados Main; lookup/tag/access com candidatos físicos qualificados, pendências explícitas. Próxima 19A.7q: aferir lookup e validar navegação de publicação/DM screen, agrupar corpus. Gate 19A aberto.
+
+
+## Handoff 19A.7q
+
+Ver [5ETOOLS_FUNCTIONAL_MAIN_NAVIGATION_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_MAIN_NAVIGATION_ENDPOINTS.md). Navegação gerada Quick/DM Screen com vínculos raw/ledger e validação de headers; auditoria conjunta 7p/7q. Próxima 19A.7r: aferir lookup/navegação e implementar evidência de consulta de metadata Brew (basename e declarações), incluindo diagnóstico dos remanescentes. Gate 19A aberto.
