@@ -269,3 +269,22 @@ test('exports remaining explicit review packages and applies them without losing
  expect(blocked.identityCases[0]).not.toHaveProperty('decisionsTemplate');
  expect(JSON.stringify(blocked.summary)).not.toContain('Private Fixture');
 });
+
+test('keeps literal selection identities separate when normalized Brew review identifiers collide',()=>{
+ const {prepareExecutionPackages}=require('../../scripts/5etools/functional-homebrew-execution-packages');
+ const f=fixture(),{fingerprint:old,...body}=f.draft;
+ const id=JSON.stringify(['homebrew','fix']);
+ const sources=[...body.sources,{id,origin:'homebrew',source:'fix'}].map((s:any,i:number)=>({...s,observations:{resolverRows:i,otherRootRows:0},coverage:{spell:{observed:i}}}));
+ const enriched={...body,sources},draft={...enriched,fingerprint:digest(enriched)};
+ const selection={...f.selection,corpusFingerprint:draft.fingerprint,decisions:[...f.selection.decisions,{sourceId:id,disposition:'include',reason:'fixture case collision'}]};
+ f.data[f.file]._meta.sources.push({json:'fix',full:'Fixture case collision'});
+ const {worksheet}=prepareReview(f.snapshot,f.inventory,draft,selection);
+ expect(worksheet.counts).toEqual({selected:2,reviewRequired:0,identityPending:2});
+ expect(new Set(worksheet.candidates.map((c:any)=>c.sourceId)).size).toBe(1);
+ const report=prepareExecutionPackages(draft,worksheet);
+ expect(report.summary).toMatchObject({sources:2,reviewSources:0,identityPending:2,identityRootRows:1,priorApproved:0});
+ expect(report.packages).toEqual([]);
+ expect(new Set(report.identityCases.map((c:any)=>c.member.selectionId))).toEqual(new Set(sources.map(s=>s.id)));
+ expect(report.identityCases.every((c:any)=>c.approval===false&&!c.decisionsTemplate)).toBe(true);
+ expect(prepareExecutionPackages(draft,worksheet)).toEqual(report);
+});

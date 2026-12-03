@@ -28,7 +28,10 @@ function prepareExecutionPackages(draft,worksheet,priorDecisions=[]){
   const pending=[];
   const t=summary.byRoute[g.route]??={sources:0,priorApproved:0,reviewSources:0,identityPending:0,rootRows:0};
   for(const m of g.members){
-   assert(!seen.has(m.sourceId),'functionalExecutionPackageCoverageMismatch');seen.add(m.sourceId);
+   // Selection identity is literal and origin-qualified. The normalized
+   // review sourceId may collide for identityPending candidates, which
+   // must remain separate cases and never become approval candidates.
+   assert(!seen.has(m.selectionId),'functionalExecutionPackageCoverageMismatch');seen.add(m.selectionId);
    t.sources++;t.rootRows+=m.rootRows;
    if(g.route==='identityResolution'){
     assert(!allowed.has(m.sourceId)&&!prior.has(m.sourceId),'functionalExecutionPackageIdentityMismatch');
@@ -53,9 +56,11 @@ function prepareExecutionPackages(draft,worksheet,priorDecisions=[]){
  }
  for(const b of buckets.values())finish(b);
  packages.sort((a,b)=>b.rootRows-a.rootRows||cmp(a.packageId,b.packageId));
- identityCases.sort((a,b)=>b.member.rootRows-a.member.rootRows||cmp(a.member.sourceId,b.member.sourceId));
+ identityCases.sort((a,b)=>b.member.rootRows-a.member.rootRows||cmp(a.member.selectionId,b.member.selectionId));
  summary.packages=packages.length;summary.oversizedPackages=packages.filter(p=>p.oversized).length;
  const pendingIds=packages.flatMap(p=>p.members.map(m=>m.sourceId));
+ const identityIds=identityCases.map(c=>c.member.selectionId);
+ assert(identityIds.length===summary.identityPending&&new Set(identityIds).size===identityIds.length,'functionalExecutionPackageIdentityMismatch');
  assert(seen.size===summary.sources&&new Set(pendingIds).size===summary.reviewSources&&pendingIds.length===summary.reviewSources&&summary.priorApproved+summary.reviewSources+summary.identityPending===summary.sources&&summary.reviewRootRows+summary.identityRootRows+summary.priorRootRows===queue.summary.rootRows&&summary.identityPending===worksheet.counts.identityPending,'functionalExecutionPackageCoverageMismatch');
  const body={schemaVersion:'dnd-upstream-source-execution-packages.v1',commits:draft.commits,bindings:{corpus:draft.fingerprint,worksheet:worksheet.fingerprint,queue:queue.fingerprint,prior:digest(sorted(priorDecisions))},packages,identityCases,summary,approval:false,complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};

@@ -159,6 +159,9 @@ function main(args){
   const privateComposition={standalone:composed.summary,grouped:groupComposed.summary,packages:groupedReview.summary,identicalDecisions:true,syntheticOnly:true,runtimeEligible:false};
   const approved=applyReview(brew,inventory,draft,selection,worksheet,groupComposed.decisionsDoc);
   assert(approved.reviewSummary.approved===eras.size,'functionalRehearsalBrewFixtureMismatch');
+  observe('sourceExecutionPackages');
+  const executionPackages=require('./functional-homebrew-execution-packages').prepareExecutionPackages(draft,worksheet,approved.selection.homebrewReviewDecisions);
+  assert(executionPackages.summary.priorApproved===approved.reviewSummary.approved&&executionPackages.summary.reviewSources===approved.reviewSummary.awaitingReview&&executionPackages.summary.identityPending===approved.reviewSummary.identityPending,'functionalRehearsalExecutionPackageMismatch');
   selection.homebrewReviewDecisions=approved.selection.homebrewReviewDecisions;
   const draftPath=path.join(temp,'draft.json'),selectionPath=path.join(temp,'selection.json'),out=path.join(temp,'review');
   fs.writeFileSync(draftPath,JSON.stringify(draft),{flag:'wx',mode:0o600});
@@ -306,8 +309,6 @@ function main(args){
   const {buildReviewReadiness,publicReviewReadinessSummary}=require('./functional-review-readiness');
   const readiness=buildReviewReadiness(brew,inventory,draft,selection,plan,manifest,candidate);
   assert(readiness.summary.homebrew.approvedSources===approved.reviewSummary.approved&&readiness.summary.homebrew.identityPendingSources===approved.reviewSummary.identityPending&&readiness.summary.syntheticDecisions===approved.reviewSummary.approved,'functionalRehearsalReviewReadinessMismatch');
-  const executionPackages=require('./functional-homebrew-execution-packages').prepareExecutionPackages(draft,worksheet,approved.selection.homebrewReviewDecisions);
-  assert(executionPackages.summary.priorApproved===approved.reviewSummary.approved&&executionPackages.summary.reviewSources===approved.reviewSummary.awaitingReview&&executionPackages.summary.identityPending===approved.reviewSummary.identityPending,'functionalRehearsalExecutionPackageMismatch');
   const {buildClosurePlan,publicClosurePlanSummary}=require('./functional-closure-plan');
   const closurePlan=buildClosurePlan(plan,manifest,{contract:candidate,readiness,scopeQueue,attribution:attributionUnapproved,obligations:specialistObligations});
   assert(closurePlan.summary.physicalRows.pending===scopeQueue.summary.pending&&closurePlan.summary.attribution.pending===attributionUnapproved.summary.pendingAttributionWork&&closurePlan.transition.gate19A==='blocked'&&closurePlan.runtimeEligible===false,'functionalRehearsalClosurePlanMismatch');
