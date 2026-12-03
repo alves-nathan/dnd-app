@@ -931,3 +931,8 @@ Ver [5ETOOLS_FUNCTIONAL_MAIN_NAVIGATION_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_MAIN_NA
 ## Handoff 19A.7r
 
 Ver [5ETOOLS_FUNCTIONAL_BREW_METADATA_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_BREW_METADATA_ENDPOINTS.md). Navegação Main 87/87; lookup Main 17600/26045 candidatos físicos,8445 pendentes. Evidência de metadata Brew por basename, testemunho de timestamp e campos declarados. Próxima 19A.7s: validar diferenças de identidade física Main (incluindo registros duplicados por projeções auxiliares) e aferir metadata Brew em corpus agrupado. Gate 19A aberto.
+
+
+## Handoff 19A.7s
+
+Ver [5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_PROJECTION_ROLES.md](5ETOOLS_FUNCTIONAL_MAIN_LOOKUP_PROJECTION_ROLES.md). Projeções Foundry separadas dos candidatos de regras sem exclusão de ocorrências ou escolha de identidade ambígua. Auditoria conjunta 7r/7s. Próxima 19A.7t: aferir resultados, tratar identidade de subraças e formatos de hash específicos com evidência upstream, e diagnosticar pendências Brew. Gate 19A aberto.

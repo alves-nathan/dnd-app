@@ -1063,25 +1063,34 @@ test('verifies exact Main fluff dependency index and keeps empty targets explici
 test('checks Main lookup candidates by exact qualified identity, not grants or redirect equivalence',()=>{
  const {createAttributionDispositionSession}=require('../../scripts/5etools/functional-attribution-disposition');
  const {plan,inputs}=fixture(),blob='e'.repeat(40),p='data/lookup-fixture.json';
+ const foundryClass='data/class/foundry.json',foundrySpell='data/spells/foundry.json';
  const cls={name:'Wizard',source:'FIX'},sub={name:'Fixture School',shortName:'School',source:'FIX',classSource:'FIX',className:'Wizard'},spell={name:'Private Spell',source:'FIX'};
  const sc='data/generated/gendata-subclass-lookup.json',sp='data/generated/gendata-spell-source-lookup.json',ss='data/spells/sources.json',tags='data/generated/gendata-tag-redirects.json';
- const subLookup={Wizard:{FIX:{School:{name:'Fixture School'}}}},access={'private spell':{class:{FIX:{Wizard:true,Missing:true}},subclass:{FIX:subLookup}}},sourceAccess={'Private Spell':{class:[{name:'Wizard',source:'FIX'}]}},redirect={'old_fix':'private%20spell_fix','bad_fix':'missing_fix'};
+ const subLookup={Wizard:{FIX:{School:{name:'Fixture School'}}}},access={'private spell':{class:{FIX:{Wizard:true,Missing:true,Ambiguous:true}},subclass:{FIX:subLookup}}},sourceAccess={'Private Spell':{class:[{name:'Wizard',source:'FIX'}]}},redirect={'old_fix':'private%20spell_fix','bad_fix':'missing_fix'};
  const base={...plan.rows[8],blob,attribution:'unattributed',lane:'supportValue'};
  const index=(path:string,kind:string,value:unknown)=>({...base,path,kind,valueFingerprint:digest(value)});
  const root=(kind:string,value:unknown)=>({...plan.rows[4],path:p,kind,blob,disposition:'sourcePending',valueFingerprint:digest(value)});
- const extra=[index(sc,'FIX',subLookup),index(sp,'fix',access),index(ss,'PHB',sourceAccess),index(tags,'spells.html',redirect),root('class',cls),root('subclass',sub),root('spell',spell)];
+ const a1={name:'Ambiguous',source:'FIX',entries:['one']},a2={name:'Ambiguous',source:'FIX',entries:['two']};
+ const vttCls={...cls,migrationVersion:1,advancement:[]},vttOnly={name:'Missing',source:'FIX',migrationVersion:1,advancement:[]},vttSub={...sub,migrationVersion:1,advancement:[]},vttSpell={...spell,migrationVersion:1,system:{}};
+ const projection=(path:string,kind:string,value:unknown,index=0)=>({...root(kind,value),path,index,lane:'unscannedEntity'});
+ const extra=[index(sc,'FIX',subLookup),index(sp,'fix',access),index(ss,'PHB',sourceAccess),index(tags,'spells.html',redirect),root('class',cls),{...root('class',a1),index:1},{...root('class',a2),index:2},root('subclass',sub),root('spell',spell),projection(foundryClass,'class',vttCls),projection(foundryClass,'class',vttOnly,1),projection(foundryClass,'subclass',vttSub),projection(foundrySpell,'spell',vttSpell)];
  // Keep the source index declaration on a recognized key, and bind its
  // physical spell endpoint to that exact source separately.
  const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...extra]},next={...extended,fingerprint:digest(extended)};
  const manifest=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)).manifest;
- const data:Record<string,any>={[p]:{class:[cls],subclass:[sub],spell:[spell]},[sc]:{FIX:subLookup},[sp]:{fix:access},[ss]:{PHB:sourceAccess},[tags]:{'spells.html':redirect},'data/reference-fixture.json':{_meta:{sources:['Fixture']},table:[{name:'Fixture table',rows:[[1,'Fixture']]}],itemProperty:[{abbreviation:'FIX',entries:['Fixture definition']}],disease:[{name:'Fixture disease',entries:['Fixture']}],spell:[{name:'Fixture spell'}]}};
+ const data:Record<string,any>={[p]:{class:[cls,a1,a2],subclass:[sub],spell:[spell]},[foundryClass]:{class:[vttCls,vttOnly],subclass:[vttSub]},[foundrySpell]:{spell:[vttSpell]},[sc]:{FIX:subLookup},[sp]:{fix:access},[ss]:{PHB:sourceAccess},[tags]:{'spells.html':redirect},'data/reference-fixture.json':{_meta:{sources:['Fixture']},table:[{name:'Fixture table',rows:[[1,'Fixture']]}],itemProperty:[{abbreviation:'FIX',entries:['Fixture definition']}],disease:[{name:'Fixture disease',entries:['Fixture']}],spell:[{name:'Fixture spell'}]}};
  const main={commit:commits.main,files:new Map(Object.keys(data).map(k=>[k,k==='data/reference-fixture.json'?'d'.repeat(40):blob] as [string,string])),readJson:(k:string)=>data[k]};
  const session=createAttributionDispositionSession(next,manifest,{main}),template=session.templates.neutral;
  const doc={...template,decisions:template.decisions.map((d:any)=>({...d,disposition:'requireDependencySupport',reviewer:'fixture',reason:'verify lookup'}))};
  expect(session.prepareMainLookupEvidence().mainLookupEvidence.summary.rows).toBe(0);
  const result=session.prepareMainLookupEvidence(doc).mainLookupEvidence;
- expect(result).toMatchObject({summary:{rows:4,edges:9,physicalCandidatesVerified:6,physicalCandidatesPending:3,semanticEndpointsResolved:0,grantsEstablished:0},ownership:'notEstablished',semanticClosure:'notEstablished',runtimeEligible:false,executable:false});
- expect(result.summary.byStatus).toMatchObject({physicalIdentityCandidateVerified:6,identityMissing:3});
+ expect(result).toMatchObject({summary:{rows:4,edges:10,physicalCandidatesVerified:6,physicalCandidatesPending:4,projectionAffectedEdges:7,projectionSeparatedEdges:6,projectionByKind:{class:2,subclass:1,spell:1},semanticEndpointsResolved:0,grantsEstablished:0},ownership:'notEstablished',semanticClosure:'notEstablished',runtimeEligible:false,executable:false});
+ expect(result.summary.byStatus).toMatchObject({physicalIdentityCandidateVerified:6,identityMissing:2,projectionOnlyPending:1,identityAmbiguous:1});
+ const relations=result.records.flatMap((r:any)=>r.relations);
+ const parent=relations.find((r:any)=>r.relation==='subclassLookup');
+ expect(parent).toMatchObject({status:'physicalIdentityCandidateVerified',matches:[{role:'ruleCandidate'}],auxiliaryMatches:[{role:'foundryProjection'}],parent:{matches:[{role:'ruleCandidate'}],auxiliaryMatches:[{role:'foundryProjection'}]}});
+ expect(relations.find((r:any)=>r.status==='projectionOnlyPending')).toMatchObject({matches:[],auxiliaryMatches:[{role:'foundryProjection'}]});
+ expect(relations.find((r:any)=>r.status==='identityAmbiguous')).toMatchObject({matches:[{role:'ruleCandidate'},{role:'ruleCandidate'}],auxiliaryMatches:[]});
  expect(JSON.stringify(result.summary)).not.toContain('Private Spell');
  expect(session.prepareMainLookupEvidence(doc).mainLookupEvidence).toEqual(result);
  data[p].spell[0]={name:'Tampered',source:'FIX'};

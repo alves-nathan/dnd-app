@@ -15,6 +15,21 @@ const categories=new Set(['mainSubclassLookupSupport','mainSpellAccessLookupSupp
 const pages=new Map([
  ['actions.html',['action']],['backgrounds.html',['background']],['bestiary.html',['monster']],['charcreationoptions.html',['charoption']],['classes.html',['class']],['conditionsdiseases.html',['condition','disease','status']],['cultsboons.html',['cult','boon']],['feats.html',['feat']],['items.html',['item','baseitem','magicvariant']],['itemProperty',['itemProperty']],['languages.html',['language']],['objects.html',['object']],['optionalfeatures.html',['optionalfeature']],['races.html',['race','subrace']],['rewards.html',['reward']],['sense',['sense']],['skill',['skill']],['spells.html',['spell']],['trapshazards.html',['trap','hazard']],['variantrules.html',['variantrule']],['vehicles.html',['vehicle']]
 ]);
+// Pinned Main Foundry files inspected for their actual root kinds. The
+// same identity in a VTT projection is supporting evidence, never a second
+// rule entity. Do not apply the rule to arbitrary filenames or other origins.
+const foundryKinds=new Map([
+ ['data/class/foundry.json',new Set(['class','subclass'])],
+ ['data/spells/foundry.json',new Set(['spell'])],
+ ['data/bestiary/foundry.json',new Set(['monster'])],
+ ['data/foundry-feats.json',new Set(['feat'])],
+ ['data/foundry-optionalfeatures.json',new Set(['optionalfeature'])],
+ ['data/foundry-items.json',new Set(['item','baseitem','magicvariant'])],
+ ['data/foundry-actions.json',new Set(['action'])],
+ ['data/foundry-races.json',new Set(['race'])],
+ ['data/foundry-rewards.json',new Set(['reward'])]
+]);
+const projectionRole=(r,v)=>foundryKinds.get(r.path)?.has(r.kind)&&r.lane==='unscannedEntity'&&Object.hasOwn(v,'migrationVersion')?'foundryProjection':'ruleCandidate';
 const accessKinds=new Set(['class','classVariant','subclass','feat','reward','background','optionalfeature','race']);
 const kinds=new Set([...pages.values()].flat().concat(['subclass']));
 const key=(...args)=>JSON.stringify(args);
@@ -22,7 +37,7 @@ const lower=x=>x.toLowerCase();
 function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
  assert(specialistInputs.bindings.inputPlan===plan.fingerprint&&specialistInputs.bindings.manifest===manifest.fingerprint,'functionalMainLookupBindingMismatch');
  const candidates=specialistInputs.items.filter(i=>i.route==='dependencySupport'&&categories.has(i.category));
- const snapshot=snapshots.main,rows=new Map(),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),identity=new Map(),spellKeys=new Map(),subclassKeys=new Map(),hashes=new Map(),records=[],seen=new Set(),byCategory={},byRelation={},byStatus={},pendingByRelation={};
+ const snapshot=snapshots.main,rows=new Map(),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),identity=new Map(),spellKeys=new Map(),subclassKeys=new Map(),hashes=new Map(),records=[],seen=new Set(),byCategory={},byRelation={},byStatus={},pendingByRelation={},projectionByKind={},projectionByRelation={};
  if(candidates.length)assert(snapshot?.commit===plan.commits.main,'functionalMainLookupSnapshotMismatch');
  let lastPath,json;
  const read=r=>readPendingValue(r,snapshot,plan.commits.main,()=>{
@@ -38,7 +53,9 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
   if(!rec(v))continue;
   const source=v.source,name=v.name??(r.kind==='itemProperty'?v.abbreviation:undefined);
   if(!text(source)||!text(name))continue;
-  const witness={coordinate,inputFingerprint:r.valueFingerprint,sourceId:r.sourceId,ledgerStatus:l.status,kind:r.kind};
+  const role=projectionRole(r,v);
+  if(role==='foundryProjection')bump(projectionByKind,r.kind);
+  const witness={coordinate,inputFingerprint:r.valueFingerprint,sourceId:r.sourceId,ledgerStatus:l.status,kind:r.kind,role};
   append(identity,key(r.kind,source,name),witness);
   if(r.kind==='spell')append(spellKeys,key(lower(source),lower(name)),witness);
   if(r.kind==='subclass'&&text(v.classSource)&&text(v.className)&&text(v.shortName))append(subclassKeys,key(v.classSource,v.className,source,v.shortName),{...witness,displayName:name});
@@ -47,13 +64,16 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
   const hash=encodeURIComponent(lower(name))+'_'+encodeURIComponent(lower(source));
   append(hashes,key(r.kind,hash),witness);
  }
- let edges=0,verified=0;
- const endpoint=(matches)=>({status:matches.length===1?'physicalIdentityCandidateVerified':matches.length?'identityAmbiguous':'identityMissing',matches});
+ let edges=0,verified=0,projectionAffectedEdges=0,projectionSeparatedEdges=0;
+ const endpoint=(allMatches)=>{
+  const matches=allMatches.filter(m=>m.role!=='foundryProjection'),auxiliaryMatches=allMatches.filter(m=>m.role==='foundryProjection');
+  return {status:matches.length===1?'physicalIdentityCandidateVerified':matches.length?'identityAmbiguous':auxiliaryMatches.length?'projectionOnlyPending':'identityMissing',matches,auxiliaryMatches};
+ };
  const exact=(kind,source,name)=>endpoint(identity.get(key(kind,source,name))||[]);
  const spell=(source,name)=>endpoint(text(source)&&text(name)?spellKeys.get(key(lower(source),lower(name)))||[]:[]);
  function subEndpoint(cs,cn,ss,sn,leaf){
   const matches=subclassKeys.get(key(cs,cn,ss,sn))||[],found=endpoint(matches);
-  if(found.status==='physicalIdentityCandidateVerified'&&(!rec(leaf)||!text(leaf.name)||leaf.name!==matches[0].displayName))found.status='displayNameMismatch';
+  if(found.status==='physicalIdentityCandidateVerified'&&(!rec(leaf)||!text(leaf.name)||leaf.name!==found.matches[0].displayName))found.status='displayNameMismatch';
   return found;
  }
  for(const item of candidates)for(const row of item.records){
@@ -65,6 +85,13 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
   const relations=[];
   function add(relation,claim,result){
    edges++;bump(byRelation,relation);bump(byStatus,result.status);
+   const direct=result.auxiliaryMatches?.length||0,parent=result.parent?.auxiliaryMatches?.length||0;
+   if(direct||parent){
+    projectionAffectedEdges++;bump(projectionByRelation,relation);
+    // A previously ambiguous endpoint now has exactly one rule candidate.
+    // This is role separation, not identity merging or source approval.
+    if(result.status==='physicalIdentityCandidateVerified')projectionSeparatedEdges++;
+   }
    if(result.status==='physicalIdentityCandidateVerified')verified++;
    else bump(pendingByRelation,key(relation,result.status));
    relations.push({relation,claim,...result,semanticClosure:'notEstablished',runtimeEligible:false,executable:false});
@@ -123,6 +150,6 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
  }
  assert(seen.size===candidates.reduce((n,i)=>n+i.rowCount,0)&&edges===Object.values(byStatus).reduce((n,v)=>n+v,0),'functionalMainLookupCoverageMismatch');
  records.sort((a,b)=>cmp(a.coordinate,b.coordinate));
- return seal({schemaVersion:'dnd-upstream-functional-main-lookup-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,edges,physicalCandidatesVerified:verified,physicalCandidatesPending:edges-verified,byCategory,byRelation,byStatus,pendingByRelation,semanticEndpointsResolved:0,grantsEstablished:0},records,scope:'privateMainLookupEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
+ return seal({schemaVersion:'dnd-upstream-functional-main-lookup-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,edges,physicalCandidatesVerified:verified,physicalCandidatesPending:edges-verified,byCategory,byRelation,byStatus,pendingByRelation,projectionByKind,projectionByRelation,projectionAffectedEdges,projectionSeparatedEdges,semanticEndpointsResolved:0,grantsEstablished:0},records,scope:'privateMainLookupEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
 }
 module.exports={buildMainLookupEvidence};
