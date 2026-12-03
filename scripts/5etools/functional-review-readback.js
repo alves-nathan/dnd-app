@@ -147,8 +147,8 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,includeVa
  return {manifest:m,report,dependencies,...(variantOutputs?{variantOutputs}:{}),...(rawDependencies?{rawDependencies}:{}),summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,pending:report.summary,typedDependencies:dependencies.summary,...(rawDependencies?{rawDependencies:rawDependencies.summary}:{}),referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
 }
 function run(args){
- assert(args.length===6||args.length===7,'functionalReadbackUsageInvalid');
- const [mainDir,brewDir,draftPath,selectionPath,dir,out,pendingFile]=args,root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json');
+ assert(args.length===6||args.length===7||args.length===8,'functionalReadbackUsageInvalid');
+ const [mainDir,brewDir,draftPath,selectionPath,dir,out,pendingFile,identityDecisionsFile]=args,root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json');
  const read=p=>JSON.parse(fs.readFileSync(p,'utf8')),draft=read(draftPath),doc=read(selectionPath);
  const main=openSnapshot(mainDir,lock.main.commit,{batchJson:true}),brew=openSnapshot(brewDir,lock.homebrew.commit,{batchJson:true});verifyPinnedInputs(main,brew);
  assert(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===draft.commits.application,'functionalReadbackApplicationCommitMismatch');
@@ -164,11 +164,13 @@ function run(args){
  const {worksheet}=require('./functional-homebrew-review-workflow').prepareReview(brew,inventory,draft,selection);
  const identityReconciliation=require('./functional-identity-reconciliation').buildIdentityReconciliation(plan,r.manifest,{main,homebrew:brew},worksheet);
  const sourceIdentityEvidence=require('./functional-source-identity-evidence').buildSourceIdentityEvidence(brew,inventory,draft,selection,worksheet,plan,identityReconciliation);
- const consultation=pendingFile?require('./functional-pending-consultation').createPendingConsultation(plan,r.manifest,{main,homebrew:brew},identityReconciliation,{file:pendingFile,root}):undefined;
+ const identityReview=require('./functional-identity-reference-review').buildIdentityReferenceReview(plan,r.manifest,{main,homebrew:brew},sourceIdentityEvidence);
+ const identityDisposition=identityDecisionsFile?require('./functional-identity-reference-review').applyIdentityReferenceReview(identityReview,read(identityDecisionsFile)):undefined;
+ const consultation=pendingFile&&pendingFile!=='-'?require('./functional-pending-consultation').createPendingConsultation(plan,r.manifest,{main,homebrew:brew},identityReconciliation,{file:pendingFile,root}):undefined;
  const pendingMaterialization=consultation?.materialization,pendingConsultation=consultation?.summary;
  if(pendingMaterialization)assert(pendingMaterialization.rows===r.report.summary.unpreservedRows,'functionalPendingMaterializationCoverageMismatch');
- require('./functional-homebrew-review-workflow').privateOutput(out,root,{pendingMaterialization,pendingConsultation,inputPlan:plan,pending:r.report,typedDependencies:r.dependencies,rawDependencies:r.rawDependencies,residual,scopeQueue,attribution,neutralSupport,unattributedEvidence,identityReconciliation,sourceIdentityEvidence});
- console.log(JSON.stringify({...r.summary,residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,unattributedEvidence:unattributedEvidence.summary,identityReconciliation:identityReconciliation.summary,sourceIdentityEvidence:sourceIdentityEvidence.summary,pendingMaterialization,pendingConsultation:require('./functional-pending-consultation').publicPendingConsultationSummary(pendingConsultation)}));
+ require('./functional-homebrew-review-workflow').privateOutput(out,root,{pendingMaterialization,pendingConsultation,inputPlan:plan,pending:r.report,typedDependencies:r.dependencies,rawDependencies:r.rawDependencies,residual,scopeQueue,attribution,neutralSupport,unattributedEvidence,identityReconciliation,sourceIdentityEvidence,identityReview,identityDisposition});
+ console.log(JSON.stringify({...r.summary,residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,unattributedEvidence:unattributedEvidence.summary,identityReconciliation:identityReconciliation.summary,sourceIdentityEvidence:sourceIdentityEvidence.summary,identityReview:identityReview.worksheet.summary,...(identityDisposition?{identityDisposition:identityDisposition.summary}:{}),pendingMaterialization,pendingConsultation:require('./functional-pending-consultation').publicPendingConsultationSummary(pendingConsultation)}));
 }
 module.exports={verifyReviewDirectory,buildPendingReport};
 if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalReadbackFailed');process.exitCode=1;}}

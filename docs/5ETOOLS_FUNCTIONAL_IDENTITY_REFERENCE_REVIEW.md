@@ -1,0 +1,10 @@
+# 19A.8i — revisão privada das referências de identidade residual
+
+Base eec9a7f6a109f56f73326204b8a5eb24438af4bf. Quality 47221285984 e fast audit 47221272798 aprovados, duplicado 47221286368 skipped. Última aferição completa 8g.2: 124 identidades pendentes, todas sem raiz selecionada. Sem prova de ausência de referências indiretas.
+
+Novo functional-identity-reference-review.js examina todas as linhas observadas do plano, inclusive pendentes/excluídas; verifica valor físico, snapshot e ledger. Registra ocorrências de campos de fonte, listas/mapas de metadata e slots de fonte explícitos em tags reconhecidas, com coordenada, fingerprint, namespace de origem, caminho e distinção literal/normalizada. Não interpreta defaults, expressões especiais, texto livre ou todas as formas de UID estruturado; ausência de ocorrência não é prova de ausência de dependência. Contagem de ocorrências por candidato, não edges resolvidos; colisões preservadas por selectionId. Reporta markup malformado, tags de referência não interpretadas e limite de profundidade. Worksheet privado com decisões keepPending/retainUnresolvedEvidence; não autoriza identidade, exclusão, alias nem runtime. Testes de colisão, referência explícita, default, alteração física e disposição inválida. Readback CLI existente exporta identityReview; opção adicional de arquivo de decisões reconstrói worksheet dos mesmos inputs e aplica em novo sidecar:
+```sh
+node scripts/5etools/functional-review-readback.js MAIN BREW CORPUS SELECTION REVIEW_DIR NEW_SIDECAR
+node scripts/5etools/functional-review-readback.js MAIN BREW CORPUS SELECTION REVIEW_DIR NEW_SIDECAR - IDENTITY_DECISIONS_JSON
+```
+Usar template do identityReview; caminhos privados novos. CI corpus wave 2 agrupa 8h/8i e ensaia retenção sintética, não aprovação. Testes locais não executados. Próxima 19A.8j: aferir distribuição, investigar canais de referências estruturadas ainda não cobertos e definir decisão de escopo real, sem excluir identidade por ausência de raiz. Gate 19A aberto; 19B não autorizado. Sem merge main, ativação ou payload público.
