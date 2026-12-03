@@ -961,3 +961,8 @@ Ver [5ETOOLS_FUNCTIONAL_MAIN_VARIANT_OUTPUT_EVIDENCE.md](5ETOOLS_FUNCTIONAL_MAIN
 ## Handoff 19A.7x
 
 Ver [5ETOOLS_FUNCTIONAL_LOOKUP_AND_BREW_INDEX_EVIDENCE.md](5ETOOLS_FUNCTIONAL_LOOKUP_AND_BREW_INDEX_EVIDENCE.md). Corpus 7w: 25537 físicos + 508 pares derivados com output único, Brew metadata completo. Partições explícitas de evidência e tratamento estrutural de includes/unlisted conforme gerador. Próxima 19A.7y: endpoint Main vazio, remanescentes Brew e corpus conjunto. Gate 19A aberto.
+
+
+## Handoff 19A.7y
+
+Ver [5ETOOLS_FUNCTIONAL_MAIN_EMPTY_INDEX_SCOPE.md](5ETOOLS_FUNCTIONAL_MAIN_EMPTY_INDEX_SCOPE.md). Evidência do escopo vazio bestiary por metadata otherSources e raízes externas verificadas, sem executar merge. Corpus conjunto 7x/7y wave 2. Próxima 19A.7z: aferir resultados e tratar residuais de atribuição/índices. Gate 19A aberto.

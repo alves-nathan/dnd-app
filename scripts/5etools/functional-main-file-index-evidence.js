@@ -20,7 +20,38 @@ function buildMainFileIndexEvidence(plan,manifest,snapshots,specialistInputs){
  const candidates=specialistInputs.items.filter(i=>i.route==='dependencySupport'&&i.category==='mainFileIndexSupport');
  const rows=new Map(plan.rows.filter(r=>r.origin==='main').map(r=>[coord(r),r])),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),byPath=new Map(),cache=new Map(),seen=new Set();
  for(const r of rows.values()){const list=byPath.get(r.path)||[];list.push(r);byPath.set(r.path,list);}
- const snapshot=snapshots.main,records=[],byFamily={},byStatus={},targetKinds={},pendingByFamily={};
+ const snapshot=snapshots.main,records=[],byFamily={},byStatus={},targetKinds={},pendingByFamily={},emptyScopeByStatus={};
+ // Pinned DataUtil metadata loader appends records with an exact
+ // otherSources.source match. An empty local array may deliberately
+ // declare a view of other files, not an empty materialized collection.
+ function emptyScope(path,contract,indexRow,target){
+  if(contract.family!=='creatures'||target.status!=='targetNoExpectedRoots'||target.presentKinds!==1)return null;
+  const json=snapshot.readJson(path),meta=json?._meta,pairs=meta?.otherSources?.monster;
+  if(!rec(meta)||!rec(pairs)||!Object.keys(pairs).length||!Array.isArray(json.monster)||json.monster.length!==0)return null;
+  const mk=JSON.stringify(['main',path,'_meta',null]),mr=rows.get(mk),ml=ledger.get(mk);
+  if(!mr)return {status:'emptyScopeMetadataPending'};
+  assert(mr.blob===target.blob&&mr.rootArray===false&&mr.index===null&&mr.valueFingerprint===digest(meta)&&ml&&ml.inputFingerprint===mr.valueFingerprint&&ml.sourceId===mr.sourceId,'functionalMainFileIndexTargetMismatch');
+  const declarations=[],index=snapshot.readJson(indexRow.path);
+  let valid=true,rawMatches=0;
+  for(const [source,findWith] of Object.entries(pairs)){
+   if(typeof findWith!=='string'||findWith!==indexRow.kind||!rec(index)||!Object.hasOwn(index,source)){valid=false;continue;}
+   const file=index[source],ik=JSON.stringify(['main',indexRow.path,source,null]),ir=rows.get(ik),il=ledger.get(ik);
+   if(!ir||typeof file!=='string'||!file.startsWith(contract.prefix)||!file.endsWith('.json')||file.includes('/')||file.includes(String.fromCharCode(92))){valid=false;continue;}
+   assert(ir.blob===snapshot.files.get(indexRow.path)&&ir.rootArray===false&&ir.index===null&&ir.valueFingerprint===digest(file)&&il&&il.inputFingerprint===ir.valueFingerprint&&il.sourceId===ir.sourceId,'functionalMainFileIndexTargetMismatch');
+   const sourcePath=indexRow.path.slice(0,indexRow.path.lastIndexOf('/')+1)+file;
+   if(sourcePath===path){valid=false;continue;}
+   const sourceTarget=targetEvidence(sourcePath,contract);
+   if(sourceTarget.status!=='physicalEndpointVerified'){valid=false;continue;}
+   const sourceJson=snapshot.readJson(sourcePath);
+   const matches=sourceTarget.observations.filter(o=>{
+    const raw=sourceJson.monster[JSON.parse(o.coordinate)[3]];
+    return rec(raw)&&Array.isArray(raw.otherSources)&&raw.otherSources.some(s=>rec(s)&&s.source===findWith);
+   });
+   rawMatches+=matches.length;
+   declarations.push({source,findWith,indexCoordinate:ik,indexInputFingerprint:ir.valueFingerprint,targetPath:sourcePath,targetBlob:sourceTarget.blob,targetRootCount:sourceTarget.expectedRoots,matches});
+  }
+  return {status:valid&&rawMatches>0?'otherSourcesDeclarationVerified':'emptyScopeEndpointPending',metadataCoordinate:mk,metadataFingerprint:mr.valueFingerprint,declarations,rawMatches,collectionMaterialized:false,copyTransformsExecuted:0};
+ }
  function targetEvidence(path,contract){
   const cacheKey=JSON.stringify([path,contract.family]);
   if(cache.has(cacheKey))return cache.get(cacheKey);
@@ -54,7 +85,9 @@ function buildMainFileIndexEvidence(plan,manifest,snapshots,specialistInputs){
   assert(value===row.value&&typeof value==='string'&&value.startsWith(contract.prefix)&&value.endsWith('.json')&&value.length>contract.prefix.length+5&&!value.includes('/')&&!value.includes(String.fromCharCode(92)),'functionalMainFileIndexDeclarationMismatch');
   seen.add(row.coordinate);
   const target=targetEvidence(row.path.slice(0,row.path.lastIndexOf('/')+1)+value,contract);
-  records.push({coordinate:row.coordinate,inputFingerprint:row.inputFingerprint,workId:item.workId,workFingerprint:item.fingerprint,indexKey:r.kind,family:contract.family,relation:'fileIndex',target,ownership:'notEstablished',semanticClosure:'notEstablished',runtimeEligible:false,executable:false});
+  const scope=emptyScope(target.path,contract,r,target);
+  if(scope)bump(emptyScopeByStatus,scope.status);
+  records.push({coordinate:row.coordinate,inputFingerprint:row.inputFingerprint,workId:item.workId,workFingerprint:item.fingerprint,indexKey:r.kind,family:contract.family,relation:'fileIndex',target,...(scope?{emptyScope:scope}:{}),ownership:'notEstablished',semanticClosure:'notEstablished',runtimeEligible:false,executable:false});
   bump(byFamily,contract.family);bump(byStatus,target.status);
   if(target.status!=='physicalEndpointVerified')bump(pendingByFamily,JSON.stringify([contract.family,target.status,target.presentKinds>0?'expectedKindPresent':'expectedKindAbsent']));
  }
@@ -63,6 +96,6 @@ function buildMainFileIndexEvidence(plan,manifest,snapshots,specialistInputs){
  assert(seen.size===expected,'functionalMainFileIndexCoverageMismatch');
  records.sort((a,b)=>a.coordinate<b.coordinate?-1:a.coordinate>b.coordinate?1:0);
  const verified=byStatus.physicalEndpointVerified||0;
- return seal({schemaVersion:'dnd-upstream-functional-main-file-index-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,physicalEndpointsVerified:verified,physicalEndpointsPending:seen.size-verified,uniqueTargets:cache.size,byFamily,byStatus,targetKinds,pendingByFamily,semanticEndpointsResolved:0},records,scope:'privateFileIndexEndpointEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
+ return seal({schemaVersion:'dnd-upstream-functional-main-file-index-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,physicalEndpointsVerified:verified,physicalEndpointsPending:seen.size-verified,uniqueTargets:new Set(records.map(r=>r.target.path)).size,byFamily,byStatus,targetKinds,pendingByFamily,emptyScopeByStatus,indexEvidenceVerified:verified+(emptyScopeByStatus.otherSourcesDeclarationVerified||0),indexEvidencePending:seen.size-verified-(emptyScopeByStatus.otherSourcesDeclarationVerified||0),semanticEndpointsResolved:0},records,scope:'privateFileIndexEndpointEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
 }
 module.exports={buildMainFileIndexEvidence};

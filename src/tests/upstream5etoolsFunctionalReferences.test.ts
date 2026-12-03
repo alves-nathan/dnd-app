@@ -1217,3 +1217,25 @@ test('binds a derived Main redirect to exact template/base output provenance, wi
  expect(()=>bindVariantOutputs(plan,manifest,{...index,records:[]})).toThrow('functionalVariantOutputBindingMismatch');
  expect(()=>buildVariantOutputIndex(plan,manifest,[{...pack,items:[{...item,name:'Tampered'}]}])).toThrow('functionalVariantOutputBindingMismatch');
 });
+
+
+test('verifies empty Main bestiary scope through exact otherSources declarations without materialization',()=>{
+ const {createAttributionDispositionSession}=require('../../scripts/5etools/functional-attribution-disposition');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40),index='data/bestiary/index.json',empty='data/bestiary/bestiary-empty.json',target='data/bestiary/bestiary-target.json';
+ const meta={otherSources:{monster:{TARGET:'EMPTY'}}},value={name:'Private fixture creature',source:'TARGET',otherSources:[{source:'EMPTY'}],_copy:{name:'Other',source:'TARGET'}};
+ const base={...plan.rows[8],blob,attribution:'unattributed'};
+ const idx=(kind:string,v:string)=>({...base,path:index,kind,lane:'supportValue',valueFingerprint:digest(v)});
+ const extra=[idx('EMPTY','bestiary-empty.json'),idx('TARGET','bestiary-target.json'),{...base,path:empty,kind:'_meta',lane:'supportMetadata',valueFingerprint:digest(meta)},{...plan.rows[4],path:target,blob,kind:'monster',sourceId:JSON.stringify(['main','TARGET']),disposition:'sourcePending',valueFingerprint:digest(value)}];
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...extra]},next={...extended,fingerprint:digest(extended)};
+ const manifest=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)).manifest;
+ const data:Record<string,any>={[index]:{EMPTY:'bestiary-empty.json',TARGET:'bestiary-target.json'},[empty]:{_meta:meta,monster:[]},[target]:{monster:[value]},'data/reference-fixture.json':{_meta:{sources:['Fixture']}}};
+ const main={commit:commits.main,files:new Map(Object.keys(data).map(p=>[p,p==='data/reference-fixture.json'?'d'.repeat(40):blob] as [string,string])),readJson:(p:string)=>data[p]};
+ const session=createAttributionDispositionSession(next,manifest,{main}),doc={...session.templates.neutral,decisions:session.templates.neutral.decisions.map((d:any)=>({...d,disposition:'requireDependencySupport',reviewer:'fixture',reason:'verify empty scope'}))};
+ const result=session.prepareMainFileIndexEvidence(doc).mainFileIndexEvidence;
+ expect(result.summary).toMatchObject({rows:2,physicalEndpointsVerified:1,physicalEndpointsPending:1,indexEvidenceVerified:2,indexEvidencePending:0,emptyScopeByStatus:{otherSourcesDeclarationVerified:1},semanticEndpointsResolved:0});
+ expect(result.records.find((r:any)=>r.indexKey==='EMPTY')).toMatchObject({target:{status:'targetNoExpectedRoots',expectedRoots:0},emptyScope:{status:'otherSourcesDeclarationVerified',rawMatches:1,collectionMaterialized:false,copyTransformsExecuted:0,declarations:[{matches:[{inputFingerprint:digest(value)}]}]},runtimeEligible:false});
+ expect(JSON.stringify(result.summary)).not.toContain('Private fixture creature');
+ expect(session.prepareMainFileIndexEvidence(doc).mainFileIndexEvidence).toEqual(result);
+ data[target].monster[0]={...value,otherSources:[]};
+ expect(()=>session.prepareMainFileIndexEvidence(doc)).toThrow('functionalMainFileIndexTargetMismatch');
+});
