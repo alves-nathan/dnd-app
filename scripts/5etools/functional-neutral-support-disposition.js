@@ -154,7 +154,7 @@ function applyVerifiedWorksheet(worksheet,doc){
 }
 function run(args){
  const [mode,mainDir,brewDir,draftPath,selectionPath,dir,...rest]=args;
- assert(['prepare','prepare-batches','prepare-residual','prepare-residual-decisions','prepare-attribution'].includes(mode)&&rest.length===1||['apply','apply-batches','apply-residual','assess-attribution','plan-attribution-work','prepare-specialist-inputs','verify-main-file-index','verify-main-metadata','verify-brew-index'].includes(mode)&&rest.length===3,'functionalNeutralDispositionUsageInvalid');
+ assert(['prepare','prepare-batches','prepare-residual','prepare-residual-decisions','prepare-attribution'].includes(mode)&&rest.length===1||['apply','apply-batches','apply-residual','assess-attribution','plan-attribution-work','prepare-specialist-inputs','verify-main-file-index','verify-main-metadata','verify-brew-index','verify-brew-shared-declarations'].includes(mode)&&rest.length===3,'functionalNeutralDispositionUsageInvalid');
  const root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json'),read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
  const {openSnapshot,buildInventory}=require('./inventory'),{verifyPinnedInputs}=require('./functional-corpus'),{buildFunctionalInputPlan}=require('./functional-input-plan'),{verifyReviewDirectory}=require('./functional-review-readback'),{privateOutput}=require('./functional-homebrew-review-workflow');
  const main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);verifyPinnedInputs(main,brew);
@@ -165,6 +165,10 @@ function run(args){
  if(mode==='prepare-attribution'){
   const session=require('./functional-attribution-disposition').createAttributionDispositionSession(plan,manifest,snapshots),bundle=session.prepareReviewBundle();
   privateOutput(rest[0],root,bundle);console.log(JSON.stringify({neutral:bundle.neutral.proposal.summary,residual:bundle.residual.review.summary}));
+ }else if(mode==='verify-brew-shared-declarations'){
+  const session=require('./functional-attribution-disposition').createAttributionDispositionSession(plan,manifest,snapshots);
+  const result=session.prepareBrewSharedDeclarationEvidence(rest[0]==='-'?undefined:read(rest[0]),rest[1]==='-'?undefined:read(rest[1]));
+  privateOutput(rest[2],root,result.brewSharedDeclarationEvidence);console.log(JSON.stringify(result.brewSharedDeclarationEvidence.summary));
  }else if(mode==='verify-brew-index'){
   const session=require('./functional-attribution-disposition').createAttributionDispositionSession(plan,manifest,snapshots);
   const result=session.prepareBrewIndexEvidence(rest[0]==='-'?undefined:read(rest[0]),rest[1]==='-'?undefined:read(rest[1]));

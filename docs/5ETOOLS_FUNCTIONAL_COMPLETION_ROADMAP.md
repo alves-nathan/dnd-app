@@ -911,3 +911,8 @@ Ver [5ETOOLS_FUNCTIONAL_MAIN_METADATA_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_MAIN_META
 ## Handoff 19A.7n
 
 Ver [5ETOOLS_FUNCTIONAL_BREW_INDEX_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_BREW_INDEX_ENDPOINTS.md). Verificação dos índices Brew de fonte/propriedade, com correspondência exata de declaração e cobertura física. Próxima 19A.7o: aferir Brew e tratar as pendências de índices Main e declarações compartilhadas Brew. Gate 19A aberto.
+
+
+## Handoff 19A.7o
+
+Ver [5ETOOLS_FUNCTIONAL_SHARED_DECLARATION_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_SHARED_DECLARATION_ENDPOINTS.md). Contratos Main fluff e diagnósticos de pendência por família/kind; verificação inversa das declarações compartilhadas Brew; auditoria conjunta 7n/7o. Próxima 19A.7p: aferir endpoints, tratar divergências comprovadas e verificar lookup/tag/access Main. Gate 19A aberto.

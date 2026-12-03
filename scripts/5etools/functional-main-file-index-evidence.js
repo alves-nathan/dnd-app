@@ -20,18 +20,19 @@ function buildMainFileIndexEvidence(plan,manifest,snapshots,specialistInputs){
  const candidates=specialistInputs.items.filter(i=>i.route==='dependencySupport'&&i.category==='mainFileIndexSupport');
  const rows=new Map(plan.rows.filter(r=>r.origin==='main').map(r=>[coord(r),r])),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),byPath=new Map(),cache=new Map(),seen=new Set();
  for(const r of rows.values()){const list=byPath.get(r.path)||[];list.push(r);byPath.set(r.path,list);}
- const snapshot=snapshots.main,records=[],byFamily={},byStatus={},targetKinds={};
+ const snapshot=snapshots.main,records=[],byFamily={},byStatus={},targetKinds={},pendingByFamily={};
  function targetEvidence(path,contract){
   const cacheKey=JSON.stringify([path,contract.family]);
   if(cache.has(cacheKey))return cache.get(cacheKey);
   const blob=snapshot.files.get(path);
   if(!blob){const result={path,status:'targetMissing',blob:null,observations:[]};cache.set(cacheKey,result);return result;}
   const json=snapshot.readJson(path),observations=[];
-  let expected=0,missing=0,wrongShape=false;
+  let expected=0,missing=0,wrongShape=false,presentKinds=0;
   const observed=byPath.get(path)||[];
   const relevant=observed.filter(r=>contract.kinds.includes(r.kind));
   for(const kind of contract.kinds){
    if(!rec(json)||!Object.hasOwn(json,kind))continue;
+   presentKinds++;
    if(!Array.isArray(json[kind])){wrongShape=true;continue;}
    expected+=json[kind].length;
    for(let index=0;index<json[kind].length;index++){
@@ -43,7 +44,7 @@ function buildMainFileIndexEvidence(plan,manifest,snapshots,specialistInputs){
   }
   assert(relevant.length===observations.length,'functionalMainFileIndexTargetMismatch');
   const status=wrongShape?'targetShapeUnsupported':!expected?'targetNoExpectedRoots':missing?'targetPlanCoverageMissing':'physicalEndpointVerified';
-  const result={path,blob,status,expectedRoots:expected,missingRoots:missing,observations};cache.set(cacheKey,result);return result;
+  const result={path,blob,status,expectedRoots:expected,missingRoots:missing,presentKinds,observations};cache.set(cacheKey,result);return result;
  }
  if(candidates.length)assert(snapshot?.commit===plan.commits.main,'functionalMainFileIndexSnapshotMismatch');
  for(const item of candidates)for(const row of item.records){
@@ -55,12 +56,13 @@ function buildMainFileIndexEvidence(plan,manifest,snapshots,specialistInputs){
   const target=targetEvidence(row.path.slice(0,row.path.lastIndexOf('/')+1)+value,contract);
   records.push({coordinate:row.coordinate,inputFingerprint:row.inputFingerprint,workId:item.workId,workFingerprint:item.fingerprint,indexKey:r.kind,family:contract.family,relation:'fileIndex',target,ownership:'notEstablished',semanticClosure:'notEstablished',runtimeEligible:false,executable:false});
   bump(byFamily,contract.family);bump(byStatus,target.status);
+  if(target.status!=='physicalEndpointVerified')bump(pendingByFamily,JSON.stringify([contract.family,target.status,target.presentKinds>0?'expectedKindPresent':'expectedKindAbsent']));
  }
  for(const target of cache.values())for(const o of target.observations)bump(targetKinds,o.kind);
  const expected=candidates.reduce((n,i)=>n+i.rowCount,0);
  assert(seen.size===expected,'functionalMainFileIndexCoverageMismatch');
  records.sort((a,b)=>a.coordinate<b.coordinate?-1:a.coordinate>b.coordinate?1:0);
  const verified=byStatus.physicalEndpointVerified||0;
- return seal({schemaVersion:'dnd-upstream-functional-main-file-index-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,physicalEndpointsVerified:verified,physicalEndpointsPending:seen.size-verified,uniqueTargets:cache.size,byFamily,byStatus,targetKinds,semanticEndpointsResolved:0},records,scope:'privateFileIndexEndpointEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
+ return seal({schemaVersion:'dnd-upstream-functional-main-file-index-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,physicalEndpointsVerified:verified,physicalEndpointsPending:seen.size-verified,uniqueTargets:cache.size,byFamily,byStatus,targetKinds,pendingByFamily,semanticEndpointsResolved:0},records,scope:'privateFileIndexEndpointEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
 }
 module.exports={buildMainFileIndexEvidence};

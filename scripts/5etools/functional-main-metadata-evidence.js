@@ -11,13 +11,15 @@ const bump=(o,k,n=1)=>o[k]=(o[k]||0)+n;
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const indexContracts=new Map([
  ['monster',{path:'data/bestiary/index.json',prefix:'bestiary-'}],
+ ['monsterFluff',{path:'data/bestiary/fluff-index.json',prefix:'fluff-bestiary-'}],
+ ['subclassFluff',{path:'data/class/fluff-index.json',prefix:'fluff-class-'}],
  ...['class','subclass','classFeature','subclassFeature'].map(k=>[k,{path:'data/class/index.json',prefix:'class-'}])
 ]);
 function buildMainMetadataEvidence(plan,manifest,snapshots,specialistInputs){
  assert(specialistInputs.bindings.inputPlan===plan.fingerprint&&specialistInputs.bindings.manifest===manifest.fingerprint,'functionalMainMetadataBindingMismatch');
  const candidates=specialistInputs.items.filter(i=>i.route==='dependencySupport'&&i.category==='mainFileMetadataSupport');
  const snapshot=snapshots.main,rows=new Map(plan.rows.filter(r=>r.origin==='main').map(r=>[coord(r),r])),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l]));
- const countsByPathKind=new Map(),scopeCache=new Map(),indexCache=new Map(),records=[],seen=new Set(),byRelation={},byStatus={},byKind={};
+ const countsByPathKind=new Map(),scopeCache=new Map(),indexCache=new Map(),records=[],seen=new Set(),byRelation={},byStatus={},byKind={},pendingByKind={};
  let declarations=0,verified=0,copyOccurrences=0;
  if(candidates.length)assert(snapshot?.commit===plan.commits.main,'functionalMainMetadataSnapshotMismatch');
  for(const r of rows.values()){const key=JSON.stringify([r.path,r.kind]);bumpMap(countsByPathKind,key);}
@@ -80,6 +82,7 @@ function buildMainMetadataEvidence(plan,manifest,snapshots,specialistInputs){
   function add(relation,kind,status,details){
    declarations++;bump(byRelation,relation);bump(byKind,kind);bump(byStatus,status);
    if(status==='physicalScopeVerified')verified++;
+   else bump(pendingByKind,JSON.stringify([relation,kind,status]));
    relations.push({relation,kind,status,...details,semanticClosure:'notEstablished',runtimeEligible:false,executable:false});
   }
   for(const [kind,keys] of Object.entries(value.dependencies||{}))for(const key of keys){const endpoint=indexed(kind,key);add('dependency',kind,endpoint.status,{endpoint});}
@@ -92,6 +95,6 @@ function buildMainMetadataEvidence(plan,manifest,snapshots,specialistInputs){
  }
  assert(seen.size===candidates.reduce((n,i)=>n+i.rowCount,0)&&declarations===Object.values(byStatus).reduce((n,v)=>n+v,0),'functionalMainMetadataCoverageMismatch');
  records.sort((a,b)=>cmp(a.coordinate,b.coordinate));
- return seal({schemaVersion:'dnd-upstream-functional-main-metadata-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,declarations,physicalScopesVerified:verified,physicalScopesPending:declarations-verified,copyOccurrences,uniqueScopes:scopeCache.size,byRelation,byKind,byStatus,semanticEndpointsResolved:0,copyTransformsExecuted:0},records,scope:'privateMainMetadataEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
+ return seal({schemaVersion:'dnd-upstream-functional-main-metadata-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,declarations,physicalScopesVerified:verified,physicalScopesPending:declarations-verified,copyOccurrences,uniqueScopes:scopeCache.size,byRelation,byKind,byStatus,pendingByKind,semanticEndpointsResolved:0,copyTransformsExecuted:0},records,scope:'privateMainMetadataEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
 }
 module.exports={buildMainMetadataEvidence};

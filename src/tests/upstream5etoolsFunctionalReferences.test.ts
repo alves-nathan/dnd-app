@@ -1028,8 +1028,33 @@ test('verifies Brew index source declarations and exact property coverage withou
  expect(JSON.stringify(result.summary)).not.toContain(file);
  expect(JSON.stringify(result)).not.toContain('Private spell');
  expect(session.prepareBrewIndexEvidence(doc).brewIndexEvidence).toEqual(result);
+ expect(session.prepareBrewSharedDeclarationEvidence().brewSharedDeclarationEvidence.summary.rows).toBe(0);
+ const shared=session.prepareBrewSharedDeclarationEvidence(doc).brewSharedDeclarationEvidence;
+ expect(shared).toMatchObject({summary:{rows:1,declarations:3,physicalDeclarationsVerified:1,physicalDeclarationsPending:2,byStatus:{physicalSharedDeclarationVerified:1,localDeclarationAmbiguous:2},semanticEndpointsResolved:0},ownership:'notEstablished',runtimeEligible:false});
+ expect(JSON.stringify(shared.summary)).not.toContain(file);
+ expect(session.prepareBrewSharedDeclarationEvidence(doc).brewSharedDeclarationEvidence).toEqual(shared);
+ data[sourceIndex].FIX='spell/changed.json';
+ expect(()=>session.prepareBrewSharedDeclarationEvidence(doc)).toThrow('functionalBrewSharedIndexMismatch');
+ data[sourceIndex].FIX=file;
  data[file].spell.push({name:'Unobserved'});
  expect(session.prepareBrewIndexEvidence(doc).brewIndexEvidence.summary.byStatus.targetPlanCoverageMissing).toBe(1);
  data[file].spell[0]={name:'Tampered'};
  expect(()=>session.prepareBrewIndexEvidence(doc)).toThrow('functionalBrewIndexTargetMismatch');
+});
+
+
+test('verifies exact Main fluff dependency index and keeps empty targets explicit',()=>{
+ const {createAttributionDispositionSession}=require('../../scripts/5etools/functional-attribution-disposition');
+ const {plan,inputs}=fixture(),blob='e'.repeat(40),index='data/bestiary/fluff-index.json',local='data/bestiary/fluff-bestiary-fixture.json',target='data/bestiary/fluff-bestiary-target.json',empty='data/bestiary/fluff-bestiary-empty.json';
+ const meta={dependencies:{monsterFluff:['TARGET']}},value={name:'Fixture fluff',source:'TARGET'},base={...plan.rows[8],blob,attribution:'unattributed'};
+ const idx=(kind:string,v:string)=>({...base,path:index,kind,lane:'supportValue',valueFingerprint:digest(v)});
+ const extra=[{...base,path:local,valueFingerprint:digest(meta)},idx('TARGET','fluff-bestiary-target.json'),idx('EMPTY','fluff-bestiary-empty.json'),{...plan.rows[4],path:target,blob,kind:'monsterFluff',sourceId:JSON.stringify(['main','TARGET']),disposition:'sourcePending',valueFingerprint:digest(value)}];
+ const {fingerprint,...body}=plan,extended={...body,rows:[...body.rows,...extra]},next={...extended,fingerprint:digest(extended)};
+ const manifest=assembleReviewConversion(next,[],stageImportV3,buildReferencePacks(next,inputs)).manifest;
+ const data:Record<string,any>={[index]:{TARGET:'fluff-bestiary-target.json',EMPTY:'fluff-bestiary-empty.json'},[local]:{_meta:meta},[target]:{monsterFluff:[value]},[empty]:{monsterFluff:[]},'data/reference-fixture.json':{_meta:{sources:['Fixture']}}};
+ const main={commit:commits.main,files:new Map(Object.keys(data).map(p=>[p,p==='data/reference-fixture.json'?'d'.repeat(40):blob] as [string,string])),readJson:(p:string)=>data[p]};
+ const session=createAttributionDispositionSession(next,manifest,{main}),template=session.templates.neutral;
+ const doc={...template,decisions:template.decisions.map((d:any)=>({...d,disposition:'requireDependencySupport',reviewer:'fixture',reason:'verify fluff index'}))};
+ expect(session.prepareMainMetadataEvidence(doc).mainMetadataEvidence.summary).toMatchObject({rows:1,declarations:1,physicalScopesVerified:1,physicalScopesPending:0,semanticEndpointsResolved:0});
+ expect(session.prepareMainFileIndexEvidence(doc).mainFileIndexEvidence.summary).toMatchObject({rows:2,physicalEndpointsVerified:1,physicalEndpointsPending:1,pendingByFamily:{'["creatureFluff","targetNoExpectedRoots","expectedKindPresent"]':1}});
 });
