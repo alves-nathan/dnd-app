@@ -996,3 +996,8 @@ Ver [5ETOOLS_FUNCTIONAL_SPECIALIST_OBLIGATIONS.md](5ETOOLS_FUNCTIONAL_SPECIALIST
 ## Handoff 19A.8e
 
 Ver [5ETOOLS_FUNCTIONAL_LINKED_LOOT_NAME_EVIDENCE.md](5ETOOLS_FUNCTIONAL_LINKED_LOOT_NAME_EVIDENCE.md). Diagnóstico dos 29 nomes de loot com bônus em sufixo e witness restrito de prefixo classic, sem alias automático. Corpus conjunto 8d/8e wave 2. Próxima 19A.8f: aferir e organizar fechamento por blockers. Gate 19A aberto.
+
+
+## Handoff 19A.8f
+
+Ver [5ETOOLS_FUNCTIONAL_CLOSURE_PLAN.md](5ETOOLS_FUNCTIONAL_CLOSURE_PLAN.md). Corpus 8e confirma 29 nomes/30 edges com prefix witness, alias não estabelecido. Plano de fechamento distingue pacotes de linhas, decisões de fonte e contratos por gate; ensaio continua sintético. Próxima 19A.8g: pacotes privados executáveis e decisões explícitas de identidade/escopo. Gate 19A aberto.
