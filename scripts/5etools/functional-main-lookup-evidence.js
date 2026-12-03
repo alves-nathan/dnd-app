@@ -5,6 +5,7 @@ const {digest}=require('./integrated-review');
 const {readPendingValue}=require('./functional-pending-materialization');
 const {classifyNeutralSupport}=require('./functional-neutral-support-evidence');
 const {specificVariantIdentity}=require('./functional-main-variant-hash-evidence');
+const {bindVariantOutputs}=require('./functional-main-variant-output-evidence');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const seal=b=>({...b,fingerprint:digest(b)});
 const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
@@ -45,8 +46,9 @@ const mergedRaceName=(base,name)=>{
  const bracket=/^(.*?)(\(.*?\))$/i.exec(base);
  return bracket?`${bracket[1]}(${bracket[2].slice(1,-1)}; ${name})`:`${base} (${name})`;
 };
-function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
+function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs,variantOutputIndex){
  assert(specialistInputs.bindings.inputPlan===plan.fingerprint&&specialistInputs.bindings.manifest===manifest.fingerprint,'functionalMainLookupBindingMismatch');
+ const findOutputs=bindVariantOutputs(plan,manifest,variantOutputIndex);
  const candidates=specialistInputs.items.filter(i=>i.route==='dependencySupport'&&categories.has(i.category));
  const snapshot=snapshots.main,rows=new Map(),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),identity=new Map(),spellKeys=new Map(),subclassKeys=new Map(),subraceKeys=new Map(),hashes=new Map(),records=[],seen=new Set(),byCategory={},byRelation={},byStatus={},pendingByRelation={},projectionByKind={},projectionByRelation={},redirectByPage={},redirectPendingByPage={},derivedHashes=new Map(),baseItems=[],variantTemplates=[];
  if(candidates.length)assert(snapshot?.commit===plan.commits.main,'functionalMainLookupSnapshotMismatch');
@@ -89,9 +91,9 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
  // Preserve every pair, including collisions; no generated item is emitted.
  for(const base of baseItems)for(const variant of variantTemplates){
   const id=specificVariantIdentity(base.value,variant.value);
-  if(id)append(derivedHashes,nameSourceHash(id.name,id.source),{base:base.witness,template:variant.witness});
+  if(id)append(derivedHashes,nameSourceHash(id.name,id.source),{base:base.witness,template:variant.witness,name:id.name,source:id.source,baseName:base.value.name,baseSource:base.value.source});
  }
- let edges=0,verified=0,projectionAffectedEdges=0,projectionSeparatedEdges=0,derivedRedirectCandidates=0,derivedRedirectUnique=0,derivedRedirectAmbiguous=0;
+ let edges=0,verified=0,projectionAffectedEdges=0,projectionSeparatedEdges=0,derivedRedirectCandidates=0,derivedRedirectUnique=0,derivedRedirectAmbiguous=0,derivedOutputByStatus={};
  const endpoint=(allMatches)=>{
   const matches=allMatches.filter(m=>m.role!=='foundryProjection'),auxiliaryMatches=allMatches.filter(m=>m.role==='foundryProjection');
   return {status:matches.length===1?'physicalIdentityCandidateVerified':matches.length?'identityAmbiguous':auxiliaryMatches.length?'projectionOnlyPending':'identityMissing',matches,auxiliaryMatches};
@@ -183,6 +185,10 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
       result.derivedMatches=derivedMatches;
       derivedRedirectCandidates++;
       if(derivedMatches.length===1)derivedRedirectUnique++;else derivedRedirectAmbiguous++;
+      const outputs=findOutputs?derivedMatches.flatMap(pair=>findOutputs(pair,hash)):[];
+      const outputStatus=!findOutputs?'readbackNotProvided':derivedMatches.length!==1?'pairAmbiguous':outputs.length>1?'outputAmbiguous':outputs.length===1?'reviewOutputVerified':'outputNotMatched';
+      result.derivedOutputEvidence={status:outputStatus,outputs};
+      bump(derivedOutputByStatus,outputStatus);
       // A derived match is not a physical endpoint. Even a single pair
       // stays pending materialization and review; direct collisions remain visible.
       if(result.status==='identityMissing'||result.status==='projectionOnlyPending')result.status=derivedMatches.length===1?'derivedIdentityPending':'derivedIdentityAmbiguous';
@@ -198,8 +204,8 @@ function buildMainLookupEvidence(plan,manifest,snapshots,specialistInputs){
   }
   records.push({coordinate:row.coordinate,inputFingerprint:row.inputFingerprint,workId:item.workId,workFingerprint:item.fingerprint,category:item.category,relations,ownership:'notEstablished',runtimeEligible:false,executable:false});
  }
- assert(seen.size===candidates.reduce((n,i)=>n+i.rowCount,0)&&edges===Object.values(byStatus).reduce((n,v)=>n+v,0)&&derivedRedirectCandidates===derivedRedirectUnique+derivedRedirectAmbiguous,'functionalMainLookupCoverageMismatch');
+ assert(seen.size===candidates.reduce((n,i)=>n+i.rowCount,0)&&edges===Object.values(byStatus).reduce((n,v)=>n+v,0)&&derivedRedirectCandidates===derivedRedirectUnique+derivedRedirectAmbiguous&&derivedRedirectCandidates===Object.values(derivedOutputByStatus).reduce((n,v)=>n+v,0),'functionalMainLookupCoverageMismatch');
  records.sort((a,b)=>cmp(a.coordinate,b.coordinate));
- return seal({schemaVersion:'dnd-upstream-functional-main-lookup-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint},summary:{rows:seen.size,edges,physicalCandidatesVerified:verified,physicalCandidatesPending:edges-verified,byCategory,byRelation,byStatus,pendingByRelation,projectionByKind,projectionByRelation,redirectByPage,redirectPendingByPage,derivedRedirectCandidates,derivedRedirectUnique,derivedRedirectAmbiguous,projectionAffectedEdges,projectionSeparatedEdges,semanticEndpointsResolved:0,grantsEstablished:0},records,scope:'privateMainLookupEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
+ return seal({schemaVersion:'dnd-upstream-functional-main-lookup-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:specialistInputs.fingerprint,...(variantOutputIndex?{variantOutputs:variantOutputIndex.fingerprint}:{})},summary:{rows:seen.size,edges,physicalCandidatesVerified:verified,physicalCandidatesPending:edges-verified,byCategory,byRelation,byStatus,pendingByRelation,projectionByKind,projectionByRelation,redirectByPage,redirectPendingByPage,derivedRedirectCandidates,derivedRedirectUnique,derivedRedirectAmbiguous,derivedOutputByStatus,projectionAffectedEdges,projectionSeparatedEdges,semanticEndpointsResolved:0,grantsEstablished:0},records,scope:'privateMainLookupEvidenceOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
 }
 module.exports={buildMainLookupEvidence};

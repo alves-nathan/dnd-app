@@ -43,7 +43,7 @@ function buildPendingReport(manifest){
   undecidedOrExcluded:[...sourceDecisions.values()].sort((a,b)=>cmp(a.sourceId,b.sourceId)),summary:{pendingRows,unpreservedRows,auxiliaryPreserved,byOwner:owners},complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};
 }
-function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots}={}){
+function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,includeVariantOutputs=false}={}){
  const stat=fs.lstatSync(dir);assert(stat.isDirectory()&&!stat.isSymbolicLink(),'functionalReadbackDirectoryInvalid');
  const {fingerprint:pf,...pb}=plan;
  assert(plan.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&plan.scope==='privateConversionInputs'&&plan.executable===false&&digest(pb)===pf,'functionalReadbackPlanInvalid');
@@ -143,7 +143,8 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots}={}){
  const report=buildPendingReport(m);
  const dependencies=require('./functional-typed-dependencies').buildTypedDependencyReport(m,canonicalPacks);
  const rawDependencies=snapshots?require('./functional-raw-dependencies').buildRawDependencyReport(plan,m,canonicalPacks,snapshots,references):undefined;
- return {manifest:m,report,dependencies,...(rawDependencies?{rawDependencies}:{}),summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,pending:report.summary,typedDependencies:dependencies.summary,...(rawDependencies?{rawDependencies:rawDependencies.summary}:{}),referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
+ const variantOutputs=includeVariantOutputs?require('./functional-main-variant-output-evidence').buildVariantOutputIndex(plan,m,canonicalPacks):undefined;
+ return {manifest:m,report,dependencies,...(variantOutputs?{variantOutputs}:{}),...(rawDependencies?{rawDependencies}:{}),summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,pending:report.summary,typedDependencies:dependencies.summary,...(rawDependencies?{rawDependencies:rawDependencies.summary}:{}),referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
 }
 function run(args){
  assert(args.length===6||args.length===7,'functionalReadbackUsageInvalid');

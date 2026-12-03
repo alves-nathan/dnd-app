@@ -127,9 +127,9 @@ function createAttributionDispositionSession(plan,manifest,snapshots,neutralEvid
   const brewSharedDeclarationEvidence=require('./functional-brew-shared-declaration-evidence').buildBrewSharedDeclarationEvidence(plan,manifest,snapshots,result.specialistInputs);
   return {...result,brewSharedDeclarationEvidence};
  }
- function prepareMainLookupEvidence(neutralDoc,residualDoc){
+ function prepareMainLookupEvidence(neutralDoc,residualDoc,variantOutputs){
   const result=prepareSpecialistInputs(neutralDoc,residualDoc);
-  const mainLookupEvidence=require('./functional-main-lookup-evidence').buildMainLookupEvidence(plan,manifest,snapshots,result.specialistInputs);
+  const mainLookupEvidence=require('./functional-main-lookup-evidence').buildMainLookupEvidence(plan,manifest,snapshots,result.specialistInputs,variantOutputs);
   return {...result,mainLookupEvidence};
  }
  function prepareMainNavigationEvidence(neutralDoc,residualDoc){

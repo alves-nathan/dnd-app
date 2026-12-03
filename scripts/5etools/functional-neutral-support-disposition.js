@@ -161,7 +161,7 @@ function run(args){
  const draft=read(draftPath),doc=read(selectionPath);
  assert(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===draft.commits.application,'functionalNeutralDispositionApplicationCommitMismatch');
  execFileSync('git',['-C',root,'diff','--quiet','HEAD','--'],{stdio:'ignore'});
- const plan=buildFunctionalInputPlan(main,brew,buildInventory(main,brew,lock.asOf),draft,doc.selection??doc),{manifest}=verifyReviewDirectory(dir,plan),snapshots={main,homebrew:brew};
+ const plan=buildFunctionalInputPlan(main,brew,buildInventory(main,brew,lock.asOf),draft,doc.selection??doc),{manifest,variantOutputs}=verifyReviewDirectory(dir,plan,{includeVariantOutputs:mode==='verify-main-lookups'}),snapshots={main,homebrew:brew};
  if(mode==='prepare-attribution'){
   const session=require('./functional-attribution-disposition').createAttributionDispositionSession(plan,manifest,snapshots),bundle=session.prepareReviewBundle();
   privateOutput(rest[0],root,bundle);console.log(JSON.stringify({neutral:bundle.neutral.proposal.summary,residual:bundle.residual.review.summary}));
@@ -175,7 +175,7 @@ function run(args){
   privateOutput(rest[2],root,result.mainNavigationEvidence);console.log(JSON.stringify(result.mainNavigationEvidence.summary));
  }else if(mode==='verify-main-lookups'){
   const session=require('./functional-attribution-disposition').createAttributionDispositionSession(plan,manifest,snapshots);
-  const result=session.prepareMainLookupEvidence(rest[0]==='-'?undefined:read(rest[0]),rest[1]==='-'?undefined:read(rest[1]));
+  const result=session.prepareMainLookupEvidence(rest[0]==='-'?undefined:read(rest[0]),rest[1]==='-'?undefined:read(rest[1]),variantOutputs);
   privateOutput(rest[2],root,result.mainLookupEvidence);console.log(JSON.stringify(result.mainLookupEvidence.summary));
  }else if(mode==='verify-brew-shared-declarations'){
   const session=require('./functional-attribution-disposition').createAttributionDispositionSession(plan,manifest,snapshots);

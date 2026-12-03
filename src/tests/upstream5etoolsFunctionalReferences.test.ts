@@ -1101,7 +1101,7 @@ test('checks Main lookup candidates by exact qualified identity, not grants or r
  expect(relations.find((r:any)=>r.claim.target==='Folk (Coast)')).toMatchObject({status:'physicalIdentityCandidateVerified',matches:[{kind:'subrace'}]});
  expect(relations.find((r:any)=>r.claim.hash==='fixture%20group_fix')).toMatchObject({status:'physicalIdentityCandidateVerified',matches:[{kind:'itemGroup'}]});
  expect(relations.find((r:any)=>r.claim.hash==='shiny%20fixture%20blade_fix')).toMatchObject({status:'derivedIdentityPending',matches:[],derivedMatches:[{base:{kind:'baseitem'},template:{kind:'magicvariant'}}]});
- expect(result.summary).toMatchObject({derivedRedirectCandidates:1,derivedRedirectUnique:1,derivedRedirectAmbiguous:0});
+ expect(result.summary).toMatchObject({derivedRedirectCandidates:1,derivedRedirectUnique:1,derivedRedirectAmbiguous:0,derivedOutputByStatus:{readbackNotProvided:1}});
  expect(result.summary.redirectByPage).toEqual({'spells.html':3,'items.html':3});
  expect(result.summary.redirectPendingByPage).toEqual({[JSON.stringify(['spells.html','identityMissing'])]:1,[JSON.stringify(['items.html','derivedIdentityPending'])]:1});
  expect(JSON.stringify(result.summary)).not.toContain('Private Spell');
@@ -1197,4 +1197,21 @@ test('derives only qualified specific variant names and sources without material
  expect(specificVariantIdentity(base,{...variant,inherits:{...variant.inherits,name:'Override'}})).toBeNull();
  expect(specificVariantIdentity(base,{...variant,edition:'classic'})).toBeNull();
  expect(specificVariantIdentity(base,{...variant,inherits:{...variant.inherits,edition:'one'}})).toEqual({name:'Shiny Fixture Sword',source:'OTHER'});
+});
+
+
+test('binds a derived Main redirect to exact template/base output provenance, without resolving semantics',()=>{
+ const {buildVariantOutputIndex,bindVariantOutputs}=require('../../scripts/5etools/functional-main-variant-output-evidence');
+ const template={origin:'main',path:'data/magicvariants.json',kind:'magicvariant',index:0,blob:'a'.repeat(40),sourceId:JSON.stringify(['main','FIX']),valueFingerprint:'template-fp'},base={origin:'main',path:'data/items-base.json',kind:'baseitem',index:2,blob:'b'.repeat(40),sourceId:JSON.stringify(['main','BASE']),valueFingerprint:'base-fp'};
+ const tc=JSON.stringify(['main',template.path,template.kind,0]),bc=JSON.stringify(['main',base.path,base.kind,2]),entityKey=JSON.stringify(['magicvariant','FIX','fixture']);
+ const item={id:'variant-fixture',kind:'magicItem',name:'Shiny Blade',source:{id:'upstream:main:FIX',status:'needsReview'},provenance:{origin:'5etools',path:template.path,index:0,blob:template.blob,commit:commits.main,sourceCode:'FIX',entityKey},metadata:{variantTemplateKey:entityKey,variantBase:{path:base.path,index:2,blob:base.blob,name:'Blade',source:'BASE'}},payload:{mechanics:{upstreamItem:{name:'Shiny Blade',source:'FIX'},baseItem:{name:'Blade',source:'BASE'}}}};
+ const plan={fingerprint:'plan-fp',commits,rows:[template,base]},pack={id:'pack-fixture',items:[item]},manifest={fingerprint:'manifest-fp',bindings:{inputPlan:plan.fingerprint},ledger:[{coordinate:tc,inputFingerprint:template.valueFingerprint,status:'partialReview',outputs:[{id:item.id,packId:pack.id,fingerprint:digest(item)}]},{coordinate:bc,inputFingerprint:base.valueFingerprint,status:'convertedReview',outputs:[]}]};
+ const index=buildVariantOutputIndex(plan,manifest,[pack]),find=bindVariantOutputs(plan,manifest,index),pair={template:{coordinate:tc},base:{coordinate:bc},name:'Shiny Blade',source:'FIX',baseName:'Blade',baseSource:'BASE'};
+ expect(find(pair,'shiny%20blade_fix')).toMatchObject([{id:item.id,ledgerStatus:'partialReview',outputFingerprint:digest(item)}]);
+ expect(find({...pair,base:{coordinate:tc}},'shiny%20blade_fix')).toEqual([]);
+ expect(find({...pair,baseName:'Other'},'shiny%20blade_fix')).toEqual([]);
+ expect(find(pair,'other_fix')).toEqual([]);
+ expect(()=>bindVariantOutputs(plan,{...manifest,fingerprint:'different'},index)).toThrow('functionalVariantOutputBindingMismatch');
+ expect(()=>bindVariantOutputs(plan,manifest,{...index,records:[]})).toThrow('functionalVariantOutputBindingMismatch');
+ expect(()=>buildVariantOutputIndex(plan,manifest,[{...pack,items:[{...item,name:'Tampered'}]}])).toThrow('functionalVariantOutputBindingMismatch');
 });

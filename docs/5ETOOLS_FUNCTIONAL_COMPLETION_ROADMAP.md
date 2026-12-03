@@ -951,3 +951,8 @@ Ver [5ETOOLS_FUNCTIONAL_BREW_PUBLICATION_TIMESTAMP.md](5ETOOLS_FUNCTIONAL_BREW_P
 ## Handoff 19A.7v
 
 Ver [5ETOOLS_FUNCTIONAL_MAIN_DERIVED_LOOKUP_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_MAIN_DERIVED_LOOKUP_ENDPOINTS.md). Corpus 7u: 25499/26045 físicos, Brew metadata integralmente verificado. Grupos de itens e subraça sem nome; pares derivados de itens preservados como evidência pendente, sem confundir com raiz física. Próxima 19A.7w: proveniência dos outputs de conversão e aferição conjunta. Gate 19A aberto.
+
+
+## Handoff 19A.7w
+
+Ver [5ETOOLS_FUNCTIONAL_MAIN_VARIANT_OUTPUT_EVIDENCE.md](5ETOOLS_FUNCTIONAL_MAIN_VARIANT_OUTPUT_EVIDENCE.md). Vínculo privado de pares derivados com outputs de conversão readback-verified, sem promoção de candidatos físicos/semânticos. Auditoria conjunta 7v/7w wave 2. Próxima 19A.7x: aferir e tratar pendências residuais. Gate 19A aberto.
