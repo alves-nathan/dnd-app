@@ -1263,8 +1263,15 @@ test('preserves only exact root Brew npm tooling fields as technical evidence',(
  expect(classifyNeutralSupport(row(lock,'packages',{}),{})).toBeNull();
  const evidence=buildNeutralSupportEvidence(next,manifest,snapshots);
  expect(evidence.summary.byCategory.homebrewNpmToolingSupport).toBe(18);
- expect(evidence.summary.remainingUnclassifiedForNeutralSupport).toBe(1);
- expect(buildUnattributedEvidence(next,manifest,snapshots).summary.byClassification).toMatchObject({classifiedNeutralSupport:18,unclassifiedAttributionEvidence:1});
+ // The shared fixture already contains one unclassified Main metadata
+ // row. The extra unknown Brew field must remain a separate residual.
+ expect(evidence.summary.remainingUnclassifiedForNeutralSupport).toBe(2);
+ const attribution=buildUnattributedEvidence(next,manifest,snapshots);
+ expect(attribution.summary.byClassification).toMatchObject({classifiedNeutralSupport:18,unclassifiedAttributionEvidence:2});
+ expect(attribution.records.filter((r:any)=>r.classification==='unclassifiedAttributionEvidence').map((r:any)=>r.coordinate).sort()).toEqual([
+  JSON.stringify(['main','data/reference-fixture.json','_meta',null]),
+  JSON.stringify(['homebrew',pkg,'unexpected',null])
+ ].sort());
  const prepared=prepareNeutralDisposition(next,manifest,snapshots,evidence);
  expect(prepared.worksheet.candidates.filter((g:any)=>g.category==='homebrewNpmToolingSupport')).toHaveLength(18);
  expect(prepared.worksheet.candidates.every((g:any)=>g.role==='technicalEvidence'&&g.allowedDispositions.includes('retainTechnicalEvidence'))).toBe(true);
