@@ -1365,3 +1365,25 @@ test('binds linked loot declarations to physical tables while missing variant re
  data[q].magicItems[0]={...table,name:'Tampered'};
  expect(()=>session.prepareSpecialistCoverage(doc)).toThrow('functionalMechanicalSupportLootTargetMismatch');
 });
+
+
+test('verifies restricted legacy suffix loot name against exact classic variant pair without establishing an alias',()=>{
+ const {buildLinkedLootNameEvidence}=require('../../scripts/5etools/functional-linked-loot-name-evidence');
+ const {plan}=fixture(),blob='e'.repeat(40),bp='data/items-base.json',tp='data/magicvariants.json';
+ const b={name:'Fixture Armor',source:'PHB',edition:'classic',armor:true},t={name:'+1 Armor',edition:'classic',requires:[{armor:true}],inherits:{source:'DMG',namePrefix:'+1 '}};
+ const base={...plan.rows[4],path:bp,kind:'baseitem',blob,sourceId:JSON.stringify(['main','PHB']),valueFingerprint:digest(b)},template={...plan.rows[4],path:tp,kind:'magicvariant',blob,sourceId:JSON.stringify(['main','DMG']),valueFingerprint:digest(t)};
+ const {fingerprint,...body}=plan,extended={...body,rows:[base,template]},next={...extended,fingerprint:digest(extended)};
+ const bc=JSON.stringify(['main',bp,'baseitem',0]),tc=JSON.stringify(['main',tp,'magicvariant',0]),output={id:'fixture',packId:'fixture-pack',fingerprint:digest('fixture-output')};
+ const manifest={fingerprint:'fixture-manifest',ledger:[{coordinate:bc,inputFingerprint:base.valueFingerprint,sourceId:base.sourceId,status:'convertedReview',outputs:[]},{coordinate:tc,inputFingerprint:template.valueFingerprint,sourceId:template.sourceId,status:'partialReview',outputs:[output]}]};
+ const record={template:tc,base:bc,templateFingerprint:template.valueFingerprint,baseFingerprint:base.valueFingerprint,hash:'%2B1%20fixture%20armor_dmg'.toLowerCase(),name:'+1 Fixture Armor',source:'DMG',baseName:b.name,baseSource:b.source,id:output.id,packId:output.packId,outputFingerprint:output.fingerprint,ledgerStatus:'partialReview'};
+ const indexBody={bindings:{inputPlan:next.fingerprint,manifest:manifest.fingerprint},records:[record],reviewOnly:true},index={...indexBody,fingerprint:digest(indexBody)};
+ const data:Record<string,any>={[bp]:{baseitem:[b]},[tp]:{magicvariant:[t]}},snapshot={commit:commits.main,files:new Map([[bp,blob],[tp,blob]]),readJson:(p:string)=>data[p]};
+ const claim={source:'DMG',name:'Fixture Armor +1'},k=JSON.stringify([claim.source,claim.name]);
+ const result=buildLinkedLootNameEvidence(next,manifest,snapshot,index,[claim,{source:'XDMG',name:claim.name}]);
+ expect(result.size).toBe(1);
+ expect(result.get(k)).toMatchObject({status:'prefixReviewOutputWitness',outputs:[{id:output.id}],aliasEstablished:false,runtimeEligible:false});
+ expect(buildLinkedLootNameEvidence(next,manifest,snapshot,undefined,[claim]).size).toBe(0);
+ expect(buildLinkedLootNameEvidence(next,manifest,snapshot,index,[{source:'DMG',name:'Fixture Armor +2'}]).size).toBe(0);
+ data[bp].baseitem[0]={...b,edition:'one'};
+ expect(()=>buildLinkedLootNameEvidence(next,manifest,snapshot,index,[claim])).toThrow('functionalLinkedLootNameTargetMismatch');
+});

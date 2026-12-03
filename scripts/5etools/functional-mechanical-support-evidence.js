@@ -44,7 +44,7 @@ function buildMechanicalSupportEvidence(plan,manifest,snapshots,inputs,variantOu
  const rows=new Map(plan.rows.filter(r=>r.origin==='main').map(r=>[coord(r),r])),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),cache=new Map(),seen=new Set(),records=[],byShape={},byStatus={},byCategory={},collections=[];
  if(candidates.length)assert(snapshot?.commit===plan.commits.main,'functionalMechanicalSupportSnapshotMismatch');
  const readFile=p=>{if(!cache.has(p))cache.set(p,snapshot.readJson(p));return cache.get(p);};
- const linkedLootByStatus={},linkedLootItemByStatus={},linkedLootTableByStatus={};
+ const linkedLootByStatus={},linkedLootItemByStatus={},linkedLootTableByStatus={},linkedLootNameEvidenceByStatus={},linkedLootEndpointEvidenceByStatus={};
  let linkedLootEdges=0;
  function linkedLoot(value){
   // Validate readback bindings before using any output identity. The
@@ -63,16 +63,21 @@ function buildMechanicalSupportEvidence(plan,manifest,snapshots,inputs,variantOu
    const k=key(v.source,v.name),list=tableIndex.get(k)||[];
    list.push({coordinate,inputFingerprint:r.valueFingerprint,sourceId:r.sourceId,ledgerStatus:l.status});tableIndex.set(k,list);
   }
+  const claims=Object.entries(value).flatMap(([source,items])=>Object.keys(items).filter(name=>variantOutputs&&!itemIndex.has(key(source,name))).map(name=>({source,name})));
+  const nameEvidence=claims.length?require('./functional-linked-loot-name-evidence').buildLinkedLootNameEvidence(plan,manifest,snapshot,variantOutputs,claims):new Map();
   const edges=[];
   for(const [source,items] of Object.entries(value))for(const [name,tables] of Object.entries(items)){
    const outputs=itemIndex.get(key(source,name))||[];
    const itemStatus=!variantOutputs?'readbackNotProvided':outputs.length===1?'reviewVariantOutputVerified':outputs.length?'variantOutputAmbiguous':'variantOutputMissing';
    bump(linkedLootItemByStatus,itemStatus);
+   const nameWitness=itemStatus==='variantOutputMissing'?nameEvidence.get(key(source,name)):undefined;
+   if(itemStatus==='variantOutputMissing')bump(linkedLootNameEvidenceByStatus,nameWitness?.status??'prefixPairMissing');
    for(const table of tables){
     const matches=tableIndex.get(key(source,table))||[],tableStatus=matches.length===1?'physicalTableVerified':matches.length?'tableAmbiguous':'tableMissing';
     const status=itemStatus==='reviewVariantOutputVerified'&&tableStatus==='physicalTableVerified'?'endpointWitnessesVerified':'endpointEvidencePending';
-    linkedLootEdges++;bump(linkedLootTableByStatus,tableStatus);bump(linkedLootByStatus,status);
-    edges.push({source,name,table,itemStatus,tableStatus,status,outputs:outputs.map(o=>({id:o.id,packId:o.packId,template:o.template,base:o.base,outputFingerprint:o.outputFingerprint})),tables:matches,semanticClosure:'notEstablished',runtimeEligible:false});
+    const endpointEvidenceStatus=status==='endpointWitnessesVerified'?'exactEndpointWitness':tableStatus==='physicalTableVerified'&&nameWitness?.status==='prefixReviewOutputWitness'?'prefixReviewOutputWitness':'endpointEvidencePending';
+    linkedLootEdges++;bump(linkedLootTableByStatus,tableStatus);bump(linkedLootByStatus,status);bump(linkedLootEndpointEvidenceByStatus,endpointEvidenceStatus);
+    edges.push({source,name,table,itemStatus,tableStatus,status,endpointEvidenceStatus,...(nameWitness?{nameWitness}:{}),outputs:outputs.map(o=>({id:o.id,packId:o.packId,template:o.template,base:o.base,outputFingerprint:o.outputFingerprint})),tables:matches,semanticClosure:'notEstablished',runtimeEligible:false});
    }
   }
   return edges;
@@ -105,7 +110,7 @@ function buildMechanicalSupportEvidence(plan,manifest,snapshots,inputs,variantOu
  const verified=byStatus.structuralShapeVerified||0,collectionByStatus={};
  for(const c of collections)bump(collectionByStatus,c.status);
  assert(seen.size===candidates.reduce((n,i)=>n+i.rowCount,0)&&records.length===seen.size,'functionalMechanicalSupportCoverageMismatch');
- const body={schemaVersion:'dnd-upstream-functional-mechanical-support-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:inputs.fingerprint,...(variantOutputs?{variantOutputs:variantOutputs.fingerprint}:{})},summary:{rows:seen.size,shapeVerified:verified,shapePending:seen.size-verified,byShape,byStatus,byCategory,collectionByStatus,linkedLootEdges,linkedLootByStatus,linkedLootItemByStatus,linkedLootTableByStatus,formulaEvaluations:0,consumerContractsEstablished:0},records,collections,scope:'privateMechanicalSupportEvidenceOnly',approval:false,complete:false,runtimeEligible:false,executable:false};
+ const body={schemaVersion:'dnd-upstream-functional-mechanical-support-evidence.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:inputs.fingerprint,...(variantOutputs?{variantOutputs:variantOutputs.fingerprint}:{})},summary:{rows:seen.size,shapeVerified:verified,shapePending:seen.size-verified,byShape,byStatus,byCategory,collectionByStatus,linkedLootEdges,linkedLootByStatus,linkedLootItemByStatus,linkedLootTableByStatus,linkedLootNameEvidenceByStatus,linkedLootEndpointEvidenceByStatus,formulaEvaluations:0,consumerContractsEstablished:0},records,collections,scope:'privateMechanicalSupportEvidenceOnly',approval:false,complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};
 }
 module.exports={inspectMechanicalValue,buildMechanicalSupportEvidence};

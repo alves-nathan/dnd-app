@@ -29,7 +29,7 @@ function buildSpecialistObligations(plan,manifest,inputs,reports,coverage){
  assert(digest(rebuilt)===digest(coverage),'functionalSpecialistObligationsCoverageMismatch');
  const index=new Map(rebuilt.records.map(r=>[r.coordinate,r])),records=[],byOwner={},byRoute={},byCategory={},byObligation={},byStructuralStatus={};
  const reportRows=new Map(Object.entries(reports).map(([name,report])=>[name,new Map(report.records.map(r=>[r.coordinate,r]))]));
- let obligations=0,structuralPending=0,linkedLootEdges=0,linkedLootPending=0;
+ let obligations=0,structuralPending=0,linkedLootEdges=0,linkedLootPending=0,linkedLootPrefixWitnesses=0;
  for(const item of inputs.items)for(const row of item.records){
   const c=index.get(row.coordinate);
   assert(c&&c.workId===item.workId&&c.inputFingerprint===row.inputFingerprint&&c.category===item.category&&c.route===item.route&&requirements[item.route],'functionalSpecialistObligationsBindingMismatch');
@@ -47,7 +47,9 @@ function buildSpecialistObligations(plan,manifest,inputs,reports,coverage){
     const edges=e.linkedLootEdges||[];
     const pending=edges.filter(v=>v.status!=='endpointWitnessesVerified');
     linkedLootEdges+=edges.length;linkedLootPending+=pending.length;
-    if(pending.length)tasks.push({owner:'19A',code:'reconcileLinkedLootVariantOutputs',status:'pending',pendingEdges:pending.length});
+    const prefix=pending.filter(v=>v.endpointEvidenceStatus==='prefixReviewOutputWitness').length;
+    linkedLootPrefixWitnesses+=prefix;
+    if(pending.length)tasks.push({owner:'19A',code:'reconcileLinkedLootVariantOutputs',status:'pending',pendingEdges:pending.length,prefixWitnessEdges:prefix,aliasApproval:'notEstablished'});
    }
   }
   for(const t of tasks){obligations++;bump(byOwner,t.owner);bump(byObligation,t.code);}
@@ -57,7 +59,7 @@ function buildSpecialistObligations(plan,manifest,inputs,reports,coverage){
  records.sort((a,b)=>a.coordinate<b.coordinate?-1:a.coordinate>b.coordinate?1:0);
  assert(records.length===rebuilt.summary.rows&&new Set(records.map(r=>r.coordinate)).size===records.length&&Object.values(byOwner).reduce((n,v)=>n+v,0)===obligations,'functionalSpecialistObligationsAccountingMismatch');
  const verifierDiagnostics=Object.entries(rebuilt.summary.verifiers).map(([verifier,v])=>({verifier,unit:v.unit,total:v.total,pending:v.pending}));
- const body={schemaVersion:'dnd-upstream-functional-specialist-obligations.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:inputs.fingerprint,specialistCoverage:rebuilt.fingerprint},summary:{rows:records.length,obligations,structuralPendingRows:structuralPending,byOwner,byRoute,byCategory,byObligation,byStructuralStatus,verifierDiagnostics,linkedLootEdges,linkedLootPending,semanticChecksEstablished:0,runtimeChecksEstablished:0},records,scope:'privateSpecialistObligationsOnly',transition:{gate19A:'blocked',gate19B:'notAuthorized'},approval:false,complete:false,runtimeEligible:false,executable:false};
+ const body={schemaVersion:'dnd-upstream-functional-specialist-obligations.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,specialistInputs:inputs.fingerprint,specialistCoverage:rebuilt.fingerprint},summary:{rows:records.length,obligations,structuralPendingRows:structuralPending,byOwner,byRoute,byCategory,byObligation,byStructuralStatus,verifierDiagnostics,linkedLootEdges,linkedLootPending,linkedLootPrefixWitnesses,semanticChecksEstablished:0,runtimeChecksEstablished:0},records,scope:'privateSpecialistObligationsOnly',transition:{gate19A:'blocked',gate19B:'notAuthorized'},approval:false,complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};
 }
 module.exports={buildSpecialistObligations};

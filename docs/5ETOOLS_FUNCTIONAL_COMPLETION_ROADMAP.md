@@ -991,3 +991,8 @@ Ver [5ETOOLS_FUNCTIONAL_LINKED_LOOT_ENDPOINTS.md](5ETOOLS_FUNCTIONAL_LINKED_LOOT
 ## Handoff 19A.8d
 
 Ver [5ETOOLS_FUNCTIONAL_SPECIALIST_OBLIGATIONS.md](5ETOOLS_FUNCTIONAL_SPECIALIST_OBLIGATIONS.md). Corpus 8c confirma zero residual e 3761/3761 relatórios, 30 linked loot edges pendentes. Ledger de obrigações semânticas por rota/owner, sem fechamento automático. Próxima 19A.8e: investigar divergências de outputs loot e planejar fechamento dos blockers 19A. Gate 19A aberto.
+
+
+## Handoff 19A.8e
+
+Ver [5ETOOLS_FUNCTIONAL_LINKED_LOOT_NAME_EVIDENCE.md](5ETOOLS_FUNCTIONAL_LINKED_LOOT_NAME_EVIDENCE.md). Diagnóstico dos 29 nomes de loot com bônus em sufixo e witness restrito de prefixo classic, sem alias automático. Corpus conjunto 8d/8e wave 2. Próxima 19A.8f: aferir e organizar fechamento por blockers. Gate 19A aberto.
