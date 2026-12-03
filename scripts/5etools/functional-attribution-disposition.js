@@ -7,6 +7,35 @@ const {createResidualDispositionSession,prepareResidualDecisions}=require('./fun
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const seal=body=>({...body,fingerprint:digest(body)});
 const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
+const clone=v=>JSON.parse(JSON.stringify(v));
+const cmp=(a,b)=>a<b?-1:a>b?1:0;
+const routes={undecided:'editorialDisposition',keepPending:'editorialDisposition',retainTechnicalEvidence:'technicalRetention',requireConsultation:'consultation',requireDependencySupport:'dependencySupport',requireMechanicalSupport:'mechanicalSupport'};
+const residualRoutes={undecided:'residualEvidence',keepPending:'residualEvidence',inspectStructure:'residualStructure',seekAttributionEvidence:'residualAttribution'};
+function buildWorkQueue(report,n,u,groupIndex,residualIndex,namedRows){
+ const items=[],byRoute={},byCategory={},seen=new Set();
+ const add=(item,rows)=>{
+  for(const row of rows){assert(!seen.has(row.coordinate),'functionalAttributionWorkQueuePartitionMismatch');seen.add(row.coordinate);}
+  const entry={...item,rows:clone(rows),rowCount:rows.length,activation:'review-required',approval:false,runtimeEligible:false,executable:false};
+  items.push(seal(entry));
+  byRoute[item.route]=(byRoute[item.route]||0)+rows.length;
+  byCategory[item.category]=(byCategory[item.category]||0)+rows.length;
+ };
+ for(const g of n.groups){
+  const source=groupIndex.get(g.groupId),decision=g.decision?.disposition??'undecided',route=routes[decision];
+  assert(source&&source.rowFingerprint===g.rowFingerprint&&source.rows.length===g.rows&&route,'functionalAttributionWorkQueueBindingMismatch');
+  add({workId:g.groupId,origin:source.origin,category:source.category,role:source.role,route,decisionRecorded:g.decision!==null,decision: g.decision,blocked:route!=='technicalRetention',binding:g.rowFingerprint},source.rows);
+ }
+ for(const row of u.records){
+  const source=residualIndex.get(row.coordinate),route=residualRoutes[row.decision?.action??'undecided'];
+  assert(source&&source.recordFingerprint===row.recordFingerprint&&route,'functionalAttributionWorkQueueBindingMismatch');
+  add({workId:'residual:'+digest(row.coordinate),origin:source.origin,category:'unclassifiedAttributionEvidence',role:'unclassified',route,decisionRecorded:row.decision!==null,decision:row.decision,blocked:true,binding:row.recordFingerprint},[{coordinate:row.coordinate,inputFingerprint:source.inputFingerprint}]);
+ }
+ for(const row of namedRows)add({workId:'named:'+digest(row.coordinate),origin:row.origin,category:'namedSourcePending',role:'unresolved',route:'namedSourceReview',decisionRecorded:false,decision:null,blocked:true,binding:row.inputFingerprint},[{coordinate:row.coordinate,inputFingerprint:row.inputFingerprint}]);
+ items.sort((a,b)=>cmp(a.workId,b.workId));
+ const pending=items.reduce((sum,i)=>sum+(i.blocked?i.rowCount:0),0),s=report.summary;
+ assert(seen.size===s.observedPending+s.namedSourcePending&&pending===s.pendingAttributionWork&&(byRoute.technicalRetention||0)===s.technicalEvidenceRetained&&(byRoute.editorialDisposition||0)===s.neutralUndecidedOrPending&&['consultation','dependencySupport','mechanicalSupport'].reduce((sum,k)=>sum+(byRoute[k]||0),0)===s.requiredSpecialistWork&&['residualEvidence','residualStructure','residualAttribution'].reduce((sum,k)=>sum+(byRoute[k]||0),0)===s.residualBlocked&&(byRoute.namedSourceReview||0)===s.namedSourcePending,'functionalAttributionWorkQueueAccountingMismatch');
+ return seal({schemaVersion:'dnd-upstream-functional-attribution-work-queue.v1',commits:report.commits,bindings:{...report.bindings,attributionDisposition:report.fingerprint},summary:{rows:seen.size,groups:items.length,pending,retainedTechnical:s.technicalEvidenceRetained,byRoute,byCategory},items,scope:'privateAttributionWorkQueueOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
+}
 function createAttributionDispositionSession(plan,manifest,snapshots,neutralEvidence){
  const neutral=createNeutralDispositionSession(plan,manifest,snapshots,neutralEvidence);
  const residual=createResidualDispositionSession(plan,manifest,snapshots);
@@ -37,12 +66,17 @@ function createAttributionDispositionSession(plan,manifest,snapshots,neutralEvid
  }
  assert(seen.size===expected.size&&classified.size+unclassified.size===expected.size&&worksheet.summary.observedPending===expected.size&&worksheet.summary.preserved===classified.size&&worksheet.summary.unclassified===unclassified.size&&residualReview.summary.residual===unclassified.size,'functionalAttributionDispositionPartitionMismatch');
  const namedPending=evidence.summary.namedPending;
+ const namedRows=plan.rows.filter(r=>r.disposition==='sourcePending'&&r.sourceId!==JSON.stringify([r.origin,null])).map(r=>({coordinate:coord(r),inputFingerprint:r.valueFingerprint,origin:r.origin}));
+ assert(namedRows.length===namedPending,'functionalAttributionDispositionPartitionMismatch');
+ const groupIndex=new Map(worksheet.candidates.map(g=>[g.groupId,clone(g)]));
+ const residualIndex=new Map(residualReview.records.map(r=>[r.coordinate,{recordFingerprint:digest(r),origin:r.origin,inputFingerprint:r.inputFingerprint}]));
  const bindings={inputPlan:plan.fingerprint,manifest:manifest.fingerprint,unattributedEvidence:evidence.fingerprint,neutralWorksheet:worksheet.fingerprint,residualReview:residualReview.fingerprint};
  // Capture only verified counts and bindings. The exposed templates and
  // worksheets cannot modify the closed-over evaluators.
  const templates=JSON.parse(JSON.stringify({neutral:neutralTemplate,residual:residualTemplate}));
  const batchProposal=neutral.prepareBatches().proposal;
- function apply(neutralDoc=templates.neutral,residualDoc=templates.residual){
+ const bundleWorksheet=clone(worksheet),bundleResidualReview=clone(residualReview);
+ function evaluate(neutralDoc=templates.neutral,residualDoc=templates.residual){
   const n=neutralDoc?.schemaVersion==='dnd-upstream-neutral-support-batch-decisions.v1'?neutral.applyBatches(batchProposal,neutralDoc):neutral.apply(neutralDoc);
   const u=residual.apply(residualDoc);
   const ns=n.summary,us=u.summary;
@@ -58,8 +92,19 @@ function createAttributionDispositionSession(plan,manifest,snapshots,neutralEvid
    {code:'namedSourceDecisionPending',rows:summary.namedSourcePending}
   ].filter(b=>b.rows>0);
   const reviewActionsRecorded=summary.neutralDecisionsRecorded===summary.classified&&summary.residualDecisionsRecorded===summary.unclassified;
-  return seal({schemaVersion:'dnd-upstream-functional-attribution-disposition.v1',commits:plan.commits,bindings:{...bindings,neutralDisposition:n.fingerprint,residualDisposition:u.fingerprint},summary,gate:{status:blockers.length?'blocked':'technicalReviewAccounted',reviewActionsRecorded,blockers},scope:'privateAttributionDispositionOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
+  const report=seal({schemaVersion:'dnd-upstream-functional-attribution-disposition.v1',commits:plan.commits,bindings:{...bindings,neutralDisposition:n.fingerprint,residualDisposition:u.fingerprint},summary,gate:{status:blockers.length?'blocked':'technicalReviewAccounted',reviewActionsRecorded,blockers},scope:'privateAttributionDispositionOnly',ownership:'notEstablished',semanticClosure:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false});
+  return {report,n,u};
  }
- return {neutral,residual,templates:JSON.parse(JSON.stringify(templates)),apply};
+ function apply(neutralDoc,residualDoc){return evaluate(neutralDoc,residualDoc).report;}
+ function prepareWorkQueue(neutralDoc,residualDoc){
+  const {report,n,u}=evaluate(neutralDoc,residualDoc);
+  return {report,queue:buildWorkQueue(report,n,u,groupIndex,residualIndex,namedRows)};
+ }
+ function prepareReviewBundle(){
+  const {proposal,decisionsTemplate}=neutral.prepareBatches();
+  const {prepareNeutralReviewGuide}=require('./functional-neutral-support-disposition');
+  return {schemaVersion:'dnd-upstream-functional-attribution-review-bundle.v1',neutral:{worksheet:clone(bundleWorksheet),proposal,decisionsTemplate,reviewGuide:prepareNeutralReviewGuide(bundleWorksheet,proposal)},residual:{review:clone(bundleResidualReview),decisionsTemplate:clone(templates.residual)},approval:false,complete:false,runtimeEligible:false,executable:false};
+ }
+ return {neutral,residual,templates:clone(templates),apply,prepareWorkQueue,prepareReviewBundle};
 }
 module.exports={createAttributionDispositionSession};

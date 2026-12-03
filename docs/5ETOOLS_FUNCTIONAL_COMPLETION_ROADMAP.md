@@ -886,3 +886,8 @@ Ver [5ETOOLS_FUNCTIONAL_RESIDUAL_DISPOSITION.md](5ETOOLS_FUNCTIONAL_RESIDUAL_DIS
 ## Handoff 19A.7i
 
 Ver [5ETOOLS_FUNCTIONAL_ATTRIBUTION_DISPOSITION_GATE.md](5ETOOLS_FUNCTIONAL_ATTRIBUTION_DISPOSITION_GATE.md). Contabilidade exata entre suporte classificado e residual, decisões privadas e blockers de atribuição separados do gate de ativação. Próxima 19A.7j: aferir 7h/7i, revisar disposição real e planejar trabalho especializado. Gate 19A aberto.
+
+
+## Handoff 19A.7j
+
+Ver [5ETOOLS_FUNCTIONAL_ATTRIBUTION_WORK_QUEUE.md](5ETOOLS_FUNCTIONAL_ATTRIBUTION_WORK_QUEUE.md). Contabilidade real sem decisões e sintética confirmadas; bundle privado único e filas especializadas vinculadas às decisões, sem alterar gate de ativação. Próxima 19A.7k: aferir filas no corpus e integrar encaminhamento com contratos de revisão especializados. Gate 19A aberto.
