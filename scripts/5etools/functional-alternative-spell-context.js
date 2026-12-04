@@ -24,6 +24,7 @@ function createAlternativeSpellContextSession(report,rawReport){
  }
  const policy=rawReport?require('./functional-alternative-spell-policy').createAlternativeSpellPolicySession(report,rawReport):null;
  const policyRows=new Map((policy?.prepared.worksheet.records??[]).map(r=>[r.id,r]));
+ const selectorModule=require('./functional-spell-selector-context'),selectorGroups=rawReport?selectorModule.buildSelectorContextGroups(report,rawReport):null;
  function evaluate(request){
   assert(request?.schemaVersion==='dnd-upstream-alternative-spell-context-request.v1'&&request.reportFingerprint===fingerprint&&era(request.rulesEra)&&typeof request.ownerInventoryComplete==='boolean'&&Array.isArray(request.ownerInstances)&&Array.isArray(request.links),'functionalAlternativeContextRequestInvalid');
   assert(request.policyDecisions===undefined||policy,'functionalAlternativeContextPolicyMissing');
@@ -37,25 +38,31 @@ function createAlternativeSpellContextSession(report,rawReport){
     assert(text(v?.groupFingerprint)&&!groups.has(v.groupFingerprint)&&Array.isArray(v.selectedSpellIds)&&v.selectedSpellIds.every(text)&&new Set(v.selectedSpellIds).size===v.selectedSpellIds.length&&typeof v.confirmed==='boolean','functionalAlternativeContextChoiceSelectionInvalid');
     groups.add(v.groupFingerprint);
    }
+   selectorModule.validateSelectorScopes(i.selectorScopes);
    instances.set(i.instanceId,i);
   }
   const seen=new Set(),results=[],summary={requested:0,contextSatisfied:0,contextNotSatisfied:0,contextPending:0,byMode:{},byReason:{}};
   for(const q of request.links){
-   const r=byId.get(q?.recordId),k=JSON.stringify([q?.recordId,q?.instanceId,q?.witnessPath,q?.policyId]);
+   const r=byId.get(q?.recordId),k=JSON.stringify([q?.recordId,q?.instanceId,q?.witnessPath,q?.policyId,q?.selectorWitnessFingerprint]);
    assert(r&&q.recordFingerprint===digest(r)&&text(q.instanceId)&&!seen.has(k)&&(q.witnessPath===undefined||text(q.witnessPath)),'functionalAlternativeContextLinkMismatch');seen.add(k);
    const i=instances.get(q.instanceId),matches=r.witnesses.filter(w=>w.path===q.witnessPath);
    const p=q.policyId===undefined?null:policyRows.get(q.policyId);
    assert(q.policyId===undefined||p&&p.recordId===q.recordId&&p.recordFingerprint===q.recordFingerprint&&p.witnessPath===q.witnessPath,'functionalAlternativeContextPolicyLinkMismatch');
    const decision=p?dispositions.get(p.id):null;
    const allowed=decision?.disposition==='allowBoundedContext'&&decision.contextEra===request.rulesEra&&p.contextEra===request.rulesEra;
-   const w=p?p.witness:matches.length===1?matches[0]:null,c=w?.context,b=w?.blockBinding,g=w?.choiceBinding;
+   const selector=q.selectorWitnessFingerprint===undefined?null:(r.selectorWitnesses??[]).find(w=>digest(w)===q.selectorWitnessFingerprint&&w.path===q.witnessPath);
+   assert(q.selectorWitnessFingerprint===undefined||selector&&!p,'functionalAlternativeContextSelectorLinkMismatch');
+   const selectorGroup=selector?selectorGroups?.lookup(r,selector):null;
+   const selectorScope=selectorGroup?i?.selectorScopes?.find(v=>v.groupFingerprint===selectorGroup.groupFingerprint):null;
+   const w=selector??(p?p.witness:matches.length===1?matches[0]:null),c=w?.context,b=w?.blockBinding,g=w?.choiceBinding;
    const choice=g?i?.choiceSelections?.find(v=>v.groupFingerprint===g.groupFingerprint):null;
    let reason,status='contextPending';
    if(!r.ownerId||!ownerKinds.includes(r.ownerKind))reason='ownerIdentityPending';
    else if(p&&decision?.disposition==='declineCompatibility'){status='contextNotSatisfied';reason='compatibilityDeclined';}
    else if(p&&!allowed)reason='relationshipPolicyPending';
    else if(!allowed&&(r.eraStatus!=='sameEra'||r.ownerEra!==request.rulesEra||r.spellEra!==request.rulesEra))reason='editionPolicyPending';
-   else if(!w||!(w.status==='resolvedIdentity'||allowed&&['staticDefault','declaredDefaultRedirect'].includes(p?.kind)&&w.status==='defaultIdentityCandidate')||c?.choiceCandidate&&(!g||p)||w.qualifier)reason='explicitWitnessPending';
+   else if(selector&&!selectorGroup)reason='selectorEvidencePending';
+   else if(!selector&&(!w||!(w.status==='resolvedIdentity'||allowed&&['staticDefault','declaredDefaultRedirect'].includes(p?.kind)&&w.status==='defaultIdentityCandidate')||c?.choiceCandidate&&(!g||p)||w.qualifier))reason='explicitWitnessPending';
    else if(!b||!b.descriptorCompatible||!modes.includes(c?.additionType))reason='blockBindingPending';
    else if(!request.ownerInventoryComplete)reason='ownerInventoryIncomplete';
    else if(!i){status='contextNotSatisfied';reason='ownerInstanceAbsent';}
@@ -71,17 +78,18 @@ function createAlternativeSpellContextSession(report,rawReport){
    else if(typeof c.levelKey!=='string'||!/^(?:[1-9]|1[0-9]|20)$/.test(c.levelKey))reason='levelExpressionPending';
    else if(!i.levelBasisConfirmed||!level(i.level)||i.levelBasis!==(r.ownerKind==='subclass'?'class':'character'))reason='levelBasisPending';
    else if(i.level<Number(c.levelKey)){status='contextNotSatisfied';reason='levelNotReached';}
+   else if(selector)({status,reason}=selectorModule.evaluateSelectorScope(selectorGroup,selectorScope,r.spellId));
    else if(c.choiceCandidate&&(!choice||!choice.confirmed))reason='literalChoicePending';
    else if(c.choiceCandidate&&(choice.selectedSpellIds.length!==g.count||!choice.selectedSpellIds.every(id=>g.candidateSpellIds.includes(id)))){status='contextNotSatisfied';reason='literalChoiceInvalid';}
    else if(c.choiceCandidate&&!choice.selectedSpellIds.includes(r.spellId)){status='contextNotSatisfied';reason='literalChoiceNotSelected';}
    else{status='contextSatisfied';reason=c.choiceCandidate?'literalChoiceContextMatched':p?'reviewedAdditionalSpellContextMatched':'explicitAdditionalSpellContextMatched';}
    summary.requested++;summary[status]++;bump(summary.byReason,reason);
    bump(summary.byMode,modes.includes(c?.additionType)?c.additionType:'unresolved');
-   results.push({recordId:q.recordId,recordFingerprint:q.recordFingerprint,instanceId:q.instanceId,witnessPath:q.witnessPath??null,policyId:q.policyId??null,choiceGroupFingerprint:g?.groupFingerprint??null,spellId:r.spellId,ownerId:r.ownerId,mode:c?.additionType??null,levelKey:c?.levelKey??null,rechargeType:c?.rechargeType??null,rechargeKey:c?.rechargeKey??null,status,reason,semanticClosure:'notEstablished',grantAuthorized:false,spellAccessAuthorized:false,preparationAuthorized:false,castAuthorized:false,writeAuthorized:false,runtimeEligible:false});
+   results.push({recordId:q.recordId,recordFingerprint:q.recordFingerprint,instanceId:q.instanceId,witnessPath:q.witnessPath??null,policyId:q.policyId??null,choiceGroupFingerprint:g?.groupFingerprint??null,selectorGroupFingerprint:selectorGroup?.groupFingerprint??null,spellId:r.spellId,ownerId:r.ownerId,mode:c?.additionType??null,levelKey:c?.levelKey??null,rechargeType:c?.rechargeType??null,rechargeKey:c?.rechargeKey??null,status,reason,semanticClosure:'notEstablished',grantAuthorized:false,spellAccessAuthorized:false,preparationAuthorized:false,castAuthorized:false,writeAuthorized:false,runtimeEligible:false});
   }
   const out={schemaVersion:'dnd-upstream-alternative-spell-context-result.v1',reportFingerprint:fingerprint,requestFingerprint:digest(request),summary,results,scope:'hypotheticalExplicitAdditionalSpellContextOnly',semanticClosure:'notEstablished',grantAuthorized:false,spellAccessAuthorized:false,preparationAuthorized:false,castAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false};
   return {...out,fingerprint:digest(out)};
  }
- return {evaluate};
+ return {evaluate,selectorGroups:selectorGroups?.prepared};
 }
 module.exports={createAlternativeSpellContextSession,recordId};

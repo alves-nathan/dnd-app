@@ -1151,3 +1151,8 @@ Ver [5ETOOLS_FUNCTIONAL_LITERAL_SPELL_CHOICE.md](5ETOOLS_FUNCTIONAL_LITERAL_SPEL
 ## Handoff 19A.9h
 
 Ver [5ETOOLS_FUNCTIONAL_BOUNDED_SPELL_SELECTOR.md](5ETOOLS_FUNCTIONAL_BOUNDED_SPELL_SELECTOR.md). Predicados positivos level/school e readback físico; sem expansão de universo ou concessão. Próxima 19A.9i: contexto e cobertura de seletores. Gate 19A aberto.
+
+
+## Handoff 19A.9i
+
+Ver [5ETOOLS_FUNCTIONAL_SELECTOR_CONTEXT.md](5ETOOLS_FUNCTIONAL_SELECTOR_CONTEXT.md). Grupos de candidatos corroborados e escopo explicitamente revisado; ensaio sintético. Corpus agrupado 9h/9i. Próxima 19A.9j: aferir cobertura e filtros restantes. Gate 19A aberto.
