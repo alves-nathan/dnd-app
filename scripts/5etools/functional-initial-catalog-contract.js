@@ -107,6 +107,13 @@ function buildInitialCatalogContract(plan,manifest,disposition,dependencies,pend
   assert(dependencies.schemaVersion==='dnd-upstream-typed-dependency-report.v1'&&dependencies.manifestFingerprint===mf&&digest(dependencies.commits)===digest(plan.commits)&&digest(body)===fingerprint&&dependencies.scope==='explicitCanonicalLinksOnly'&&dependencies.semanticClosure==='notEstablished'&&dependencies.runtimeEligible===false&&dependencies.summary.items===c.exportedItems,'functionalInitialCatalogDependencyBindingMismatch');
   block('typedDependencyEndpointPending',dependencies.summary.unresolved);
   block('typedDependencyCrossEraReviewPending',dependencies.summary.crossEra);
+  if(dependencies.summary.crossOwnerGrantContract){
+   const s=dependencies.summary.crossOwnerGrantContract,v=dependencies.crossOwnerGrantContract;
+   assert(s.grants===s.verified+s.pending&&s.semanticPending===s.grants&&s.eraReviewPending<=s.grants&&v?.records.length===s.grants&&digest(v.summary)===digest(s),'functionalInitialCatalogCrossOwnerContractMismatch');
+   block('crossOwnerGrantStructurePending',s.pending);
+   block('crossOwnerGrantEraReviewPending',s.eraReviewPending);
+   block('crossOwnerGrantSemanticsPending',s.semanticPending);
+  }
   if(dependencies.summary.mainVariantLinkContract){
    const s=dependencies.summary.mainVariantLinkContract,v=dependencies.mainVariantLinkContract;
    assert(s.variants===s.verified+s.pending&&v?.records.length===s.variants&&digest(v.summary)===digest(s)&&Object.values(s.byStatus).reduce((n,x)=>n+x,0)===s.variants,'functionalInitialCatalogMainVariantContractMismatch');

@@ -1051,3 +1051,8 @@ Ver [5ETOOLS_FUNCTIONAL_REMAINING_LINK_CONTRACT.md](5ETOOLS_FUNCTIONAL_REMAINING
 ## Handoff 19A.8n
 
 Ver [5ETOOLS_FUNCTIONAL_MAIN_VARIANT_LINK_CONTRACT.md](5ETOOLS_FUNCTIONAL_MAIN_VARIANT_LINK_CONTRACT.md). Corpus 8l/8m: todos os 47753 edges explícitos estruturalmente verificados,189 cross-era. Contrato de base das variantes Main por coordenada física, sem inferir endpoint. Próxima 19A.8o: grants cross-owner e auditoria agrupada. Gate 19A aberto.
+
+
+## Handoff 19A.8o
+
+Ver [5ETOOLS_FUNCTIONAL_CROSS_OWNER_GRANT_CONTRACT.md](5ETOOLS_FUNCTIONAL_CROSS_OWNER_GRANT_CONTRACT.md). Validação de grants cross-owner preserva owners originais e deixa semântica/edição pendentes. Corpus agrupado 8n/8o wave 2. Próxima 19A.8p: aferir e corrigir causas concretas; avançar contratos semânticos/edição. Gate 19A aberto.
