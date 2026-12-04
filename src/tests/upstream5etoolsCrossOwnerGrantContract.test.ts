@@ -58,3 +58,32 @@ test('evaluates only explicit recipient class context, not actual grant eligibil
  expect(()=>session.evaluate({...request,grants:[{...request.grants[0],grantFingerprint:'stale'}]})).toThrow('functionalCrossOwnerContextGrantMismatch');
  expect(f.receiver.payload.featureIds).toEqual([]);
 });
+
+test('requires exact directional edition decision before mixed-era recipient context',()=>{
+ const {createEditionReviewSession}=require('../../scripts/5etools/functional-edition-review');
+ const {createCrossOwnerContextSession}=require('../../scripts/5etools/functional-cross-owner-context');
+ const f=fixture();
+ f.feature.source={rulesEra:'2024'};
+ const c=buildCrossOwnerGrantContract(f.manifest,f.items);
+ const body={schemaVersion:'dnd-upstream-typed-dependency-report.v1',runtimeEligible:false,executable:false,semanticClosure:'notEstablished',edges:[],summary:{crossOwnerGrantContract:c.summary},crossOwnerGrantContract:c};
+ const report={...body,fingerprint:digest(body)},session=createEditionReviewSession(report);
+ const {worksheet,decisionsTemplate}=session.prepared;
+ expect(worksheet.summary).toMatchObject({mixedEra:1,eligibleContext:1,reviewRequired:1});
+ const d={...decisionsTemplate.decisions[0],disposition:'allowBoundedRelationContext',contextEra:'2014',reviewer:'fixture',reason:'verify exact directional decision',ruleReference:'fixture rule'};
+ const decisions={...decisionsTemplate,decisions:[d]};
+ expect(session.apply(decisions)).toMatchObject({summary:{allowedContext:1,semanticPending:1},grantAuthorized:false});
+ expect(()=>session.apply({...decisions,decisions:[{...d,contextEra:'2024'}]})).toThrow('functionalEditionDispositionInvalid');
+ expect(()=>session.apply({...decisions,decisions:[{...d,ruleReference:''}]})).toThrow('functionalEditionDispositionInvalid');
+ const r=c.records[0],ctx=createCrossOwnerContextSession(report);
+ const request={schemaVersion:'dnd-upstream-cross-owner-context-request.v1',reportFingerprint:report.fingerprint,rulesEra:'2014',classInventoryComplete:true,classInstances:[{instanceId:'instance',classId:'receiver',rulesEra:'2014',level:1}],grants:[{recipientId:r.recipientId,field:r.field,index:r.index,grantFingerprint:r.grantFingerprint,instanceId:'instance'}]};
+ expect(ctx.evaluate(request).summary.byReason).toEqual({editionPolicyPending:1});
+ expect(ctx.evaluate({...request,editionDecisions:decisions})).toMatchObject({summary:{contextSatisfied:1,byReason:{boundedEditionRecipientLevelContextMatched:1}},grantAuthorized:false,writeAuthorized:false});
+ expect(ctx.evaluate({...request,editionDecisions:{...decisions,decisions:[{...d,disposition:'declineCompatibility',contextEra:null}]}}).summary.byReason).toEqual({editionCompatibilityDeclined:1});
+ expect(()=>ctx.evaluate({...request,editionDecisions:{...decisions,worksheetFingerprint:'stale'}})).toThrow('functionalEditionDecisionBindingMismatch');
+ f.feature.source={rulesEra:'unknown'};
+ const u=buildCrossOwnerGrantContract(f.manifest,f.items);
+ const ub={...body,summary:{crossOwnerGrantContract:u.summary},crossOwnerGrantContract:u};
+ const unknown=createEditionReviewSession({...ub,fingerprint:digest(ub)});
+ expect(unknown.prepared.worksheet.summary).toMatchObject({unknownEra:1,eligibleContext:0});
+ expect(unknown.prepared.worksheet.records[0].allowedDispositions).not.toContain('allowBoundedRelationContext');
+});

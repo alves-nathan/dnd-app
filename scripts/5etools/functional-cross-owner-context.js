@@ -26,15 +26,21 @@ function createCrossOwnerContextSession(report){
    assert(text(x?.instanceId)&&text(x.classId)&&level(x.level)&&era(x.rulesEra)&&!instances.has(x.instanceId)&&(x.subclassId===null||x.subclassId===undefined||text(x.subclassId)),'functionalCrossOwnerContextInstanceInvalid');
    instances.set(x.instanceId,x);
   }
+  const editionModule=require('./functional-edition-review');
+  const editionDisposition=request.editionDecisions===undefined?null:editionModule.createEditionReviewSession(report).apply(request.editionDecisions);
+  const editionChoices=new Map((editionDisposition?.records??[]).map(r=>[r.id,r]));
   const seen=new Set(),results=[],summary={requested:0,contextSatisfied:0,contextNotSatisfied:0,contextPending:0,byReason:{}};
   for(const g of request.grants){
    const k=key(g),r=records.get(k),requestKey=JSON.stringify([k,g.instanceId]);
    assert(r&&!seen.has(requestKey)&&r.grantFingerprint===g.grantFingerprint&&text(g.instanceId),'functionalCrossOwnerContextGrantMismatch');
    seen.add(requestKey);
    const instance=instances.get(g.instanceId);
+   const choice=editionChoices.get(editionModule.grantId(r));
+   const boundedEdition=choice?.witnessFingerprint===digest(r)&&choice.decision?.disposition==='allowBoundedRelationContext'&&choice.decision.contextEra===request.rulesEra&&r.recipientEra===request.rulesEra;
    let status='contextPending',reason;
    if(r.status!=='structureVerified')reason='structurePending';
-   else if(r.eraCompatibility==='reviewRequired'||r.recipientEra!==request.rulesEra||r.featureEra!==request.rulesEra)reason='editionPolicyPending';
+   else if(choice?.decision?.disposition==='declineCompatibility'){status='contextNotSatisfied';reason='editionCompatibilityDeclined';}
+   else if((r.eraCompatibility==='reviewRequired'||r.recipientEra!==request.rulesEra||r.featureEra!==request.rulesEra)&&!boundedEdition)reason='editionPolicyPending';
    else if(!r.literalDeclaration)reason='grantOptionsPending';
    else if(multiplicity.get(grantKey(r))!==1)reason='duplicateDeclarationPending';
    else if(!request.classInventoryComplete)reason='classInventoryIncomplete';
@@ -46,11 +52,11 @@ function createCrossOwnerContextSession(report){
    else if(r.recipientKind==='subclass'&&instance.subclassId===undefined)reason='subclassSelectionUnknown';
    else if(r.recipientKind==='subclass'&&instance.subclassId!==r.recipientId){status='contextNotSatisfied';reason='recipientSubclassMismatch';}
    else if(r.recipientKind==='class'&&r.recipientId!==instance.classId||!['class','subclass'].includes(r.recipientKind))reason='recipientKindPending';
-   else{status='contextSatisfied';reason='literalRecipientLevelContextMatched';}
+   else{status='contextSatisfied';reason=boundedEdition?'boundedEditionRecipientLevelContextMatched':'literalRecipientLevelContextMatched';}
    summary.requested++;summary[status]++;summary.byReason[reason]=(summary.byReason[reason]||0)+1;
    results.push({recipientId:r.recipientId,featureId:r.featureId,originalOwnerId:r.ownerId,field:r.field,index:r.index,grantFingerprint:r.grantFingerprint,instanceId:g.instanceId,status,reason,semanticClosure:'notEstablished',grantAuthorized:false,runtimeEligible:false});
   }
-  const out={schemaVersion:'dnd-upstream-cross-owner-context-result.v1',reportFingerprint:fingerprint,requestFingerprint:digest(request),summary,results,scope:'hypotheticalClassContextOnly',semanticClosure:'notEstablished',grantAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false};
+  const out={schemaVersion:'dnd-upstream-cross-owner-context-result.v1',reportFingerprint:fingerprint,requestFingerprint:digest(request),...(editionDisposition?{editionDispositionFingerprint:editionDisposition.fingerprint}:{}),summary,results,scope:'hypotheticalClassContextOnly',semanticClosure:'notEstablished',grantAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false};
   return {...out,fingerprint:digest(out)};
  }
  return {evaluate};

@@ -1061,3 +1061,8 @@ Ver [5ETOOLS_FUNCTIONAL_CROSS_OWNER_GRANT_CONTRACT.md](5ETOOLS_FUNCTIONAL_CROSS_
 ## Handoff 19A.8p
 
 Ver [5ETOOLS_FUNCTIONAL_CROSS_OWNER_CONTEXT.md](5ETOOLS_FUNCTIONAL_CROSS_OWNER_CONTEXT.md). Corpus 8n/8o: 3430 variantes Main e835 grants estruturalmente verificados. Avaliação contextual pura de grant, sem autorização. Próxima 19A.8q: política de edição explícita, corpus agrupado. Gate 19A aberto.
+
+
+## Handoff 19A.8q
+
+Ver [5ETOOLS_FUNCTIONAL_EDITION_REVIEW.md](5ETOOLS_FUNCTIONAL_EDITION_REVIEW.md). Revisão direcional vinculada por ocorrência, consumo contextual cross-owner sem grant, corpus agrupado 8p/8q. Próxima 19A.8r: aferição e contratos de consumo direto. Gate 19A aberto.

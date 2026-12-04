@@ -92,7 +92,7 @@ function buildTypedDependencyReport(manifest,packs){
   const target=targets.length===1?targets[0]:null;
   const status=targets.length>1?'ambiguousTarget':!target?'missingTarget':target.kind!==targetKind?'wrongKind':'resolvedIdentity';
   const crossEra=status==='resolvedIdentity'&&item.source.rulesEra!=='unknown'&&target.source.rulesEra!=='unknown'&&item.source.rulesEra!==target.source.rulesEra;
-  edges.push({fromId:item.id,relation,path,targetId:id,targetKind,status,...(target?{resolvedItemId:target.id}:{}),...(crossEra?{crossEra:true}:{})});
+  edges.push({fromId:item.id,relation,path,targetId:id,targetKind,status,fromEra:item.source?.rulesEra??null,targetEra:target?.source?.rulesEra??null,...(target?{resolvedItemId:target.id}:{}),...(crossEra?{crossEra:true}:{})});
   byStatus[status]=(byStatus[status]||0)+1;byRelation[relation]=(byRelation[relation]||0)+1;
  }
  function list(item,relation,path,values,targetKind,condition=false){
