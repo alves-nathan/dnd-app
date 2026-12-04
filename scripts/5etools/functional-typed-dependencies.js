@@ -6,6 +6,65 @@ const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const nonempty=v=>typeof v==='string'&&v.trim().length>0;
 const kinds={classIds:'class',subclassIds:'subclass',featureIds:'feature',featIds:'feat',spellIds:'spell'};
+// Validate only explicit direct class/subclass ownership and progression.
+// Never infer inherited grants, availability, rule effects or era compatibility.
+function validateClassLinks(items,edges){
+ const owners=new Map(),summary={owners:0,ownerStructuresVerified:0,ownerStructuresPending:0,checkedEdges:0,verifiedEdges:0,pendingEdges:0,unassessedEdges:0,crossEraEdges:0,byIssue:{}};
+ const bump=code=>summary.byIssue[code]=(summary.byIssue[code]||0)+1;
+ const validLevel=n=>Number.isInteger(n)&&n>=1&&n<=20;
+ for(const i of items.values()){
+  if(!['class','subclass'].includes(i.kind))continue;
+  const p=i.payload,issues=new Set(),grants=p.featureIds,progression=p.progression,levels=new Map();
+  if(!Array.isArray(grants)||!Array.isArray(progression))issues.add('ownerProjectionMissing');
+  if(Array.isArray(grants)&&new Set(grants).size!==grants.length)issues.add('duplicateFeatureGrant');
+  if(Array.isArray(progression)){
+   const seenLevels=new Set();
+   for(const row of progression){
+    if(!row||!validLevel(row.level)||!Array.isArray(row.featureIds)){issues.add('invalidProgressionRow');continue;}
+    if(seenLevels.has(row.level))issues.add('duplicateProgressionLevel');seenLevels.add(row.level);
+    for(const id of row.featureIds){
+     if(levels.has(id))issues.add('duplicateProgressionFeature');
+     levels.set(id,row.level);
+    }
+   }
+  }
+  const set=new Set(Array.isArray(grants)?grants:[]);
+  if(set.size!==levels.size||[...set].some(id=>!levels.has(id)))issues.add('grantProgressionSetMismatch');
+  const record={itemId:i.id,kind:i.kind,status:issues.size?'structurePending':'structureVerified',issues:[...issues].sort(cmp),featureCount:set.size,progressionCount:levels.size};
+  owners.set(i.id,{record,levels,set});summary.owners++;
+  summary[issues.size?'ownerStructuresPending':'ownerStructuresVerified']++;
+  for(const issue of issues)bump(issue);
+ }
+ for(const e of edges){
+  const from=items.get(e.fromId),to=items.get(e.resolvedItemId),owner=owners.get(e.fromId);
+  const applicable=['classOwner','subclassOwner','progressionFeature'].includes(e.relation)||e.relation==='featureGrant'&&Boolean(owner);
+  if(e.crossEra)summary.crossEraEdges++;
+  if(!applicable){summary.unassessedEdges++;continue;}
+  const issues=new Set();
+  if(e.status!=='resolvedIdentity'||!to)issues.add('endpointPending');
+  else{
+   if(e.relation==='classOwner'){
+    if(from.kind==='feature'&&from.payload.subclassId!==undefined){
+     const sub=items.get(from.payload.subclassId);
+     if(sub?.kind!=='subclass'||sub.payload.classId!==to.id)issues.add('subclassClassOwnerMismatch');
+    }
+   }else if(e.relation==='subclassOwner'){
+    if(to.payload.classId!==from.payload.classId||!nonempty(from.payload.classId))issues.add('subclassClassOwnerMismatch');
+   }else{
+    if(!owner||owner.record.status!=='structureVerified')issues.add('ownerProjectionPending');
+    if(to.payload.classId!==(from.kind==='class'?from.id:from.payload.classId)||from.kind==='subclass'&&to.payload.subclassId!==from.id||from.kind==='class'&&to.payload.subclassId!==undefined)issues.add('directFeatureOwnerMismatch');
+    const level=owner?.levels.get(to.id);
+    if(!validLevel(level)||to.payload.levelGained!==level)issues.add('featureLevelMismatch');
+   }
+  }
+  // Cross-era edges remain separately blocked, even when structurally sound.
+  e.classLinkContract={status:issues.size?'structurePending':'structureVerified',issues:[...issues].sort(cmp),eraCompatibility:e.crossEra?'reviewRequired':'notEstablished',semanticClosure:'notEstablished',runtimeEligible:false};
+  summary.checkedEdges++;summary[issues.size?'pendingEdges':'verifiedEdges']++;
+  for(const issue of issues)bump(issue);
+ }
+ assert(summary.checkedEdges+summary.unassessedEdges===edges.length&&summary.verifiedEdges+summary.pendingEdges===summary.checkedEdges&&summary.ownerStructuresVerified+summary.ownerStructuresPending===summary.owners,'functionalTypedClassContractAccountingMismatch');
+ return {summary,owners:[...owners.values()].map(v=>v.record).sort((a,b)=>cmp(a.itemId,b.itemId)),semanticClosure:'notEstablished',runtimeEligible:false};
+}
 function buildTypedDependencyReport(manifest,packs){
  const {fingerprint,...body}=manifest;
  assert(manifest.schemaVersion==='dnd-upstream-functional-conversion.v1'&&manifest.runtimeEligible===false&&digest(body)===fingerprint,'functionalTypedDependencyManifestInvalid');
@@ -65,8 +124,9 @@ function buildTypedDependencyReport(manifest,packs){
   }
  }
  edges.sort((a,b)=>cmp(a.fromId,b.fromId)||cmp(a.path,b.path)||cmp(a.targetId,b.targetId));
- const summary={items:items.size,edges:edges.length,byStatus,byRelation,crossEra:edges.filter(e=>e.crossEra).length,unresolved:edges.filter(e=>e.status!=='resolvedIdentity').length};
- const result={schemaVersion:'dnd-upstream-typed-dependency-report.v1',manifestFingerprint:fingerprint,commits:manifest.commits,summary,edges,scope:'explicitCanonicalLinksOnly',semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false};
+ const classLinkContract=validateClassLinks(items,edges);
+ const summary={items:items.size,edges:edges.length,byStatus,byRelation,crossEra:edges.filter(e=>e.crossEra).length,unresolved:edges.filter(e=>e.status!=='resolvedIdentity').length,classLinkContract:classLinkContract.summary};
+ const result={schemaVersion:'dnd-upstream-typed-dependency-report.v1',manifestFingerprint:fingerprint,commits:manifest.commits,summary,edges,classLinkContract,scope:'explicitCanonicalLinksOnly',semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false};
  return {...result,fingerprint:digest(result)};
 }
 module.exports={buildTypedDependencyReport};

@@ -1036,3 +1036,8 @@ Ver [5ETOOLS_FUNCTIONAL_STRUCTURED_IDENTITY_REFERENCES.md](5ETOOLS_FUNCTIONAL_ST
 ## Handoff 19A.8k
 
 Ver [5ETOOLS_FUNCTIONAL_SCOPE_DECISION_MATRIX.md](5ETOOLS_FUNCTIONAL_SCOPE_DECISION_MATRIX.md). Matriz executável privada coordena decisões de identidade e atribuição, preserva escopo original; auditoria agrupada 8j/8k. Próxima 19A.8l: aferir e executar decisões reais privadas, priorizar contratos obrigatórios. Gate 19A aberto.
+
+
+## Handoff 19A.8l
+
+Ver [5ETOOLS_FUNCTIONAL_CLASS_LINK_CONTRACT.md](5ETOOLS_FUNCTIONAL_CLASS_LINK_CONTRACT.md). 8j/8k aferidos. Validação objetiva de ownership/progressão no readback tipado e bloqueios explícitos de estrutura/era no catálogo; decisão editorial real ainda depende de inputs privados. Próxima 19A.8m: relações restantes; corpus agrupado. Gate 19A aberto.
