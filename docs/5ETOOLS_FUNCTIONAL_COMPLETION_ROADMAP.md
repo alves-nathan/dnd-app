@@ -1111,3 +1111,8 @@ Ver [5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_READBACK.md](5ETOOLS_FUNCTIONAL_ALTERN
 ## Handoff 19A.8z
 
 Ver [5ETOOLS_FUNCTIONAL_OPTIONAL_FEATURE_OWNER.md](5ETOOLS_FUNCTIONAL_OPTIONAL_FEATURE_OWNER.md). Correção do índice de optionalfeature por identidade física e wrapper tableDisplayName. Próxima 19A.9a: espécies derivadas e rewards, corpus agrupado. Gate 19A aberto.
+
+
+## Handoff 19A.9a
+
+Ver [5ETOOLS_FUNCTIONAL_DERIVED_SPELL_OWNERS.md](5ETOOLS_FUNCTIONAL_DERIVED_SPELL_OWNERS.md). Identidade derivada qualificada e rewards/charoptions como referência física. Corpus agrupado 8z/9a. Próxima 19A.9b: contrato contextual de additionalSpells. Gate 19A aberto.

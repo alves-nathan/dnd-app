@@ -10,7 +10,7 @@ const cmp=(a,b)=>a<b?-1:a>b?1:0;
 function ownerKey(r){
  const p=r.path;
  if(r.kind==='subclass'&&p.length===5)return identity('subclass',{classSource:p[1],className:p[2],source:p[3],shortName:p[4]});
- if(['feat','optionalfeature','background','race'].includes(r.kind)&&p.length===3)return identity(r.kind,{source:p[1],name:p[2]});
+ if(['feat','optionalfeature','background','race','reward','charoption'].includes(r.kind)&&p.length===3)return identity(r.kind,{source:p[1],name:p[2]});
  return null;
 }
 function buildAlternativeSpellReadback(plan,manifest,typed,roots,referenceEndpoints,edges){
@@ -26,7 +26,7 @@ function buildAlternativeSpellReadback(plan,manifest,typed,roots,referenceEndpoi
   if(r.ownerId)continue;
   summary.ownerPending++;bump(summary.byOwnerKind,r.kind);
   let status='unsupportedOwnerShape',evidence;
-  if(r.status==='ownerMissing'){
+  if(['ownerMissing','referenceOwnerPending'].includes(r.status)){
    let k;try{k=ownerKey(r);}catch{k=null;}
    if(k){
     const list=selected.get(k)??[];
@@ -38,7 +38,7 @@ function buildAlternativeSpellReadback(plan,manifest,typed,roots,referenceEndpoi
      bump(summary.byLedgerStatus,l.status);
      if(ref){
       assert(l.referenceOutput?.id===ref.id&&l.referenceOutput.usage===ref.usage,'functionalAlternativeOwnerReferenceMismatch');
-      status='verifiedConsultationEndpoint';
+      status=ref.usage==='mechanicalReferencePending'?'verifiedMechanicalReferenceEndpoint':'verifiedConsultationEndpoint';
      }else if(l.outputs.length)status='canonicalProjectionMismatch';
      else status='physicalRootWithoutEndpoint';
      evidence={coordinate:c,inputFingerprint:l.inputFingerprint,ledgerStatus:l.status,...(ref?{referenceId:ref.id,usage:ref.usage}:{}),outputIds:l.outputs.map(o=>o.id)};

@@ -7,7 +7,7 @@ test('binds exact qualified alternative spell owners without authorizing additio
  const spell={id:'spell',kind:'spell',source:{rulesEra:'2024'},provenance:{origin:'5etools'},payload:{mechanics:{upstreamSpell:{access:{class:{FIX:{'Fixture Class':true}},subclass:{FIX:{'Fixture Class':{SUP:{Fixture:{name:raw.name}},OTHER:{Fixture:{name:raw.name}}}}},reward:{FIX:{Reward:true}}}}}}};
  const items=new Map<string,any>([['sub',owner],['spell',spell],['brew',{...owner,id:'brew',provenance:{...owner.provenance,origin:'homebrew'}}]]);
  const r=buildMainAlternativeSpellLinks(items);
- expect(r.summary).toMatchObject({spells:1,spellsWithAlternativeAccess:1,declarations:3,ownerBound:1,ownerPending:2,semanticPending:3,byStatus:{qualifiedOwnerBound:1,ownerMissing:1,unsupportedAccessCategoryPending:1}});
+ expect(r.summary).toMatchObject({spells:1,spellsWithAlternativeAccess:1,declarations:3,ownerBound:1,ownerPending:2,semanticPending:3,byStatus:{qualifiedOwnerBound:1,ownerMissing:1,referenceOwnerPending:1}});
  expect(r.records.find((x:any)=>x.ownerId)).toMatchObject({ownerId:'sub',semanticClosure:'notEstablished',runtimeEligible:false});
  raw.additionalSpells=[];
  expect(buildMainAlternativeSpellLinks(items).summary.byStatus).toMatchObject({forwardDeclarationPending:1});
@@ -73,4 +73,36 @@ test('uses physical optionalfeature identity instead of mechanical sourceType',(
  items.set('inv',feature);
  raw.featureType=['OTHER'];
  expect(buildMainAlternativeSpellLinks(items).summary.byStatus).toEqual({ownerDescriptorPending:1});
+});
+
+test('binds derived species only with exact base descriptor and retained child provenance',()=>{
+ const {digest}=require('../../scripts/5etools/integrated-review');
+ const base={name:'Fixture (Base)',source:'FIX',additionalSpells:[{innate:{1:['Fixture Spell|PHB']}}]};
+ const child={name:'Child',source:'SUP',raceName:base.name,raceSource:base.source};
+ const baseKey=identity('race',base),childKey=identity('subrace',child);
+ const parent={name:base.name,source:base.source,key:baseKey,path:'races.json',index:0,blob:'blob'};
+ const b={id:'base',kind:'species',source:{rulesEra:'2014'},provenance:{origin:'5etools',sourceCode:'FIX',entityKey:baseKey,path:parent.path,index:0,blob:parent.blob,commit:'commit'},payload:{mechanics:{upstreamOrigin:base}}};
+ const c={id:'child',kind:'species',source:{rulesEra:'2014'},provenance:{origin:'5etools',sourceCode:'SUP',entityKey:childKey,commit:'commit',lineage:[JSON.stringify(['main',baseKey])]},payload:{mechanics:{upstreamOrigin:{...base,name:'Fixture (Base) (Child)',source:'SUP'},baseRecord:base,subraceRecord:child,parent}}};
+ const details={baseName:base.name,baseSource:base.source};
+ const spell={id:'spell',kind:'spell',provenance:{origin:'5etools'},payload:{mechanics:{upstreamSpell:{access:{race:{SUP:{'Fixture (Base; Child)':details}}}}}}};
+ const items=new Map<string,any>([['base',b],['child',c],['spell',spell]]);
+ expect(buildMainAlternativeSpellLinks(items).records[0]).toMatchObject({ownerId:'child',status:'qualifiedOwnerBound',witnessFingerprint:digest(details)});
+ details.baseSource='OTHER';
+ expect(buildMainAlternativeSpellLinks(items).summary.byStatus).toEqual({derivedRaceOwnerPending:1});
+ details.baseSource='FIX';
+ c.provenance.lineage=[];
+ expect(buildMainAlternativeSpellLinks(items).summary.ownerPending).toBe(1);
+});
+test('retains reward access as an exact mechanical reference without a canonical owner grant',()=>{
+ const {digest}=require('../../scripts/5etools/integrated-review');
+ const {buildAlternativeSpellReadback}=require('../../scripts/5etools/functional-alternative-spell-readback');
+ const raw={name:'Fixture Reward',source:'FIX'},root={origin:'main',path:'rewards.json',kind:'reward',index:0,blob:'blob',key:identity('reward',raw)};
+ const coordinate=JSON.stringify(['main','rewards.json','reward',0]),sourceId=JSON.stringify(['main','FIX']),inputFingerprint=digest(raw);
+ const spell={id:'spell',kind:'spell',provenance:{origin:'5etools'},payload:{mechanics:{upstreamSpell:{access:{reward:{FIX:{'Fixture Reward':true}}}}}}};
+ const reverse=buildMainAlternativeSpellLinks(new Map([['spell',spell]]));
+ expect(reverse.summary).toMatchObject({ownerPending:1,ownerBound:0,byStatus:{referenceOwnerPending:1}});
+ const plan={rows:[{...root,disposition:'included',sourceId,valueFingerprint:inputFingerprint}]};
+ const manifest={ledger:[{coordinate,sourceId,inputFingerprint,status:'mechanicalReferencePending',outputs:[],referenceOutput:{id:'ref',usage:'mechanicalReferencePending'}}]};
+ const typed={mainAlternativeSpellLinks:reverse,alternativeSpellForward:{summary:{defaultUidCandidate:0},records:[]}};
+ expect(buildAlternativeSpellReadback(plan,manifest,typed,{records:[root]},[{...root,id:'ref',usage:'mechanicalReferencePending'}],[]).records[0]).toMatchObject({status:'verifiedMechanicalReferenceEndpoint',evidence:{referenceId:'ref',outputIds:[]},runtimeEligible:false});
 });
