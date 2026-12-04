@@ -107,6 +107,11 @@ function buildInitialCatalogContract(plan,manifest,disposition,dependencies,pend
   assert(dependencies.schemaVersion==='dnd-upstream-typed-dependency-report.v1'&&dependencies.manifestFingerprint===mf&&digest(dependencies.commits)===digest(plan.commits)&&digest(body)===fingerprint&&dependencies.scope==='explicitCanonicalLinksOnly'&&dependencies.semanticClosure==='notEstablished'&&dependencies.runtimeEligible===false&&dependencies.summary.items===c.exportedItems,'functionalInitialCatalogDependencyBindingMismatch');
   block('typedDependencyEndpointPending',dependencies.summary.unresolved);
   block('typedDependencyCrossEraReviewPending',dependencies.summary.crossEra);
+  if(dependencies.summary.mainVariantLinkContract){
+   const s=dependencies.summary.mainVariantLinkContract,v=dependencies.mainVariantLinkContract;
+   assert(s.variants===s.verified+s.pending&&v?.records.length===s.variants&&digest(v.summary)===digest(s)&&Object.values(s.byStatus).reduce((n,x)=>n+x,0)===s.variants,'functionalInitialCatalogMainVariantContractMismatch');
+   block('mainVariantBaseRelationshipPending',s.pending);
+  }
   if(dependencies.summary.remainingLinkContract){
    const s=dependencies.summary.remainingLinkContract;
    assert(s.checkedEdges+s.classContractEdges===dependencies.summary.edges&&s.checkedEdges===s.verifiedEdges+s.pendingEdges&&s.classContractEdges===dependencies.summary.classLinkContract?.checkedEdges&&digest(dependencies.remainingLinkContract?.summary)===digest(s),'functionalInitialCatalogRemainingContractMismatch');

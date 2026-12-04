@@ -1046,3 +1046,8 @@ Ver [5ETOOLS_FUNCTIONAL_CLASS_LINK_CONTRACT.md](5ETOOLS_FUNCTIONAL_CLASS_LINK_CO
 ## Handoff 19A.8m
 
 Ver [5ETOOLS_FUNCTIONAL_REMAINING_LINK_CONTRACT.md](5ETOOLS_FUNCTIONAL_REMAINING_LINK_CONTRACT.md). Validação restante dos edges tipados, bloqueios explícitos e auditoria 8l/8m wave 2. Próxima 19A.8n: corrigir causas concretas e tratar vínculos obrigatórios ausentes. Gate 19A aberto.
+
+
+## Handoff 19A.8n
+
+Ver [5ETOOLS_FUNCTIONAL_MAIN_VARIANT_LINK_CONTRACT.md](5ETOOLS_FUNCTIONAL_MAIN_VARIANT_LINK_CONTRACT.md). Corpus 8l/8m: todos os 47753 edges explícitos estruturalmente verificados,189 cross-era. Contrato de base das variantes Main por coordenada física, sem inferir endpoint. Próxima 19A.8o: grants cross-owner e auditoria agrupada. Gate 19A aberto.

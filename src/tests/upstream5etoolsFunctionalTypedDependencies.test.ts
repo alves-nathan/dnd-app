@@ -76,3 +76,27 @@ test('keeps unsupported grants, prerequisites and condition application blocked'
  expect(r.edges.find((e:any)=>e.relation==='actionCondition').remainingLinkContract).toMatchObject({status:'structurePending',issues:['conditionApplicationContractPending'],eraCompatibility:'reviewRequired',runtimeEligible:false});
  expect(r.summary.remainingLinkContract.byIssue.endpointPending).toBe(2);
 });
+
+test('binds Main variant base relationships to the exact physical ledger endpoint',()=>{
+ const {buildTypedDependencyReport}=require('../../scripts/5etools/functional-typed-dependencies');
+ const raw={name:'Fixture Base',source:'PHB'},source={rulesEra:'2014'},p={origin:'5etools',commit:'main',path:'data/items-base.json',index:0,blob:'base-blob',sourceCode:'PHB',entityKey:'base-key',lineage:[]};
+ const b={id:'base',kind:'equipment',source,provenance:p,payload:{mechanics:{upstreamItem:raw}}};
+ const v={id:'variant',kind:'magicItem',source,provenance:{...p,path:'data/magicvariants.json',blob:'variant-blob',sourceCode:'DMG',entityKey:'template-key'},payload:{mechanics:{baseItem:raw}},metadata:{variantTemplateKey:'template-key',variantBase:{...raw,path:p.path,index:p.index,blob:p.blob,lineage:[]}}};
+ const rebuild=(items:any[],baseOutputs:any[],baseStatus='convertedReview')=>{
+  const pack={id:'pack',items},output=(i:any)=>({id:i.id,packId:pack.id,fingerprint:digest(i)});
+  const body={schemaVersion:'dnd-upstream-functional-conversion.v1',runtimeEligible:false,commits:{main:'main'},files:[{packId:pack.id,items:items.length}],counts:{exportedItems:items.length},ledger:[
+   {coordinate:JSON.stringify(['main','data/magicvariants.json','magicvariant',0]),inputFingerprint:'template-input',sourceId:JSON.stringify(['main','DMG']),status:'partialReview',outputs:[output(v)]},
+   {coordinate:JSON.stringify(['main','data/items-base.json','baseitem',0]),inputFingerprint:'base-input',sourceId:JSON.stringify(['main','PHB']),status:baseStatus,outputs:baseOutputs.map(output)},
+   ...items.filter(i=>i.id!=='variant'&&!baseOutputs.includes(i)).map(i=>({coordinate:JSON.stringify(['main','data/items-base.json','baseitem',1]),status:'convertedReview',outputs:[output(i)]}))
+  ]};
+  return buildTypedDependencyReport({...body,fingerprint:digest(body)},[pack]).mainVariantLinkContract;
+ };
+ const good=rebuild([b,v],[b]);
+ expect(good.summary).toMatchObject({variants:1,verified:1,pending:0});
+ expect(good.records[0]).toMatchObject({endpointId:'base',status:'baseEndpointVerified',semanticClosure:'notEstablished',runtimeEligible:false});
+ expect(rebuild([b,v],[],'homebrewPending').summary.byStatus).toEqual({baseEndpointMissing:1});
+ const wrong={...b,provenance:{...p,blob:'wrong'}};
+ expect(rebuild([wrong,v],[wrong]).summary.byStatus).toEqual({baseEndpointWitnessPending:1});
+ const cross={...b,source:{rulesEra:'2024'}};
+ expect(rebuild([cross,v],[cross]).summary).toMatchObject({pending:1,crossEra:1,byStatus:{baseCrossEraPending:1}});
+});

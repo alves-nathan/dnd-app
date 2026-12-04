@@ -126,8 +126,9 @@ function buildTypedDependencyReport(manifest,packs){
  edges.sort((a,b)=>cmp(a.fromId,b.fromId)||cmp(a.path,b.path)||cmp(a.targetId,b.targetId));
  const classLinkContract=validateClassLinks(items,edges);
  const remainingLinkContract=require('./functional-remaining-link-contract').validateRemainingLinks(items,edges);
- const summary={items:items.size,edges:edges.length,byStatus,byRelation,crossEra:edges.filter(e=>e.crossEra).length,unresolved:edges.filter(e=>e.status!=='resolvedIdentity').length,classLinkContract:classLinkContract.summary,remainingLinkContract:remainingLinkContract.summary};
- const result={schemaVersion:'dnd-upstream-typed-dependency-report.v1',manifestFingerprint:fingerprint,commits:manifest.commits,summary,edges,classLinkContract,remainingLinkContract,scope:'explicitCanonicalLinksOnly',semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false};
+ const mainVariantLinkContract=require('./functional-main-variant-link-contract').buildMainVariantLinkContract(manifest,items);
+ const summary={items:items.size,edges:edges.length,byStatus,byRelation,crossEra:edges.filter(e=>e.crossEra).length,unresolved:edges.filter(e=>e.status!=='resolvedIdentity').length,classLinkContract:classLinkContract.summary,remainingLinkContract:remainingLinkContract.summary,mainVariantLinkContract:mainVariantLinkContract.summary};
+ const result={schemaVersion:'dnd-upstream-typed-dependency-report.v1',manifestFingerprint:fingerprint,commits:manifest.commits,summary,edges,classLinkContract,remainingLinkContract,mainVariantLinkContract,scope:'explicitCanonicalLinksOnly',semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false};
  return {...result,fingerprint:digest(result)};
 }
 module.exports={buildTypedDependencyReport};
