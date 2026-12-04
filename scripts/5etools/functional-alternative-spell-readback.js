@@ -56,6 +56,16 @@ function buildAlternativeSpellReadback(plan,manifest,typed,roots,referenceEndpoi
   const k=JSON.stringify([e.fromId,e.path]),list=byPath.get(k)??[];list.push(e);byPath.set(k,list);
  }
  const defaults=[];
+ const selectorCandidates=[];
+ for(const r of forward.records)for(const w of r.selectorWitnesses??[]){
+  const list=byPath.get(JSON.stringify([r.ownerId,w.path]))??[];
+  const exact=list.filter(e=>e.status==='selectorPending'&&digest(e.raw)===w.rawFingerprint&&digest(e.context)===digest(w.context));
+  selectorCandidates.push({forwardFingerprint:digest(r),witnessFingerprint:digest(w),ownerId:r.ownerId,spellId:r.spellId,path:w.path,status:exact.length===1&&list.length===1?'boundedSelectorCorroborated':'boundedSelectorPending',candidateUniverse:'notEstablished',grantAuthorized:false,runtimeEligible:false});
+ }
+ selectorCandidates.sort((a,b)=>cmp(a.forwardFingerprint,b.forwardFingerprint)||cmp(a.path,b.path));
+ summary.boundedSelectorWitnesses=selectorCandidates.length;
+ summary.boundedSelectorCorroborated=selectorCandidates.filter(r=>r.status==='boundedSelectorCorroborated').length;
+ summary.boundedSelectorPending=summary.boundedSelectorWitnesses-summary.boundedSelectorCorroborated;
  for(const r of forward.records){
   if(r.status!=='defaultUidCandidate')continue;
   summary.defaultCandidates++;
@@ -71,6 +81,6 @@ function buildAlternativeSpellReadback(plan,manifest,typed,roots,referenceEndpoi
  records.sort((a,b)=>cmp(a.spellId,b.spellId)||cmp(a.reverseFingerprint,b.reverseFingerprint));
  defaults.sort((a,b)=>cmp(a.spellId,b.spellId)||cmp(a.forwardFingerprint,b.forwardFingerprint));
  assert(summary.ownerPending===reverse.summary.ownerPending&&summary.defaultCandidates===forward.summary.defaultUidCandidate&&summary.defaultCorroborated+summary.defaultPending===summary.defaultCandidates,'functionalAlternativeSpellReadbackAccountingMismatch');
- return {summary,records,defaults,scope:'selectedPhysicalOwnerAndStaticDefaultEvidence',semanticClosure:'notEstablished',grantAuthorized:false,runtimeEligible:false};
+ return {summary,records,defaults,selectorCandidates,scope:'selectedPhysicalOwnerAndStaticDefaultEvidence',semanticClosure:'notEstablished',grantAuthorized:false,runtimeEligible:false};
 }
 module.exports={buildAlternativeSpellReadback};

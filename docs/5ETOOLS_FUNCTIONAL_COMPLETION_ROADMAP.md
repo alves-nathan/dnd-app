@@ -1146,3 +1146,8 @@ Ver [5ETOOLS_FUNCTIONAL_STATIC_DEFAULT_POLICY.md](5ETOOLS_FUNCTIONAL_STATIC_DEFA
 ## Handoff 19A.9g
 
 Ver [5ETOOLS_FUNCTIONAL_LITERAL_SPELL_CHOICE.md](5ETOOLS_FUNCTIONAL_LITERAL_SPELL_CHOICE.md). Escolha literal com cardinalidade e inventário de seleção explícitos. Corpus agrupado 9f/9g. Próxima 19A.9h: aferir e tratar seletores/níveis com evidência. Gate 19A aberto.
+
+
+## Handoff 19A.9h
+
+Ver [5ETOOLS_FUNCTIONAL_BOUNDED_SPELL_SELECTOR.md](5ETOOLS_FUNCTIONAL_BOUNDED_SPELL_SELECTOR.md). Predicados positivos level/school e readback físico; sem expansão de universo ou concessão. Próxima 19A.9i: contexto e cobertura de seletores. Gate 19A aberto.

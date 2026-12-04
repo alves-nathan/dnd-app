@@ -4,6 +4,7 @@
 const {digest}=require('./integrated-review');
 const {identity}=require('./resolver');
 const {spellLists}=require('./tag-uid-preview');
+const {bindSelectorCandidates}=require('./functional-spell-selector');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const bump=(o,k)=>o[k]=(o[k]||0)+1;
@@ -32,7 +33,7 @@ function bindLiteralChoice(e,rows,owner){
 }
 function buildAlternativeSpellForward(items,reverse){
  const targets=new Map(),parsed=new Map();
- const summary={declarations:reverse.records.length,ownerBound:0,explicitUidWitness:0,choiceUidWitness:0,defaultUidCandidate:0,selectorOrMigrationPending:0,noForwardMatch:0,ownerPending:0,targetIdentityPending:0,semanticPending:reverse.records.length,byAdditionType:{},byEra:{},byStatus:{}};
+ const summary={declarations:reverse.records.length,ownerBound:0,explicitUidWitness:0,choiceUidWitness:0,defaultUidCandidate:0,selectorOrMigrationPending:0,noForwardMatch:0,ownerPending:0,targetIdentityPending:0,semanticPending:reverse.records.length,boundedSelectorRecords:0,boundedSelectorWitnesses:0,byAdditionType:{},byEra:{},byStatus:{}};
  function spellKey(i){
   if(i?.kind!=='spell'||i.provenance?.origin!=='5etools'||i.metadata?.versionOrigin)return null;
   const raw=i.payload.mechanics?.upstreamSpellRecord,p=i.provenance;
@@ -61,7 +62,7 @@ function buildAlternativeSpellForward(items,reverse){
  const records=[];
  for(const r of reverse.records){
   const owner=items.get(r.ownerId),spell=items.get(r.spellId),k=spellKey(spell);
-  let status,witnesses=[],eraStatus='notEstablished';
+  let status,witnesses=[],selectorWitnesses=[],eraStatus='notEstablished';
   if(!owner||r.status!=='qualifiedOwnerBound')status='ownerPending';
   else{
    summary.ownerBound++;
@@ -80,6 +81,10 @@ function buildAlternativeSpellForward(items,reverse){
      const blockBinding=block&&typeof block==='object'&&!Array.isArray(block)?{blockFingerprint:digest(block),blockCount:raw.additionalSpells.length,descriptorCompatible:named===undefined||Array.isArray(named)&&named.length>0&&typeof block.name==='string'&&named.includes(block.name)}:null;
      return {path:e.path,rawFingerprint:digest(e.raw),context:e.context,status:e.status,...(blockBinding?{blockBinding}:{}),...(choiceBinding?{choiceBinding}:{}),...(e.qualifier?{qualifier:e.qualifier}:{}),semanticClosure:'notEstablished',runtimeEligible:false};
     });
+    if(!matches.length){
+     selectorWitnesses=bindSelectorCandidates(evidence.rows,spell.payload.mechanics.upstreamSpellRecord,owner,raw,descriptor);
+     if(selectorWitnesses.length){summary.boundedSelectorRecords++;summary.boundedSelectorWitnesses+=selectorWitnesses.length;}
+    }
     if(matches.some(e=>e.status==='resolvedIdentity'&&!e.context?.choiceCandidate&&!e.qualifier))status='explicitUidWitness';
     else if(matches.some(e=>e.status==='resolvedIdentity'&&e.context?.choiceCandidate))status='choiceUidWitness';
     else if(matches.some(e=>e.status==='defaultIdentityCandidate'))status='defaultUidCandidate';
@@ -89,7 +94,7 @@ function buildAlternativeSpellForward(items,reverse){
    }
   }
   summary[status]++;bump(summary.byStatus,status);
-  records.push({spellId:r.spellId,ownerId:r.ownerId??null,ownerKind:r.kind,ownerEra:r.ownerEra??null,spellEra:r.spellEra??null,...(r.kind==='subclass'&&owner?{classId:owner.payload.classId??null}:{}),reversePath:r.path,reverseFingerprint:digest(r),status,eraStatus,witnesses,semanticClosure:'notEstablished',grantAuthorized:false,runtimeEligible:false});
+  records.push({spellId:r.spellId,ownerId:r.ownerId??null,ownerKind:r.kind,ownerEra:r.ownerEra??null,spellEra:r.spellEra??null,...(r.kind==='subclass'&&owner?{classId:owner.payload.classId??null}:{}),reversePath:r.path,reverseFingerprint:digest(r),status,eraStatus,witnesses,selectorWitnesses,semanticClosure:'notEstablished',grantAuthorized:false,runtimeEligible:false});
  }
  records.sort((a,b)=>cmp(a.spellId,b.spellId)||cmp(JSON.stringify(a.reversePath),JSON.stringify(b.reversePath)));
  assert(records.length===summary.declarations&&Object.values(summary.byStatus).reduce((n,x)=>n+x,0)===summary.declarations&&summary.ownerBound+summary.ownerPending===summary.declarations,'functionalAlternativeSpellForwardAccountingMismatch');
