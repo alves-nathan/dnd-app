@@ -1091,3 +1091,8 @@ Ver [5ETOOLS_FUNCTIONAL_FEATURE_GRANT_MARKERS.md](5ETOOLS_FUNCTIONAL_FEATURE_GRA
 ## Handoff 19A.8v
 
 Ver [5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_LINKS.md](5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_LINKS.md). Corpus 8t/8u: 50260 edges, 2507 Main list declarations, 20328/20800 contextos satisfeitos sob fixture. Reverse alternative owner links e causas de edição por endpoint. Próxima 19A.8w: evidência forward e corpus agrupado. Gate 19A aberto.
+
+
+## Handoff 19A.8w
+
+Ver [5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_FORWARD.md](5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_FORWARD.md). Cross-check reverse/forward additionalSpells, diagnostic de grant options por shape seguro. Corpus agrupado 8v/8w. Próxima 19A.8x: aferir e corrigir causas concretas de owner/forward/edição. Gate 19A aberto.

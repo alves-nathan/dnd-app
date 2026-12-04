@@ -113,6 +113,10 @@ function buildInitialCatalogContract(plan,manifest,disposition,dependencies,pend
    assert(s.declarations===s.ownerBound+s.ownerPending&&s.semanticPending===s.declarations&&v?.records.length===s.declarations&&digest(v.summary)===digest(s),'functionalInitialCatalogAlternativeSpellLinkMismatch');
    block('mainAlternativeSpellOwnerPending',s.ownerPending);
    block('mainAlternativeSpellSemanticsPending',s.semanticPending);
+   if(dependencies.summary.alternativeSpellForward){
+    const f=dependencies.summary.alternativeSpellForward,w=dependencies.alternativeSpellForward;
+    assert(f.declarations===s.declarations&&f.ownerBound===s.ownerBound&&f.ownerPending===s.ownerPending&&f.semanticPending===s.semanticPending&&w?.records.length===f.declarations&&digest(w.summary)===digest(f)&&Object.values(f.byStatus).reduce((n,x)=>n+x,0)===f.declarations,'functionalInitialCatalogAlternativeSpellForwardMismatch');
+   }
   }
   if(dependencies.summary.mainSpellLinks){
    const s=dependencies.summary.mainSpellLinks,v=dependencies.mainSpellLinks;

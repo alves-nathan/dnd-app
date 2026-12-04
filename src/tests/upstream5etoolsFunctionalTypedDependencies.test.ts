@@ -185,9 +185,9 @@ test('distinguishes literal UID wrappers and subclass milestone markers from uns
  const uid='Feature|Fixture Class|FIX|2|FIX';
  expect(classifyGrantDeclaration({uid,level:2,raw:{classFeature:uid}},'class',2)).toEqual({declaration:'literalObject'});
  expect(classifyGrantDeclaration({uid,level:2,raw:{classFeature:uid,gainSubclassFeature:true}},'class',2)).toEqual({declaration:'subclassMilestone',gainSubclassFeature:true});
- expect(classifyGrantDeclaration({uid,level:2,raw:{classFeature:uid,gainSubclassFeature:false}},'class',2)).toEqual({declaration:'conditional'});
- expect(classifyGrantDeclaration({uid,level:2,raw:{classFeature:uid,gainSubclassFeature:true,unknown:true}},'class',2)).toEqual({declaration:'conditional'});
- expect(classifyGrantDeclaration({uid,level:2,raw:{subclassFeature:uid,gainSubclassFeature:true}},'subclass',2)).toEqual({declaration:'conditional'});
+ expect(classifyGrantDeclaration({uid,level:2,raw:{classFeature:uid,gainSubclassFeature:false}},'class',2)).toMatchObject({declaration:'conditional'});
+ expect(classifyGrantDeclaration({uid,level:2,raw:{classFeature:uid,gainSubclassFeature:true,unknown:true}},'class',2)).toMatchObject({declaration:'conditional'});
+ expect(classifyGrantDeclaration({uid,level:2,raw:{subclassFeature:uid,gainSubclassFeature:true}},'subclass',2)).toMatchObject({declaration:'conditional'});
  expect(classifyGrantDeclaration({uid,level:1,raw:{classFeature:uid,gainSubclassFeature:true}},'class',2)).toEqual({declaration:'mismatch'});
  const {packs}=fixture(),items=packs[0].items,c=items[0],f=items[1];
  c.payload.progression=[{level:2,featureIds:['feature']}];

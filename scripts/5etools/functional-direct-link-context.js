@@ -22,7 +22,9 @@ function classifyGrantDeclaration(ref,recipientKind,targetLevel){
  const keys=Object.keys(raw);
  if(keys.length===1)return {declaration:'literalObject'};
  if(recipientKind==='class'&&keys.length===2&&Object.hasOwn(raw,'gainSubclassFeature')&&raw.gainSubclassFeature===true)return {declaration:'subclassMilestone',gainSubclassFeature:true};
- return {declaration:'conditional'};
+ const supportedKeys=new Set(['classFeature','subclassFeature','gainSubclassFeature','gainSubclassFeatureHasContent','gainSubclassFeatureHasContentSource','isClassFeatureVariant','isGainAtNextFeatureLevel','isReprinted','isOptional','level','name','source','entryData']);
+ // Only fixed diagnostic key names; never expose upstream property literals in public logs.
+ return {declaration:'conditional',optionShape:keys.map(k=>supportedKeys.has(k)?k:'other').sort().join('+')};
 }
 function attachDirectLinkWitnesses(items,edges){
  for(const e of edges){
