@@ -1106,3 +1106,8 @@ Ver [5ETOOLS_FUNCTIONAL_VARIANT_SPELL_LISTS.md](5ETOOLS_FUNCTIONAL_VARIANT_SPELL
 ## Handoff 19A.8y
 
 Ver [5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_READBACK.md](5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_READBACK.md). Readback físico de owners pendentes e corroboração de defaults estáticos. Corpus agrupado 8x/8y. Próxima 19A.8z: causas físicas e contratos utilizáveis. Gate 19A aberto.
+
+
+## Handoff 19A.8z
+
+Ver [5ETOOLS_FUNCTIONAL_OPTIONAL_FEATURE_OWNER.md](5ETOOLS_FUNCTIONAL_OPTIONAL_FEATURE_OWNER.md). Correção do índice de optionalfeature por identidade física e wrapper tableDisplayName. Próxima 19A.9a: espécies derivadas e rewards, corpus agrupado. Gate 19A aberto.

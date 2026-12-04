@@ -17,7 +17,11 @@ function buildMainAlternativeSpellLinks(items){
  for(const i of items.values()){
   if(i.provenance?.origin!=='5etools'||i.metadata?.versionOrigin)continue;
   const m=i.payload?.mechanics,p=i.provenance;
-  const kind=i.kind==='subclass'?'subclass':i.kind==='feat'?'feat':i.kind==='feature'&&i.payload.sourceType==='optionalFeature'?'optionalfeature':i.kind==='background'?'background':i.kind==='species'?'race':null;
+  // sourceType describes the mechanical family (invocation, fightingStyle,
+  // metamagic, etc.), not the physical optionalfeature root. Use provenance.
+  let physicalKind;
+  try{physicalKind=JSON.parse(p.entityKey)[0];}catch{continue;}
+  const kind=i.kind==='subclass'&&physicalKind==='subclass'?'subclass':i.kind==='feat'&&physicalKind==='feat'?'feat':i.kind==='feature'&&physicalKind==='optionalfeature'?'optionalfeature':i.kind==='background'&&physicalKind==='background'?'background':i.kind==='species'&&physicalKind==='race'?'race':null;
   if(!kind)continue;
   const raw=kind==='subclass'?m?.upstreamClassRecord:['feat','optionalfeature'].includes(kind)?m?.upstreamFeature:m?.upstreamOrigin;
   if(!text(raw?.name)||raw.source!==p.sourceCode)continue;

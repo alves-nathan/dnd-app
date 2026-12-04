@@ -21,6 +21,7 @@ function classifyGrantDeclaration(ref,recipientKind,targetLevel){
  if(!field||raw[field]!==ref.uid)return {declaration:'mismatch'};
  const keys=Object.keys(raw);
  if(keys.length===1)return {declaration:'literalObject'};
+ if(recipientKind==='class'&&keys.length===2&&Object.hasOwn(raw,'tableDisplayName')&&text(raw.tableDisplayName))return {declaration:'literalObject',tableDisplayNameFingerprint:digest(raw.tableDisplayName)};
  if(recipientKind==='class'&&keys.length===2&&Object.hasOwn(raw,'gainSubclassFeature')&&raw.gainSubclassFeature===true)return {declaration:'subclassMilestone',gainSubclassFeature:true};
  if(recipientKind==='class'&&keys.length===3&&raw.gainSubclassFeature===true&&raw.gainSubclassFeatureHasContent===true&&Object.hasOwn(raw,'gainSubclassFeature')&&Object.hasOwn(raw,'gainSubclassFeatureHasContent'))return {declaration:'subclassMilestone',gainSubclassFeature:true,gainSubclassFeatureHasContent:true};
  const supportedKeys=new Set(['classFeature','subclassFeature','gainSubclassFeature','gainSubclassFeatureHasContent','gainSubclassFeatureHasContentSource','isClassFeatureVariant','isGainAtNextFeatureLevel','isReprinted','isOptional','level','name','source','entryData','tableDisplayName']);

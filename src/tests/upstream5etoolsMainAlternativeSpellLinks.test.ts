@@ -60,3 +60,17 @@ test('attributes missing alternative owners to exact selected physical roots and
  expect(buildAlternativeSpellReadback(plan,manifest,typed,{records:[root,root]},references,[edge]).summary.byOwnerStatus).toMatchObject({ambiguousPhysicalIdentity:1});
  expect(()=>buildAlternativeSpellReadback(plan,{ledger:[{...manifest.ledger[0],inputFingerprint:'bad'}]},typed,roots,references,[edge])).toThrow('functionalAlternativeOwnerLedgerMismatch');
 });
+
+test('uses physical optionalfeature identity instead of mechanical sourceType',()=>{
+ const raw={name:'Fixture Invocation',source:'FIX',featureType:['EI'],additionalSpells:[{known:{1:['Fixture Spell|PHB']}}]};
+ const feature={id:'inv',kind:'feature',source:{rulesEra:'2014'},provenance:{origin:'5etools',sourceCode:'FIX',entityKey:identity('optionalfeature',raw)},payload:{sourceType:'eldritchInvocation',mechanics:{upstreamFeature:raw}}};
+ const spell={id:'spell',kind:'spell',provenance:{origin:'5etools'},payload:{mechanics:{upstreamSpell:{access:{optionalfeature:{FIX:{'Fixture Invocation':{featureType:['EI']}}}}}}}};
+ const items=new Map<string,any>([['inv',feature],['spell',spell]]);
+ expect(buildMainAlternativeSpellLinks(items).summary).toMatchObject({ownerBound:1,ownerPending:0,semanticPending:1});
+ const wrong={...feature,provenance:{...feature.provenance,entityKey:identity('feat',raw)}};
+ items.set('inv',wrong);
+ expect(buildMainAlternativeSpellLinks(items).summary.byStatus).toEqual({ownerMissing:1});
+ items.set('inv',feature);
+ raw.featureType=['OTHER'];
+ expect(buildMainAlternativeSpellLinks(items).summary.byStatus).toEqual({ownerDescriptorPending:1});
+});

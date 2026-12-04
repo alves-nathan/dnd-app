@@ -232,3 +232,12 @@ test('keeps optional variant class lists separate and requires explicit variant 
  expect(session.evaluate({...request,classInstances:[{...i,classVariantListEnabled:true,classListSourcePolicyConfirmed:true,enabledClassListSources:['SUP']}]})).toMatchObject({summary:{contextSatisfied:1},spellAccessAuthorized:false});
  expect(bindMainVariantSpellLinks(new Map([[s.id,s]]),jest.fn()).summary.pending).toBe(1);
 });
+
+test('retains table-only display metadata without changing physical grant identity',()=>{
+ const {classifyGrantDeclaration}=require('../../scripts/5etools/functional-direct-link-context');
+ const uid='Fixture|Class|FIX|2|FIX',raw={classFeature:uid,tableDisplayName:'Fixture label'};
+ expect(classifyGrantDeclaration({uid,level:2,raw},'class',2)).toEqual({declaration:'literalObject',tableDisplayNameFingerprint:digest(raw.tableDisplayName)});
+ expect(classifyGrantDeclaration({uid,level:2,raw:{...raw,unknown:true}},'class',2)).toMatchObject({declaration:'conditional'});
+ expect(classifyGrantDeclaration({uid,level:2,raw:{...raw,tableDisplayName:42}},'class',2)).toMatchObject({declaration:'conditional'});
+ expect(classifyGrantDeclaration({uid,level:2,raw:{...raw,classFeature:'Other'}},'class',2)).toEqual({declaration:'mismatch'});
+});
