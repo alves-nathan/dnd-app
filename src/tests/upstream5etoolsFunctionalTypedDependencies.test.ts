@@ -133,3 +133,18 @@ test('consumes direct progression with reciprocal grant and owner evidence and s
  const unknown=rebuild();
  expect(createDirectLinkContextSession(unknown).evaluate(makeRequest(unknown)).summary.byReason).toMatchObject({editionPolicyPending:1});
 });
+
+test('binds Main direct spell list declarations to qualified Main classes without inventing class IDs',()=>{
+ const {bindMainSpellLinks}=require('../../scripts/5etools/functional-main-spell-links');
+ const {identity}=require('../../scripts/5etools/resolver');
+ const raw={name:'Fixture Class',source:'FIX'};
+ const c={id:'class',kind:'class',name:raw.name,provenance:{origin:'5etools',sourceCode:'FIX',entityKey:identity('class',raw)},payload:{mechanics:{upstreamClassRecord:raw}}};
+ const spell={id:'spell',kind:'spell',provenance:{origin:'5etools'},payload:{mechanics:{upstreamSpell:{selectedClassAccess:[{...raw,details:true},{name:'Missing',source:'FIX',details:true},{name:raw.name,source:'OTHER',details:true}],access:{class:{FIX:{'Fixture Class':true,Missing:true},OTHER:{'Fixture Class':true}}}}}}};
+ const items=new Map<string,any>([[c.id,c],[spell.id,spell],['brew',{...c,id:'brew',provenance:{...c.provenance,origin:'homebrew'}}]]);
+ const emit=jest.fn(),r=bindMainSpellLinks(items,emit);
+ expect(r.summary).toMatchObject({spells:1,selectedDeclarations:3,linked:1,pending:2,byStatus:{linked:1,classEndpointMissing:2}});
+ expect(emit).toHaveBeenCalledTimes(1);
+ expect(emit).toHaveBeenCalledWith(spell,'spellClass','/mechanics/upstreamSpell/selectedClassAccess/0','class','class');
+ items.set('duplicate',{...c,id:'duplicate'});
+ expect(bindMainSpellLinks(items,jest.fn()).summary.byStatus).toMatchObject({classEndpointAmbiguous:1,classEndpointMissing:2});
+});

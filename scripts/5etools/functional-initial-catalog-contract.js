@@ -107,6 +107,12 @@ function buildInitialCatalogContract(plan,manifest,disposition,dependencies,pend
   assert(dependencies.schemaVersion==='dnd-upstream-typed-dependency-report.v1'&&dependencies.manifestFingerprint===mf&&digest(dependencies.commits)===digest(plan.commits)&&digest(body)===fingerprint&&dependencies.scope==='explicitCanonicalLinksOnly'&&dependencies.semanticClosure==='notEstablished'&&dependencies.runtimeEligible===false&&dependencies.summary.items===c.exportedItems,'functionalInitialCatalogDependencyBindingMismatch');
   block('typedDependencyEndpointPending',dependencies.summary.unresolved);
   block('typedDependencyCrossEraReviewPending',dependencies.summary.crossEra);
+  block('typedDependencyUnknownEraPending',dependencies.summary.unknownEraEdges??0);
+  if(dependencies.summary.mainSpellLinks){
+   const s=dependencies.summary.mainSpellLinks,v=dependencies.mainSpellLinks;
+   assert(s.selectedDeclarations===s.linked+s.alreadyTyped+s.pending&&v?.records.length===s.selectedDeclarations&&digest(v.summary)===digest(s),'functionalInitialCatalogMainSpellLinkMismatch');
+   block('mainSpellClassAccessPending',s.pending);
+  }
   if(dependencies.summary.crossOwnerGrantContract){
    const s=dependencies.summary.crossOwnerGrantContract,v=dependencies.crossOwnerGrantContract;
    assert(s.grants===s.verified+s.pending&&s.semanticPending===s.grants&&s.eraReviewPending<=s.grants&&v?.records.length===s.grants&&digest(v.summary)===digest(s),'functionalInitialCatalogCrossOwnerContractMismatch');

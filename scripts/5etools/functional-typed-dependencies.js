@@ -123,14 +123,15 @@ function buildTypedDependencyReport(manifest,packs){
    edge(i,'variantBase','/metadata/homebrewVariantReview/base/endpointId',base.endpointId,kind);
   }
  }
+ const mainSpellLinks=require('./functional-main-spell-links').bindMainSpellLinks(items,edge);
  edges.sort((a,b)=>cmp(a.fromId,b.fromId)||cmp(a.path,b.path)||cmp(a.targetId,b.targetId));
  const classLinkContract=validateClassLinks(items,edges);
  const remainingLinkContract=require('./functional-remaining-link-contract').validateRemainingLinks(items,edges);
  require('./functional-direct-link-context').attachDirectLinkWitnesses(items,edges);
  const mainVariantLinkContract=require('./functional-main-variant-link-contract').buildMainVariantLinkContract(manifest,items);
  const crossOwnerGrantContract=require('./functional-cross-owner-grant-contract').buildCrossOwnerGrantContract(manifest,items);
- const summary={items:items.size,edges:edges.length,byStatus,byRelation,crossEra:edges.filter(e=>e.crossEra).length,unresolved:edges.filter(e=>e.status!=='resolvedIdentity').length,classLinkContract:classLinkContract.summary,remainingLinkContract:remainingLinkContract.summary,mainVariantLinkContract:mainVariantLinkContract.summary,crossOwnerGrantContract:crossOwnerGrantContract.summary};
- const result={schemaVersion:'dnd-upstream-typed-dependency-report.v1',manifestFingerprint:fingerprint,commits:manifest.commits,summary,edges,classLinkContract,remainingLinkContract,mainVariantLinkContract,crossOwnerGrantContract,scope:'explicitCanonicalLinksOnly',semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false};
+ const summary={items:items.size,edges:edges.length,byStatus,byRelation,crossEra:edges.filter(e=>e.crossEra).length,unresolved:edges.filter(e=>e.status!=='resolvedIdentity').length,classLinkContract:classLinkContract.summary,remainingLinkContract:remainingLinkContract.summary,mainVariantLinkContract:mainVariantLinkContract.summary,crossOwnerGrantContract:crossOwnerGrantContract.summary,mainSpellLinks:mainSpellLinks.summary,unknownEraEdges:edges.filter(e=>!['2014','2024'].includes(e.fromEra)||!['2014','2024'].includes(e.targetEra)).length};
+ const result={schemaVersion:'dnd-upstream-typed-dependency-report.v1',manifestFingerprint:fingerprint,commits:manifest.commits,summary,edges,classLinkContract,remainingLinkContract,mainVariantLinkContract,crossOwnerGrantContract,mainSpellLinks,scope:'explicitCanonicalLinksOnly',semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false};
  return {...result,fingerprint:digest(result)};
 }
 module.exports={buildTypedDependencyReport};

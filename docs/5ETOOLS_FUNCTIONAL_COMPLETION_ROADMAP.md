@@ -1071,3 +1071,8 @@ Ver [5ETOOLS_FUNCTIONAL_EDITION_REVIEW.md](5ETOOLS_FUNCTIONAL_EDITION_REVIEW.md)
 ## Handoff 19A.8r
 
 Ver [5ETOOLS_FUNCTIONAL_DIRECT_LINK_CONTEXT.md](5ETOOLS_FUNCTIONAL_DIRECT_LINK_CONTEXT.md). Corpus 8p/8q aferido; avaliação de progressão e membership com evidência e edição dos edges de suporte. Próxima 19A.8s: ensaio real de corpus e cobertura Main spell access/edição desconhecida. Gate 19A aberto.
+
+
+## Handoff 19A.8s
+
+Ver [5ETOOLS_FUNCTIONAL_MAIN_SPELL_LINKS.md](5ETOOLS_FUNCTIONAL_MAIN_SPELL_LINKS.md). Vínculos Main de acesso direto e execução contextual sintética de todos os edges diretos, bloqueio explícito unknownEra. Corpus agrupado 8r/8s. Próxima 19A.8t: causas concretas e evidência de edição. Gate 19A aberto.
