@@ -227,27 +227,38 @@ function main(args){
   const alternativePolicySession=require('./functional-alternative-spell-policy').createAlternativeSpellPolicySession(verified.dependencies,verified.rawDependencies);
   const alternativePolicyTemplate=alternativePolicySession.prepared.decisionsTemplate,alternativePolicyRows=alternativePolicySession.prepared.worksheet.records;
   const alternativePolicyEmpty=alternativePolicySession.apply(alternativePolicyTemplate);
-  const alternativePolicyEra=new Map(alternativePolicyRows.map(r=>[r.id,r.contextEra]));
-  const alternativePolicyDecisions={...alternativePolicyTemplate,decisions:alternativePolicyTemplate.decisions.map(d=>({...d,disposition:'allowBoundedContext',contextEra:alternativePolicyEra.get(d.id),reviewer:'disposable-ci-fixture',reason:'synthetic bounded context rehearsal',ruleReference:'fixture-only'}))};
-  const alternativePolicyApplied=alternativePolicySession.apply(alternativePolicyDecisions);
-  assert(alternativePolicyEmpty.summary.allowed===0&&alternativePolicyApplied.summary.allowed===alternativePolicyRows.length&&alternativePolicyApplied.grantAuthorized===false,'functionalAlternativePolicyRehearsalMismatch');
+  const groups=new Map();
+  for(const row of alternativePolicyRows){const list=groups.get(row.decisionGroup)??[];list.push(row);groups.set(row.decisionGroup,list);}
+  const rounds=Math.max(0,...[...groups.values()].map(list=>list.length));
   const alternativePolicyContextSession=require('./functional-alternative-spell-context').createAlternativeSpellContextSession(verified.dependencies,verified.rawDependencies);
   const alternativePolicyForward=new Map(verified.dependencies.alternativeSpellForward.records.map(r=>[digest(r),r]));
-  const alternativeSpellPolicyRehearsal={...alternativePolicySession.prepared.worksheet.summary,disposition:alternativePolicyApplied.summary,contexts:[],syntheticOnly:true};
-  for(const rulesEra of ['2014','2024']){
-   const ownerInstances=[],links=[];
-   for(const row of alternativePolicyRows){
-    if(row.contextEra!==rulesEra)continue;
-    const r=alternativePolicyForward.get(row.recordFingerprint),instanceId=row.id;
-    assert(r&&r.ownerId,'functionalAlternativePolicyRehearsalOwnerMissing');
-    ownerInstances.push({instanceId,ownerId:r.ownerId,ownerKind:r.ownerKind,rulesEra,entitlementConfirmed:true,level:20,levelBasis:r.ownerKind==='subclass'?'class':'character',levelBasisConfirmed:true,...(r.classId?{classId:r.classId}:{}),activeBlockFingerprint:row.witness.blockBinding.blockFingerprint,blockSelectionConfirmed:true});
-    links.push({recordId:row.recordId,recordFingerprint:row.recordFingerprint,instanceId,witnessPath:row.witnessPath,policyId:row.id});
+  const alternativeSpellPolicyRehearsal={...alternativePolicySession.prepared.worksheet.summary,decisionGroups:groups.size,rounds,disposition:{allowed:0},contexts:[],syntheticOnly:true};
+  assert(alternativePolicyEmpty.summary.allowed===0,'functionalAlternativePolicyRehearsalMismatch');
+  const templateById=new Map(alternativePolicyTemplate.decisions.map(d=>[d.id,d]));
+  for(let round=0;round<rounds;round++){
+   // Each round picks at most one destination per physical UID. Across rounds
+   // every eligible relationship is exercised, never simultaneously approved.
+   const selected=[...groups.values()].map(list=>list[round]).filter(Boolean);
+   const decisions={...alternativePolicyTemplate,decisions:selected.map(row=>({...templateById.get(row.id),disposition:'allowBoundedContext',contextEra:row.contextEra,reviewer:'disposable-ci-fixture',reason:'synthetic bounded context rehearsal',ruleReference:'fixture-only'}))};
+   const applied=alternativePolicySession.apply(decisions);
+   assert(applied.summary.allowed===selected.length&&applied.grantAuthorized===false,'functionalAlternativePolicyRehearsalMismatch');
+   alternativeSpellPolicyRehearsal.disposition.allowed+=applied.summary.allowed;
+   for(const rulesEra of ['2014','2024']){
+    const ownerInstances=[],links=[];
+    for(const row of selected){
+     if(row.contextEra!==rulesEra)continue;
+     const r=alternativePolicyForward.get(row.recordFingerprint),instanceId=row.id;
+     assert(r&&r.ownerId,'functionalAlternativePolicyRehearsalOwnerMissing');
+     ownerInstances.push({instanceId,ownerId:r.ownerId,ownerKind:r.ownerKind,rulesEra,entitlementConfirmed:true,level:20,levelBasis:r.ownerKind==='subclass'?'class':'character',levelBasisConfirmed:true,...(r.classId?{classId:r.classId}:{}),activeBlockFingerprint:row.witness.blockBinding.blockFingerprint,blockSelectionConfirmed:true});
+     links.push({recordId:row.recordId,recordFingerprint:row.recordFingerprint,instanceId,witnessPath:row.witnessPath,policyId:row.id});
+    }
+    const request={schemaVersion:'dnd-upstream-alternative-spell-context-request.v1',reportFingerprint:verified.dependencies.fingerprint,rulesEra,ownerInventoryComplete:true,ownerInstances,links};
+    const pending=alternativePolicyContextSession.evaluate(request),result=alternativePolicyContextSession.evaluate({...request,policyDecisions:decisions});
+    assert(pending.summary.contextSatisfied===0&&result.summary.requested===links.length&&result.summary.contextNotSatisfied===0&&result.grantAuthorized===false&&result.spellAccessAuthorized===false&&result.castAuthorized===false&&result.writeAuthorized===false,'functionalAlternativePolicyRehearsalContextMismatch');
+    alternativeSpellPolicyRehearsal.contexts.push({round:round+1,rulesEra,...result.summary,syntheticOnly:true});
    }
-   const request={schemaVersion:'dnd-upstream-alternative-spell-context-request.v1',reportFingerprint:verified.dependencies.fingerprint,rulesEra,ownerInventoryComplete:true,ownerInstances,links};
-   const pending=alternativePolicyContextSession.evaluate(request),result=alternativePolicyContextSession.evaluate({...request,policyDecisions:alternativePolicyDecisions});
-   assert(pending.summary.contextSatisfied===0&&result.summary.requested===links.length&&result.summary.contextNotSatisfied===0&&result.grantAuthorized===false&&result.spellAccessAuthorized===false&&result.castAuthorized===false&&result.writeAuthorized===false,'functionalAlternativePolicyRehearsalContextMismatch');
-   alternativeSpellPolicyRehearsal.contexts.push({rulesEra,...result.summary,syntheticOnly:true});
   }
+  assert(alternativeSpellPolicyRehearsal.disposition.allowed===alternativePolicyRows.length,'functionalAlternativePolicyRehearsalCoverageMismatch');
   // A second conversion is deliberately limited to an explicit reproduction
   // run (or the full-audit milestone), not every incremental rehearsal.
   let reproduction;

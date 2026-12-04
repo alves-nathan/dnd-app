@@ -48,7 +48,7 @@ function createAlternativeSpellContextSession(report,rawReport){
    else if(p&&decision?.disposition==='declineCompatibility'){status='contextNotSatisfied';reason='compatibilityDeclined';}
    else if(p&&!allowed)reason='relationshipPolicyPending';
    else if(!allowed&&(r.eraStatus!=='sameEra'||r.ownerEra!==request.rulesEra||r.spellEra!==request.rulesEra))reason='editionPolicyPending';
-   else if(!w||w.status!=='resolvedIdentity'||c?.choiceCandidate||w.qualifier)reason='explicitWitnessPending';
+   else if(!w||!(w.status==='resolvedIdentity'||allowed&&['staticDefault','declaredDefaultRedirect'].includes(p?.kind)&&w.status==='defaultIdentityCandidate')||c?.choiceCandidate||w.qualifier)reason='explicitWitnessPending';
    else if(!b||!b.descriptorCompatible||!modes.includes(c?.additionType))reason='blockBindingPending';
    else if(!request.ownerInventoryComplete)reason='ownerInventoryIncomplete';
    else if(!i){status='contextNotSatisfied';reason='ownerInstanceAbsent';}
