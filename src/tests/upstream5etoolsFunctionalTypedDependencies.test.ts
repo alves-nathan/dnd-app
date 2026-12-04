@@ -148,3 +148,33 @@ test('binds Main direct spell list declarations to qualified Main classes withou
  items.set('duplicate',{...c,id:'duplicate'});
  expect(bindMainSpellLinks(items,jest.fn()).summary.byStatus).toMatchObject({classEndpointAmbiguous:1,classEndpointMissing:2});
 });
+
+test('preserves publication-defined Main class access without turning it into unconditional membership',()=>{
+ const {parseClassAccessDetails}=require('../../scripts/5etools/functional-main-spell-links');
+ const {createDirectLinkContextSession}=require('../../scripts/5etools/functional-direct-link-context');
+ const {edgeId}=require('../../scripts/5etools/functional-edition-review');
+ const {identity}=require('../../scripts/5etools/resolver');
+ expect(parseClassAccessDetails({definedInSources:['SUP']})).toEqual({kind:'publicationDefined',unqualified:false,sources:['SUP']});
+ expect(parseClassAccessDetails({definedInSources:[null,'SUP']})).toEqual({kind:'publicationDefined',unqualified:true,sources:['SUP']});
+ for(const v of [{definedInSources:['SUP','SUP']},{definedInSources:[]},{definedInSources:[null]},{definedInSources:['SUP'],other:true}])expect(parseClassAccessDetails(v)).toEqual({kind:'unsupported'});
+ const {packs}=fixture(),items=packs[0].items,c=items[0],s=items[2],raw={name:'Fixture Class',source:'FIX'};
+ c.name=raw.name;c.provenance={origin:'5etools',sourceCode:'FIX',entityKey:identity('class',raw)};
+ c.payload.mechanics={upstreamClassRecord:raw};
+ s.provenance={origin:'5etools'};delete s.payload.classIds;s.payload.level=1;
+ const build=(details:any)=>{
+  s.payload.mechanics={upstreamSpell:{selectedClassAccess:[{...raw,details}],access:{class:{FIX:{'Fixture Class':details}}}}};
+  const {manifest:old}=fixture(),{fingerprint,...body}=old;
+  const next={...body,ledger:items.map(i=>({status:'convertedReview',outputs:[{id:i.id,packId:'pack',fingerprint:digest(i)}]}))};
+  return buildTypedDependencyReport({...next,fingerprint:digest(next)},packs);
+ };
+ const report=build({definedInSources:['SUP']});
+ expect(report.summary.mainSpellLinks).toMatchObject({linked:1,conditionalLinked:1,pending:0});
+ const e=report.edges.find((x:any)=>x.relation==='spellClass');
+ expect(e.remainingLinkContract.status).toBe('structureVerified');
+ const request={schemaVersion:'dnd-upstream-direct-link-context-request.v1',reportFingerprint:report.fingerprint,rulesEra:'2024',classInventoryComplete:true,classInstances:[{instanceId:'i',classId:'class',level:1,rulesEra:'2024'}],links:[{edgeId:edgeId(e),edgeFingerprint:digest(e),instanceId:'i'}]};
+ const session=createDirectLinkContextSession(report);
+ expect(session.evaluate(request).summary.byReason).toEqual({classListPublicationPolicyPending:1});
+ expect(session.evaluate({...request,classInstances:[{...request.classInstances[0],classListSourcePolicyConfirmed:true,enabledClassListSources:['OTHER']}]}).summary.byReason).toEqual({classListPublicationNotEnabled:1});
+ expect(session.evaluate({...request,classInstances:[{...request.classInstances[0],classListSourcePolicyConfirmed:true,enabledClassListSources:['SUP']}]})).toMatchObject({summary:{contextSatisfied:1,byReason:{publicationDefinedListMembershipMatched:1}},spellAccessAuthorized:false});
+ expect(build({definedInSources:['SUP'],other:true}).summary.mainSpellLinks).toMatchObject({linked:0,pending:1});
+});

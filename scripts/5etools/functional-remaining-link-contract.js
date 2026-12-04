@@ -49,7 +49,10 @@ function validateRemainingLinks(items,edges){
      const sourceAccess=upstream?.access?.class?.[r.source];
      if(!sourceAccess||!Object.hasOwn(sourceAccess,r.name)||digest(sourceAccess[r.name])!==digest(r.details))issues.add('spellClassAccessWitnessPending');
     }
-    if(r.details!==true)issues.add('conditionalSpellAccessPending');
+    const condition=require('./functional-main-spell-links').parseClassAccessDetails(r.details);
+    if(condition.kind==='unconditional')e.spellListCondition=condition;
+    else if(from.provenance?.origin==='5etools'&&e.path.startsWith('/mechanics/upstreamSpell/selectedClassAccess/')&&condition.kind==='publicationDefined')e.spellListCondition=condition;
+    else issues.add('conditionalSpellAccessPending');
    }
   }else if(e.relation==='originParent'){
    const w=from.metadata?.homebrewOriginParent,raw=m.subraceRecord,base=m.baseRecord,targetRaw=to.payload.mechanics?.upstreamOrigin;

@@ -17,7 +17,7 @@ function attachDirectLinkWitnesses(items,edges){
    const one=matching.length===1?matching[0]:null;
    e.directContextWitness={kind:'progression',recipientKind:i.kind,classId:i.kind==='class'?i.id:p.classId??null,level:t?.payload?.levelGained??null,declaration:!one?'missingOrRepeated':typeof one.raw!=='string'?'conditional':one.uid!==one.raw||one.level!==t?.payload?.levelGained?'mismatch':'literal'};
   }else if(e.relation==='spellClass'){
-   e.directContextWitness={kind:'spellList',classId:e.resolvedItemId??null,spellLevel:i.payload.level??null};
+   e.directContextWitness={kind:'spellList',classId:e.resolvedItemId??null,spellLevel:i.payload.level??null,condition:e.spellListCondition??null};
   }
  }
 }
@@ -35,7 +35,7 @@ function createDirectLinkContextSession(report){
   assert(request?.schemaVersion==='dnd-upstream-direct-link-context-request.v1'&&request.reportFingerprint===fingerprint&&era(request.rulesEra)&&typeof request.classInventoryComplete==='boolean'&&Array.isArray(request.classInstances)&&Array.isArray(request.links),'functionalDirectContextRequestInvalid');
   const instances=new Map();
   for(const i of request.classInstances){
-   assert(text(i?.instanceId)&&text(i.classId)&&level(i.level)&&era(i.rulesEra)&&!instances.has(i.instanceId)&&(i.subclassId===undefined||i.subclassId===null||text(i.subclassId)),'functionalDirectContextInstanceInvalid');
+   assert(text(i?.instanceId)&&text(i.classId)&&level(i.level)&&era(i.rulesEra)&&!instances.has(i.instanceId)&&(i.subclassId===undefined||i.subclassId===null||text(i.subclassId))&&(i.enabledClassListSources===undefined||Array.isArray(i.enabledClassListSources)&&i.enabledClassListSources.every(s=>text(s)&&s.trim()===s)&&new Set(i.enabledClassListSources).size===i.enabledClassListSources.length)&&(i.classListSourcePolicyConfirmed===undefined||typeof i.classListSourcePolicyConfirmed==='boolean'),'functionalDirectContextInstanceInvalid');
    instances.set(i.instanceId,i);
   }
   const disposition=request.editionDecisions===undefined?null:createEditionReviewSession(report).apply(request.editionDecisions);
@@ -76,6 +76,11 @@ function createDirectLinkContextSession(report){
     else if(w.kind==='progression'&&w.recipientKind==='subclass'&&i.subclassId===undefined)reason='subclassSelectionUnknown';
     else if(w.kind==='progression'&&w.recipientKind==='subclass'&&i.subclassId!==e.fromId){status='contextNotSatisfied';reason='subclassSelectionMismatch';}
     else if(w.kind==='progression'&&!['class','subclass'].includes(w.recipientKind))reason='recipientKindPending';
+    else if(w.kind==='spellList'&&w.condition?.kind==='publicationDefined'&&!w.condition.unqualified){
+     if(i.classListSourcePolicyConfirmed!==true||!Array.isArray(i.enabledClassListSources))reason='classListPublicationPolicyPending';
+     else if(!w.condition.sources.some(s=>i.enabledClassListSources.includes(s))){status='contextNotSatisfied';reason='classListPublicationNotEnabled';}
+     else{status='contextSatisfied';reason='publicationDefinedListMembershipMatched';}
+    }else if(w.kind==='spellList'&&!['unconditional','publicationDefined'].includes(w.condition?.kind))reason='spellListConditionPending';
     else{status='contextSatisfied';reason=w.kind==='spellList'?'directListMembershipMatched':'directProgressionContextMatched';}
    }
    summary.requested++;summary[status]++;summary.byReason[reason]=(summary.byReason[reason]||0)+1;

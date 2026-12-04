@@ -112,6 +112,7 @@ function buildInitialCatalogContract(plan,manifest,disposition,dependencies,pend
    const s=dependencies.summary.mainSpellLinks,v=dependencies.mainSpellLinks;
    assert(s.selectedDeclarations===s.linked+s.alreadyTyped+s.pending&&v?.records.length===s.selectedDeclarations&&digest(v.summary)===digest(s),'functionalInitialCatalogMainSpellLinkMismatch');
    block('mainSpellClassAccessPending',s.pending);
+   block('mainSpellPublicationPolicyPending',s.conditionalLinked??0);
   }
   if(dependencies.summary.crossOwnerGrantContract){
    const s=dependencies.summary.crossOwnerGrantContract,v=dependencies.crossOwnerGrantContract;

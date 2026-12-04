@@ -1076,3 +1076,8 @@ Ver [5ETOOLS_FUNCTIONAL_DIRECT_LINK_CONTEXT.md](5ETOOLS_FUNCTIONAL_DIRECT_LINK_C
 ## Handoff 19A.8s
 
 Ver [5ETOOLS_FUNCTIONAL_MAIN_SPELL_LINKS.md](5ETOOLS_FUNCTIONAL_MAIN_SPELL_LINKS.md). Vínculos Main de acesso direto e execução contextual sintética de todos os edges diretos, bloqueio explícito unknownEra. Corpus agrupado 8r/8s. Próxima 19A.8t: causas concretas e evidência de edição. Gate 19A aberto.
+
+
+## Handoff 19A.8t
+
+Ver [5ETOOLS_FUNCTIONAL_CONDITIONAL_SPELL_ACCESS.md](5ETOOLS_FUNCTIONAL_CONDITIONAL_SPELL_ACCESS.md). Corpus 8r/8s: 49857 edges, 403 declarações condicionais Main. Contrato de acesso definido por publicação preserva condição e exige política explícita. Próxima 19A.8u: opções de grant e auditoria agrupada. Gate 19A aberto.
