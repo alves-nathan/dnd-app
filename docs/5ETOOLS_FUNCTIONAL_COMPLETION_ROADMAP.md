@@ -1101,3 +1101,8 @@ Ver [5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_FORWARD.md](5ETOOLS_FUNCTIONAL_ALTERNA
 ## Handoff 19A.8x
 
 Ver [5ETOOLS_FUNCTIONAL_VARIANT_SPELL_LISTS.md](5ETOOLS_FUNCTIONAL_VARIANT_SPELL_LISTS.md). Listas variantes separadas, política explícita e marco com conteúdo. Próxima 19A.8y: owners ausentes e UID default com evidência. Gate 19A aberto.
+
+
+## Handoff 19A.8y
+
+Ver [5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_READBACK.md](5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_READBACK.md). Readback físico de owners pendentes e corroboração de defaults estáticos. Corpus agrupado 8x/8y. Próxima 19A.8z: causas físicas e contratos utilizáveis. Gate 19A aberto.

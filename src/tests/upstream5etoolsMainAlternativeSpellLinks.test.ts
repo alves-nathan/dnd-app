@@ -42,3 +42,21 @@ test('cross-checks forward explicit, choice and default UID evidence without mig
  raw.additionalSpells=[{known:{1:['Fixture Spell|PHB#c']}}];
  expect(build().summary.selectorOrMigrationPending).toBe(1);
 });
+
+test('attributes missing alternative owners to exact selected physical roots and corroborates only static defaults',()=>{
+ const {digest}=require('../../scripts/5etools/integrated-review');
+ const {buildAlternativeSpellReadback}=require('../../scripts/5etools/functional-alternative-spell-readback');
+ const raw={name:'Fixture Feat',source:'FIX'},root={origin:'main',path:'fixture.json',kind:'feat',index:0,blob:'blob',key:identity('feat',raw)};
+ const coordinate=JSON.stringify(['main','fixture.json','feat',0]),sourceId=JSON.stringify(['main','FIX']),inputFingerprint=digest(raw);
+ const plan={rows:[{...root,disposition:'included',sourceId,valueFingerprint:inputFingerprint}]},manifest={ledger:[{coordinate,sourceId,inputFingerprint,status:'consultationReview',outputs:[],referenceOutput:{id:'reference',usage:'consultation'}}]};
+ const context={additionType:'known',levelKey:'1'},w={path:'/fixture',rawFingerprint:digest('Fixture Spell'),context,status:'defaultIdentityCandidate'};
+ const typed={mainAlternativeSpellLinks:{summary:{ownerPending:2},records:[{spellId:'spell',kind:'feat',path:['feat','FIX','Fixture Feat'],status:'ownerMissing'},{spellId:'spell',kind:'feat',path:['feat','OTHER','Fixture Feat'],status:'ownerMissing'}]},alternativeSpellForward:{summary:{defaultUidCandidate:1},records:[{spellId:'spell',ownerId:'owner',status:'defaultUidCandidate',witnesses:[w]}]}};
+ const edge={family:'structuredSpell',relation:'additionalSpell',fromId:'owner',path:w.path,raw:'Fixture Spell',context,status:'defaultIdentityCandidate',defaulted:true,basis:'upstreamStaticDefaultNoRedirect',targetId:'spell'};
+ const roots={records:[root]},references=[{...root,id:'reference',usage:'consultation'}];
+ const r=buildAlternativeSpellReadback(plan,manifest,typed,roots,references,[edge]);
+ expect(r.summary).toMatchObject({ownerPending:2,defaultCandidates:1,defaultCorroborated:1,byOwnerStatus:{verifiedConsultationEndpoint:1,noSelectedPhysicalIdentity:1}});
+ expect(r.defaults[0]).toMatchObject({effectiveRedirect:'notEstablished',runtimeEligible:false});
+ expect(buildAlternativeSpellReadback(plan,manifest,typed,roots,references,[{...edge,targetId:'other'}]).summary.defaultPending).toBe(1);
+ expect(buildAlternativeSpellReadback(plan,manifest,typed,{records:[root,root]},references,[edge]).summary.byOwnerStatus).toMatchObject({ambiguousPhysicalIdentity:1});
+ expect(()=>buildAlternativeSpellReadback(plan,{ledger:[{...manifest.ledger[0],inputFingerprint:'bad'}]},typed,roots,references,[edge])).toThrow('functionalAlternativeOwnerLedgerMismatch');
+});
