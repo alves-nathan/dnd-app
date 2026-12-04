@@ -8,6 +8,22 @@ const era=v=>['2014','2024'].includes(v);
 const level=v=>Number.isSafeInteger(v)&&v>=1&&v<=20;
 const text=v=>typeof v==='string'&&v.trim().length>0;
 const relationKey=(from,relation,to)=>JSON.stringify([from,relation,to]);
+// Upstream classes.js treats gainSubclassFeature as a rendering/progression
+// milestone, not a choice of feature. Preserve the marker without granting
+// any subclass feature or selecting a subclass on the character's behalf.
+function classifyGrantDeclaration(ref,recipientKind,targetLevel){
+ if(!ref)return {declaration:'missingOrRepeated'};
+ if(!text(ref.uid)||ref.level!==targetLevel)return {declaration:'mismatch'};
+ const raw=ref.raw;
+ if(typeof raw==='string')return {declaration:raw===ref.uid?'literal':'mismatch'};
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return {declaration:'conditional'};
+ const field=recipientKind==='class'?'classFeature':recipientKind==='subclass'?'subclassFeature':null;
+ if(!field||raw[field]!==ref.uid)return {declaration:'mismatch'};
+ const keys=Object.keys(raw);
+ if(keys.length===1)return {declaration:'literalObject'};
+ if(recipientKind==='class'&&keys.length===2&&Object.hasOwn(raw,'gainSubclassFeature')&&raw.gainSubclassFeature===true)return {declaration:'subclassMilestone',gainSubclassFeature:true};
+ return {declaration:'conditional'};
+}
 function attachDirectLinkWitnesses(items,edges){
  for(const e of edges){
   const i=items.get(e.fromId),t=items.get(e.resolvedItemId);
@@ -15,7 +31,7 @@ function attachDirectLinkWitnesses(items,edges){
    const p=i.payload,refs=p.mechanics?.featureGrantReferences;
    const matching=Array.isArray(refs)?refs.filter(r=>r.featureId===e.targetId):[];
    const one=matching.length===1?matching[0]:null;
-   e.directContextWitness={kind:'progression',recipientKind:i.kind,classId:i.kind==='class'?i.id:p.classId??null,level:t?.payload?.levelGained??null,declaration:!one?'missingOrRepeated':typeof one.raw!=='string'?'conditional':one.uid!==one.raw||one.level!==t?.payload?.levelGained?'mismatch':'literal'};
+   e.directContextWitness={kind:'progression',recipientKind:i.kind,classId:i.kind==='class'?i.id:p.classId??null,level:t?.payload?.levelGained??null,...classifyGrantDeclaration(one,i.kind,t?.payload?.levelGained)};
   }else if(e.relation==='spellClass'){
    e.directContextWitness={kind:'spellList',classId:e.resolvedItemId??null,spellLevel:i.payload.level??null,condition:e.spellListCondition??null};
   }
@@ -66,7 +82,7 @@ function createDirectLinkContextSession(report){
    if(reason==='editionCompatibilityDeclined')status='contextNotSatisfied';
    if(!reason){
     if(!w||!text(w.classId))reason='contextWitnessPending';
-    else if(w.kind==='progression'&&(!level(w.level)||w.declaration!=='literal'))reason=w.declaration==='conditional'?'grantOptionsPending':'grantDeclarationPending';
+    else if(w.kind==='progression'&&(!level(w.level)||!['literal','literalObject','subclassMilestone'].includes(w.declaration)))reason=w.declaration==='conditional'?'grantOptionsPending':'grantDeclarationPending';
     else if(w.kind==='spellList'&&(!Number.isInteger(w.spellLevel)||w.spellLevel<0||w.spellLevel>9))reason='spellLevelPending';
     else if(!request.classInventoryComplete)reason='classInventoryIncomplete';
     else if(!i){status='contextNotSatisfied';reason='classInstanceAbsent';}
@@ -81,15 +97,15 @@ function createDirectLinkContextSession(report){
      else if(!w.condition.sources.some(s=>i.enabledClassListSources.includes(s))){status='contextNotSatisfied';reason='classListPublicationNotEnabled';}
      else{status='contextSatisfied';reason='publicationDefinedListMembershipMatched';}
     }else if(w.kind==='spellList'&&!['unconditional','publicationDefined'].includes(w.condition?.kind))reason='spellListConditionPending';
-    else{status='contextSatisfied';reason=w.kind==='spellList'?'directListMembershipMatched':'directProgressionContextMatched';}
+    else{status='contextSatisfied';reason=w.kind==='spellList'?'directListMembershipMatched':w.declaration==='subclassMilestone'?'subclassMilestoneContextMatched':'directProgressionContextMatched';}
    }
    summary.requested++;summary[status]++;summary.byReason[reason]=(summary.byReason[reason]||0)+1;
    const c=summary.byRelation[e.relation]??={requested:0,contextSatisfied:0,contextNotSatisfied:0,contextPending:0};c.requested++;c[status]++;
-   results.push({edgeId:q.edgeId,edgeFingerprint:q.edgeFingerprint,instanceId:q.instanceId,relation:e.relation,fromId:e.fromId,targetId:e.targetId,supportingEdgeIds:supporting.filter(Boolean).map(edgeId),status,reason,semanticClosure:'notEstablished',grantAuthorized:false,spellAccessAuthorized:false,writeAuthorized:false,runtimeEligible:false});
+   results.push({edgeId:q.edgeId,edgeFingerprint:q.edgeFingerprint,instanceId:q.instanceId,relation:e.relation,fromId:e.fromId,targetId:e.targetId,supportingEdgeIds:supporting.filter(Boolean).map(edgeId),...(w?.gainSubclassFeature===true?{gainSubclassFeature:true,subclassGrantAuthorized:false}:{}),status,reason,semanticClosure:'notEstablished',grantAuthorized:false,spellAccessAuthorized:false,writeAuthorized:false,runtimeEligible:false});
   }
   const out={schemaVersion:'dnd-upstream-direct-link-context-result.v1',reportFingerprint:fingerprint,requestFingerprint:digest(request),...(disposition?{editionDispositionFingerprint:disposition.fingerprint}:{}),summary,results,scope:'hypotheticalDirectRelationshipContextOnly',semanticClosure:'notEstablished',grantAuthorized:false,spellAccessAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false};
   return {...out,fingerprint:digest(out)};
  }
  return {evaluate};
 }
-module.exports={attachDirectLinkWitnesses,createDirectLinkContextSession};
+module.exports={attachDirectLinkWitnesses,createDirectLinkContextSession,classifyGrantDeclaration};

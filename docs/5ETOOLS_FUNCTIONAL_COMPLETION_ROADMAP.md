@@ -1081,3 +1081,8 @@ Ver [5ETOOLS_FUNCTIONAL_MAIN_SPELL_LINKS.md](5ETOOLS_FUNCTIONAL_MAIN_SPELL_LINKS
 ## Handoff 19A.8t
 
 Ver [5ETOOLS_FUNCTIONAL_CONDITIONAL_SPELL_ACCESS.md](5ETOOLS_FUNCTIONAL_CONDITIONAL_SPELL_ACCESS.md). Corpus 8r/8s: 49857 edges, 403 declarações condicionais Main. Contrato de acesso definido por publicação preserva condição e exige política explícita. Próxima 19A.8u: opções de grant e auditoria agrupada. Gate 19A aberto.
+
+
+## Handoff 19A.8u
+
+Ver [5ETOOLS_FUNCTIONAL_FEATURE_GRANT_MARKERS.md](5ETOOLS_FUNCTIONAL_FEATURE_GRANT_MARKERS.md). Wrappers de UID e gainSubclassFeature explícito tratados sem conceder subclasse. Ensaio condicionado e auditoria agrupada 8t/8u. Próxima 19A.8v: aferição, evidência de edição e acessos alternativos. Gate 19A aberto.

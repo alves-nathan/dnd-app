@@ -126,7 +126,7 @@ test('consumes direct progression with reciprocal grant and owner evidence and s
  expect(session.evaluate({...request,classInstances:[{...request.classInstances[0],level:1}]}).summary.byReason).toMatchObject({levelNotReached:1,directListMembershipMatched:1});
  expect(session.evaluate({...request,classInventoryComplete:false}).summary.contextPending).toBe(2);
  expect(()=>session.evaluate({...request,links:[...request.links,...request.links]})).toThrow('functionalDirectContextLinkMismatch');
- c.payload.mechanics.featureGrantReferences[0].raw={classFeature:c.payload.mechanics.featureGrantReferences[0].uid};
+ c.payload.mechanics.featureGrantReferences[0].raw={classFeature:c.payload.mechanics.featureGrantReferences[0].uid,unrecognizedOption:true};
  const conditional=rebuild();
  expect(createDirectLinkContextSession(conditional).evaluate(makeRequest(conditional)).summary.byReason).toMatchObject({grantOptionsPending:1});
  f.source={rulesEra:'unknown'};
@@ -177,4 +177,26 @@ test('preserves publication-defined Main class access without turning it into un
  expect(session.evaluate({...request,classInstances:[{...request.classInstances[0],classListSourcePolicyConfirmed:true,enabledClassListSources:['OTHER']}]}).summary.byReason).toEqual({classListPublicationNotEnabled:1});
  expect(session.evaluate({...request,classInstances:[{...request.classInstances[0],classListSourcePolicyConfirmed:true,enabledClassListSources:['SUP']}]})).toMatchObject({summary:{contextSatisfied:1,byReason:{publicationDefinedListMembershipMatched:1}},spellAccessAuthorized:false});
  expect(build({definedInSources:['SUP'],other:true}).summary.mainSpellLinks).toMatchObject({linked:0,pending:1});
+});
+
+test('distinguishes literal UID wrappers and subclass milestone markers from unsupported grant options',()=>{
+ const {classifyGrantDeclaration,createDirectLinkContextSession}=require('../../scripts/5etools/functional-direct-link-context');
+ const {edgeId}=require('../../scripts/5etools/functional-edition-review');
+ const uid='Feature|Fixture Class|FIX|2|FIX';
+ expect(classifyGrantDeclaration({uid,level:2,raw:{classFeature:uid}},'class',2)).toEqual({declaration:'literalObject'});
+ expect(classifyGrantDeclaration({uid,level:2,raw:{classFeature:uid,gainSubclassFeature:true}},'class',2)).toEqual({declaration:'subclassMilestone',gainSubclassFeature:true});
+ expect(classifyGrantDeclaration({uid,level:2,raw:{classFeature:uid,gainSubclassFeature:false}},'class',2)).toEqual({declaration:'conditional'});
+ expect(classifyGrantDeclaration({uid,level:2,raw:{classFeature:uid,gainSubclassFeature:true,unknown:true}},'class',2)).toEqual({declaration:'conditional'});
+ expect(classifyGrantDeclaration({uid,level:2,raw:{subclassFeature:uid,gainSubclassFeature:true}},'subclass',2)).toEqual({declaration:'conditional'});
+ expect(classifyGrantDeclaration({uid,level:1,raw:{classFeature:uid,gainSubclassFeature:true}},'class',2)).toEqual({declaration:'mismatch'});
+ const {packs}=fixture(),items=packs[0].items,c=items[0],f=items[1];
+ c.payload.progression=[{level:2,featureIds:['feature']}];
+ c.payload.mechanics={featureGrantReferences:[{uid,level:2,featureId:'feature',raw:{classFeature:uid,gainSubclassFeature:true}}]};
+ f.payload.levelGained=2;
+ const {manifest:old}=fixture(),{fingerprint,...body}=old;
+ const next={...body,ledger:items.map(i=>({status:'convertedReview',outputs:[{id:i.id,packId:'pack',fingerprint:digest(i)}]}))};
+ const report=buildTypedDependencyReport({...next,fingerprint:digest(next)},packs);
+ const e=report.edges.find((x:any)=>x.relation==='progressionFeature');
+ const result=createDirectLinkContextSession(report).evaluate({schemaVersion:'dnd-upstream-direct-link-context-request.v1',reportFingerprint:report.fingerprint,rulesEra:'2024',classInventoryComplete:true,classInstances:[{instanceId:'instance',classId:'class',rulesEra:'2024',level:2}],links:[{edgeId:edgeId(e),edgeFingerprint:digest(e),instanceId:'instance'}]});
+ expect(result).toMatchObject({summary:{contextSatisfied:1,byReason:{subclassMilestoneContextMatched:1}},grantAuthorized:false,results:[{gainSubclassFeature:true,subclassGrantAuthorized:false,grantAuthorized:false,runtimeEligible:false}]});
 });
