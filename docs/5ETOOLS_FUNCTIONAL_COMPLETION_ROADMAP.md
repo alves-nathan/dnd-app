@@ -1031,3 +1031,8 @@ Ver [5ETOOLS_FUNCTIONAL_IDENTITY_REFERENCE_REVIEW.md](5ETOOLS_FUNCTIONAL_IDENTIT
 ## Handoff 19A.8j
 
 Ver [5ETOOLS_FUNCTIONAL_STRUCTURED_IDENTITY_REFERENCES.md](5ETOOLS_FUNCTIONAL_STRUCTURED_IDENTITY_REFERENCES.md). 8h/8i aferidos; referências UID estruturadas e rotas residuais disjuntas, sem inferência de identidade. Próxima 19A.8k: matriz executável de decisão de escopo privada; corpus agrupado. Gate 19A aberto.
+
+
+## Handoff 19A.8k
+
+Ver [5ETOOLS_FUNCTIONAL_SCOPE_DECISION_MATRIX.md](5ETOOLS_FUNCTIONAL_SCOPE_DECISION_MATRIX.md). Matriz executável privada coordena decisões de identidade e atribuição, preserva escopo original; auditoria agrupada 8j/8k. Próxima 19A.8l: aferir e executar decisões reais privadas, priorizar contratos obrigatórios. Gate 19A aberto.

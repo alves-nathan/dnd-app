@@ -68,3 +68,25 @@ test('integrates structured UID occurrences into literal candidate routing witho
  expect(w.summary.sourceReviewRoutes).toEqual({otherReferenceEvidenceReview:2,unobservedInCoveredChannelsReview:1});
  expect(w.records.every((r:any)=>r.approval===false&&r.identityEstablished===false)).toBe(true);
 });
+
+test('coordinates identity and attribution decisions without granting source selection changes',()=>{
+ const {createScopeDecisionMatrix}=require('../../scripts/5etools/functional-scope-decision-matrix');
+ const f=fixture(),identityReview=buildIdentityReferenceReview(f.plan,f.manifest,f.snapshots,f.identity);
+ const plan=f.plan,manifest={...f.manifest,counts:{sourcePending:0,sharedSupportPending:0}};
+ const proposal=seal({schemaVersion:'dnd-upstream-neutral-support-batches.v1',commits:plan.commits,worksheetFingerprint:'neutral',summary:{rows:0},batches:[],runtimeEligible:false,complete:false,executable:false});
+ const neutral={schemaVersion:'dnd-upstream-neutral-support-batch-decisions.v1',proposalFingerprint:proposal.fingerprint,decisions:[],individualDecisions:[]};
+ const residual={schemaVersion:'dnd-upstream-functional-residual-decisions.v1',reviewFingerprint:'residual',decisions:[]};
+ // The coordinator's attribution boundary is independently tested by the
+ // actual evaluator and exercised with real inputs in the corpus rehearsal.
+ const a=seal({schemaVersion:'dnd-upstream-functional-attribution-disposition.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,neutralWorksheet:'neutral',residualReview:'residual'},summary:{observedPending:0,classified:0,unclassified:0,namedSourcePending:0,neutralDecisionsRecorded:0,residualDecisionsRecorded:0,technicalEvidenceRetained:0,requiredSpecialistWork:0,pendingAttributionWork:0},approval:false,runtimeEligible:false,complete:false,executable:false});
+ const attributionSession={neutral:{prepareBatches:()=>({proposal,decisionsTemplate:neutral})},templates:{residual},apply:jest.fn(()=>a)};
+ const session=createScopeDecisionMatrix(plan,manifest,identityReview,attributionSession),{matrix,decisionsTemplate}=session.prepared;
+ expect(matrix.summary).toMatchObject({identitySources:3,attributionRows:0,countsAdditiveAcrossIdentityAndAttribution:false});
+ expect(session.apply(decisionsTemplate).summary.identityRetained).toBe(0);
+ const doc={...decisionsTemplate,identity:{...decisionsTemplate.identity,decisions:decisionsTemplate.identity.decisions.map((d:any)=>({...d,disposition:'retainUnresolvedEvidence',reviewer:'fixture',reason:'retain literal identity'}))}};
+ expect(session.apply(doc)).toMatchObject({summary:{identityRetained:3,identityPending:3},selectionChangeAuthorized:false,transition:{gate19A:'blocked',gate19B:'notAuthorized'}});
+ expect(()=>session.apply({...doc,matrixFingerprint:'stale'})).toThrow('functionalScopeMatrixDecisionMismatch');
+ expect(()=>session.apply({...doc,residual:null})).toThrow('functionalScopeMatrixDecisionMismatch');
+ expect(()=>createScopeDecisionMatrix(plan,{...manifest,counts:{sourcePending:1,sharedSupportPending:0}},identityReview,attributionSession)).toThrow('functionalScopeMatrixAccountingMismatch');
+ expect(JSON.stringify(matrix.summary)).not.toContain('Fixture');
+});
