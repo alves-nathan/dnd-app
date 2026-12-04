@@ -49,7 +49,14 @@ function buildAlternativeSpellForward(items,reverse){
    if(k===null||targets.get(k)?.length!==1)status='targetIdentityPending';
    else{
     const evidence=ownerEvidence(owner),matches=evidence.byTarget.get(spell.id)??[];
-    witnesses=matches.map(e=>({path:e.path,rawFingerprint:digest(e.raw),context:e.context,status:e.status,...(e.qualifier?{qualifier:e.qualifier}:{}),semanticClosure:'notEstablished',runtimeEligible:false}));
+    const m=owner.payload.mechanics;
+    const raw=r.kind==='subclass'?m.upstreamClassRecord:['feat','optionalfeature'].includes(r.kind)?m.upstreamFeature:m.upstreamOrigin;
+    const descriptor=r.path.reduce((v,k)=>v?.[k],spell.payload.mechanics?.upstreamSpell?.access);
+    witnesses=matches.map(e=>{
+     const block=raw?.additionalSpells?.[e.context?.block],named=descriptor?.subSubclasses;
+     const blockBinding=block&&typeof block==='object'&&!Array.isArray(block)?{blockFingerprint:digest(block),blockCount:raw.additionalSpells.length,descriptorCompatible:named===undefined||Array.isArray(named)&&named.length>0&&typeof block.name==='string'&&named.includes(block.name)}:null;
+     return {path:e.path,rawFingerprint:digest(e.raw),context:e.context,status:e.status,...(blockBinding?{blockBinding}:{}),...(e.qualifier?{qualifier:e.qualifier}:{}),semanticClosure:'notEstablished',runtimeEligible:false};
+    });
     if(matches.some(e=>e.status==='resolvedIdentity'&&!e.context?.choiceCandidate&&!e.qualifier))status='explicitUidWitness';
     else if(matches.some(e=>e.status==='resolvedIdentity'&&e.context?.choiceCandidate))status='choiceUidWitness';
     else if(matches.some(e=>e.status==='defaultIdentityCandidate'))status='defaultUidCandidate';
@@ -59,7 +66,7 @@ function buildAlternativeSpellForward(items,reverse){
    }
   }
   summary[status]++;bump(summary.byStatus,status);
-  records.push({spellId:r.spellId,ownerId:r.ownerId??null,reversePath:r.path,reverseFingerprint:digest(r),status,eraStatus,witnesses,semanticClosure:'notEstablished',grantAuthorized:false,runtimeEligible:false});
+  records.push({spellId:r.spellId,ownerId:r.ownerId??null,ownerKind:r.kind,ownerEra:r.ownerEra??null,spellEra:r.spellEra??null,...(r.kind==='subclass'&&owner?{classId:owner.payload.classId??null}:{}),reversePath:r.path,reverseFingerprint:digest(r),status,eraStatus,witnesses,semanticClosure:'notEstablished',grantAuthorized:false,runtimeEligible:false});
  }
  records.sort((a,b)=>cmp(a.spellId,b.spellId)||cmp(JSON.stringify(a.reversePath),JSON.stringify(b.reversePath)));
  assert(records.length===summary.declarations&&Object.values(summary.byStatus).reduce((n,x)=>n+x,0)===summary.declarations&&summary.ownerBound+summary.ownerPending===summary.declarations,'functionalAlternativeSpellForwardAccountingMismatch');

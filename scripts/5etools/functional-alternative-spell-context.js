@@ -1,0 +1,67 @@
+'use strict';
+// Hypothetical context only. The caller supplies verified possession/selection
+// facts; this module never chooses blocks, resolves prerequisites or casts.
+const {digest}=require('./integrated-review');
+const assert=(ok,code)=>{if(!ok)throw Error(code);};
+const era=v=>['2014','2024'].includes(v);
+const text=v=>typeof v==='string'&&v.trim().length>0;
+const level=v=>Number.isSafeInteger(v)&&v>=1&&v<=20;
+const modes=['innate','known','prepared','expanded'];
+const ownerKinds=['subclass','feat','optionalfeature','background','race'];
+const bump=(o,k)=>o[k]=(o[k]||0)+1;
+const recordId=r=>JSON.stringify([r.spellId,r.reversePath]);
+function createAlternativeSpellContextSession(report){
+ const {fingerprint,...body}=report;
+ assert(report.schemaVersion==='dnd-upstream-typed-dependency-report.v1'&&digest(body)===fingerprint&&report.runtimeEligible===false&&report.executable===false&&report.semanticClosure==='notEstablished','functionalAlternativeContextBindingMismatch');
+ const forward=report.alternativeSpellForward,reverse=report.mainAlternativeSpellLinks;
+ assert(forward?.grantAuthorized===false&&forward.runtimeEligible===false&&forward.records.length===forward.summary.declarations&&reverse.records.length===forward.records.length,'functionalAlternativeContextReportInvalid');
+ const byId=new Map(),reverseById=new Map();
+ for(const r of reverse.records){const id=JSON.stringify([r.spellId,r.path]);assert(!reverseById.has(id),'functionalAlternativeContextDuplicateReverse');reverseById.set(id,r);}
+ for(const r of forward.records){
+  const id=recordId(r),rev=reverseById.get(id);
+  assert(!byId.has(id)&&rev&&digest(rev)===r.reverseFingerprint&&r.ownerId===(rev.ownerId??null)&&r.grantAuthorized===false&&r.runtimeEligible===false,'functionalAlternativeContextWitnessMismatch');
+  byId.set(id,JSON.parse(JSON.stringify(r)));
+ }
+ function evaluate(request){
+  assert(request?.schemaVersion==='dnd-upstream-alternative-spell-context-request.v1'&&request.reportFingerprint===fingerprint&&era(request.rulesEra)&&typeof request.ownerInventoryComplete==='boolean'&&Array.isArray(request.ownerInstances)&&Array.isArray(request.links),'functionalAlternativeContextRequestInvalid');
+  const instances=new Map();
+  for(const i of request.ownerInstances){
+   assert(text(i?.instanceId)&&text(i.ownerId)&&ownerKinds.includes(i.ownerKind)&&era(i.rulesEra)&&!instances.has(i.instanceId)&&typeof i.entitlementConfirmed==='boolean'&&(i.level===undefined||level(i.level))&&(i.levelBasis===undefined||['class','character'].includes(i.levelBasis))&&(i.levelBasisConfirmed===undefined||typeof i.levelBasisConfirmed==='boolean')&&(i.classId===undefined||text(i.classId))&&(i.activeBlockFingerprint===undefined||text(i.activeBlockFingerprint))&&(i.blockSelectionConfirmed===undefined||typeof i.blockSelectionConfirmed==='boolean'),'functionalAlternativeContextInstanceInvalid');
+   instances.set(i.instanceId,i);
+  }
+  const seen=new Set(),results=[],summary={requested:0,contextSatisfied:0,contextNotSatisfied:0,contextPending:0,byMode:{},byReason:{}};
+  for(const q of request.links){
+   const r=byId.get(q?.recordId),k=JSON.stringify([q?.recordId,q?.instanceId,q?.witnessPath]);
+   assert(r&&q.recordFingerprint===digest(r)&&text(q.instanceId)&&!seen.has(k)&&(q.witnessPath===undefined||text(q.witnessPath)),'functionalAlternativeContextLinkMismatch');seen.add(k);
+   const i=instances.get(q.instanceId),matches=r.witnesses.filter(w=>w.path===q.witnessPath);
+   const w=matches.length===1?matches[0]:null,c=w?.context,b=w?.blockBinding;
+   let reason,status='contextPending';
+   if(!r.ownerId||!ownerKinds.includes(r.ownerKind))reason='ownerIdentityPending';
+   else if(r.eraStatus!=='sameEra'||r.ownerEra!==request.rulesEra||r.spellEra!==request.rulesEra)reason='editionPolicyPending';
+   else if(!w||w.status!=='resolvedIdentity'||c?.choiceCandidate||w.qualifier)reason='explicitWitnessPending';
+   else if(!b||!b.descriptorCompatible||!modes.includes(c?.additionType))reason='blockBindingPending';
+   else if(!request.ownerInventoryComplete)reason='ownerInventoryIncomplete';
+   else if(!i){status='contextNotSatisfied';reason='ownerInstanceAbsent';}
+   else if(i.ownerId!==r.ownerId||i.ownerKind!==r.ownerKind){status='contextNotSatisfied';reason='ownerInstanceMismatch';}
+   else if(i.rulesEra!==request.rulesEra)reason='ownerEditionPending';
+   else if(!i.entitlementConfirmed)reason='ownerEntitlementPending';
+   else if(r.ownerKind==='subclass'&&(!r.classId||!i.classId))reason='classIdentityPending';
+   else if(r.ownerKind==='subclass'&&i.classId!==r.classId){status='contextNotSatisfied';reason='classIdentityMismatch';}
+   else if(!i.blockSelectionConfirmed||!i.activeBlockFingerprint)reason='blockSelectionPending';
+   else if(i.activeBlockFingerprint!==b.blockFingerprint){status='contextNotSatisfied';reason='blockSelectionMismatch';}
+   // Interpret only numeric 1..20 level keys, with explicit caller
+   // confirmation of the applicable level basis. Special keys are pending.
+   else if(typeof c.levelKey!=='string'||!/^(?:[1-9]|1[0-9]|20)$/.test(c.levelKey))reason='levelExpressionPending';
+   else if(!i.levelBasisConfirmed||!level(i.level)||i.levelBasis!==(r.ownerKind==='subclass'?'class':'character'))reason='levelBasisPending';
+   else if(i.level<Number(c.levelKey)){status='contextNotSatisfied';reason='levelNotReached';}
+   else{status='contextSatisfied';reason='explicitAdditionalSpellContextMatched';}
+   summary.requested++;summary[status]++;bump(summary.byReason,reason);
+   bump(summary.byMode,modes.includes(c?.additionType)?c.additionType:'unresolved');
+   results.push({recordId:q.recordId,recordFingerprint:q.recordFingerprint,instanceId:q.instanceId,witnessPath:q.witnessPath??null,spellId:r.spellId,ownerId:r.ownerId,mode:c?.additionType??null,levelKey:c?.levelKey??null,rechargeType:c?.rechargeType??null,rechargeKey:c?.rechargeKey??null,status,reason,semanticClosure:'notEstablished',grantAuthorized:false,spellAccessAuthorized:false,preparationAuthorized:false,castAuthorized:false,writeAuthorized:false,runtimeEligible:false});
+  }
+  const out={schemaVersion:'dnd-upstream-alternative-spell-context-result.v1',reportFingerprint:fingerprint,requestFingerprint:digest(request),summary,results,scope:'hypotheticalExplicitAdditionalSpellContextOnly',semanticClosure:'notEstablished',grantAuthorized:false,spellAccessAuthorized:false,preparationAuthorized:false,castAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false};
+  return {...out,fingerprint:digest(out)};
+ }
+ return {evaluate};
+}
+module.exports={createAlternativeSpellContextSession,recordId};
