@@ -5,6 +5,7 @@
 const {digest}=require('./integrated-review');
 const {readPendingValue}=require('./functional-pending-materialization');
 const {scan,category,parseUid}=require('./tag-uid-preview');
+const {collectStructuredUidSources}=require('./functional-identity-structured-uids');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const seal=body=>({...body,fingerprint:digest(body)});
 const sealed=r=>{const {fingerprint,...body}=r;return digest(body)===fingerprint;};
@@ -27,7 +28,7 @@ function buildIdentityReferenceReview(plan,manifest,snapshots,identity){
   const list=codes.get(norm(code))||[];list.push(c);codes.set(norm(code),list);
  }
  assert(candidates.size===identity.summary.pendingSources,'functionalIdentityReferenceCoverageMismatch');
- const summary={sources:candidates.size,rowsScanned:0,selectedRowsScanned:0,matchedRows:0,occurrences:0,caseCandidateOccurrences:0,exactOccurrences:0,withOccurrences:0,withoutOccurrences:0,malformedMarkupStrings:0,unsupportedReferenceTags:0,depthLimitedValues:0,byChannel:{},byOrigin:{},byDisposition:{}};
+ const summary={sources:candidates.size,rowsScanned:0,selectedRowsScanned:0,matchedRows:0,occurrences:0,caseCandidateOccurrences:0,exactOccurrences:0,withOccurrences:0,withoutOccurrences:0,malformedMarkupStrings:0,unsupportedReferenceTags:0,depthLimitedValues:0,structuredUids:{parsed:0,unsupported:0,defaulted:0,selectors:0},sourceReviewRoutes:{},byChannel:{},byOrigin:{},byDisposition:{}};
  let lastFile,json;
  const seenRows=new Set();
  for(const r of plan.rows){
@@ -86,15 +87,25 @@ function buildIdentityReferenceReview(plan,manifest,snapshots,identity){
    }
   }
   walk(value,'',r.kind,0);
+  const uids=collectStructuredUidSources(value,r.kind,(code,p,extra)=>emit(code,'explicitStructuredUidSource',p,extra));
+  for(const k of Object.keys(summary.structuredUids))summary.structuredUids[k]+=uids[k];
   if(matched)summary.matchedRows++;
  }
  const records=[...candidates.values()].map(c=>{
   const occurrences=c.occurrences.sort((a,b)=>cmp(a.coordinate,b.coordinate)||cmp(a.path,b.path)||cmp(a.channel,b.channel)||cmp(digest(a),digest(b)));
   summary[occurrences.length?'withOccurrences':'withoutOccurrences']++;
-  return seal({selectionId:c.identity.selectionId,identityFingerprint:c.identity.fingerprint,selectedRows:c.identity.selectedRows.length,occurrences,allowedDispositions:['keepPending','retainUnresolvedEvidence'],identityEstablished:false,approval:false,runtimeEligible:false});
+  const mainCandidates=c.identity.mainNamespaceCandidates??[],brewCandidates=c.identity.brewNamespaceCandidates??[];
+  const evidence={mainNamespaceCandidates:mainCandidates,brewNamespaceCandidates:brewCandidates,indexEntries:c.identity.indexEntries?.length??0,declarations:c.identity.declarations?.length??0,exactMainOccurrences:0,exactBrewOccurrences:0,normalizedOccurrences:0};
+  for(const o of occurrences){
+   if(o.match==='normalizedCandidate')evidence.normalizedOccurrences++;
+   else evidence[o.origin==='main'?'exactMainOccurrences':'exactBrewOccurrences']++;
+  }
+  const route=c.identity.selectedRows.length?'selectedRootIdentityReview':mainCandidates.length?'namespaceCollisionReview':evidence.declarations||evidence.indexEntries?'literalDeclarationReview':evidence.exactBrewOccurrences?'brewReferenceEvidenceReview':occurrences.length?'otherReferenceEvidenceReview':'unobservedInCoveredChannelsReview';
+  summary.sourceReviewRoutes[route]=(summary.sourceReviewRoutes[route]||0)+1;
+  return seal({selectionId:c.identity.selectionId,identityFingerprint:c.identity.fingerprint,selectedRows:c.identity.selectedRows.length,occurrences,evidence,route,allowedDispositions:['keepPending','retainUnresolvedEvidence'],identityEstablished:false,approval:false,runtimeEligible:false});
  }).sort((a,b)=>cmp(a.selectionId,b.selectionId));
- assert(summary.rowsScanned===plan.rows.length&&summary.occurrences===records.reduce((n,r)=>n+r.occurrences.length,0)&&summary.withOccurrences+summary.withoutOccurrences===summary.sources,'functionalIdentityReferenceCoverageMismatch');
- const worksheet=seal({schemaVersion:'dnd-upstream-identity-reference-review.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,identityEvidence:identity.fingerprint},coverage:'observedPlanStructuredFieldsMetadataMapsAndExplicitInlineSourceSlotsOnly',absenceEstablished:false,summary,records,complete:false,runtimeEligible:false,executable:false});
+ assert(summary.rowsScanned===plan.rows.length&&summary.occurrences===records.reduce((n,r)=>n+r.occurrences.length,0)&&summary.withOccurrences+summary.withoutOccurrences===summary.sources&&Object.values(summary.sourceReviewRoutes).reduce((n,v)=>n+v,0)===summary.sources,'functionalIdentityReferenceCoverageMismatch');
+ const worksheet=seal({schemaVersion:'dnd-upstream-identity-reference-review.v1',commits:plan.commits,bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,identityEvidence:identity.fingerprint},coverage:'observedPlanStructuredFieldsMetadataMapsAndExplicitInlineAndBoundedStructuredUidSlotsOnly',absenceEstablished:false,summary,records,complete:false,runtimeEligible:false,executable:false});
  return {worksheet,decisionsTemplate:{schemaVersion:'dnd-upstream-identity-reference-decisions.v1',worksheetFingerprint:worksheet.fingerprint,decisions:records.map(r=>({selectionId:r.selectionId,recordFingerprint:r.fingerprint,disposition:null,reviewer:'',reason:''}))}};
 }
 function applyIdentityReferenceReview(prepared,doc){

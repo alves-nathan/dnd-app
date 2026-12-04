@@ -1026,3 +1026,8 @@ Ver [5ETOOLS_FUNCTIONAL_LINKED_LOOT_REVIEW.md](5ETOOLS_FUNCTIONAL_LINKED_LOOT_RE
 ## Handoff 19A.8i
 
 Ver [5ETOOLS_FUNCTIONAL_IDENTITY_REFERENCE_REVIEW.md](5ETOOLS_FUNCTIONAL_IDENTITY_REFERENCE_REVIEW.md). Worksheet privado de ocorrências literais/normalizadas em campos, metadata e tags explícitas; retenção não resolve identidade nem exclui. Corpus 8h/8i wave 2. Próxima 19A.8j: aferição, canais estruturados restantes e escopo real. Gate 19A aberto.
+
+
+## Handoff 19A.8j
+
+Ver [5ETOOLS_FUNCTIONAL_STRUCTURED_IDENTITY_REFERENCES.md](5ETOOLS_FUNCTIONAL_STRUCTURED_IDENTITY_REFERENCES.md). 8h/8i aferidos; referências UID estruturadas e rotas residuais disjuntas, sem inferência de identidade. Próxima 19A.8k: matriz executável de decisão de escopo privada; corpus agrupado. Gate 19A aberto.
