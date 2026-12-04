@@ -16,4 +16,17 @@ function expectedCreatureFeatureDelta(source,p){
   default:return undefined;
  }
 }
-module.exports={expectedCreatureFeatureDelta};
+// Independent sequential reference loop; inputs are raw values in physical order.
+// Deliberately does not use the composition session, AST or feature results.
+function expectedCreatureFeatureComposition(base,expectedCr,attackMode,selected){
+ let hp=base.hp,ac=base.ac,dpr=base.dpr,attack=base[attackMode];
+ for(const {value,trait} of selected){
+  const p={expectedCr,trait,hp,hpActual:base.hpActual};
+  if(value.hp!==undefined)hp+=expectedCreatureFeatureDelta(value.hp,p);
+  if(value.ac!==undefined)ac+=expectedCreatureFeatureDelta(value.ac,p);
+  if(value.dpr!==undefined)dpr+=expectedCreatureFeatureDelta(value.dpr,p);
+  if(attackMode==='attackBonus'&&value.attackBonus!==undefined)attack+=expectedCreatureFeatureDelta(value.attackBonus,p);
+ }
+ return {hp:Math.floor(hp),ac,dpr:Math.floor(dpr),[attackMode]:attack};
+}
+module.exports={expectedCreatureFeatureDelta,expectedCreatureFeatureComposition};
