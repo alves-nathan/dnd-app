@@ -1156,3 +1156,8 @@ Ver [5ETOOLS_FUNCTIONAL_BOUNDED_SPELL_SELECTOR.md](5ETOOLS_FUNCTIONAL_BOUNDED_SP
 ## Handoff 19A.9i
 
 Ver [5ETOOLS_FUNCTIONAL_SELECTOR_CONTEXT.md](5ETOOLS_FUNCTIONAL_SELECTOR_CONTEXT.md). Grupos de candidatos corroborados e escopo explicitamente revisado; ensaio sintético. Corpus agrupado 9h/9i. Próxima 19A.9j: aferir cobertura e filtros restantes. Gate 19A aberto.
+
+
+## Handoff 19A.9j
+
+Ver [5ETOOLS_FUNCTIONAL_CLASS_SPELL_SELECTOR.md](5ETOOLS_FUNCTIONAL_CLASS_SPELL_SELECTOR.md). Predicado de classe core por vínculo direto verificado, sem variante/condicional exclusiva. Próxima 19A.9k: condições de cardinalidade/nível com decisão explícita e corpus agrupado. Gate 19A aberto.

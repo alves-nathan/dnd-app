@@ -31,9 +31,10 @@ function bindLiteralChoice(e,rows,owner){
  const body={ownerId:owner.id,groupPath,rawFingerprint:digest(raw),count:c.count,candidateSpellIds:candidates};
  return {...body,groupFingerprint:digest(body)};
 }
-function buildAlternativeSpellForward(items,reverse){
+function buildAlternativeSpellForward(items,reverse,edges=[]){
+ const classSelectorIndex=require('./functional-spell-selector').buildClassSelectorIndex(items,edges);
  const targets=new Map(),parsed=new Map();
- const summary={declarations:reverse.records.length,ownerBound:0,explicitUidWitness:0,choiceUidWitness:0,defaultUidCandidate:0,selectorOrMigrationPending:0,noForwardMatch:0,ownerPending:0,targetIdentityPending:0,semanticPending:reverse.records.length,boundedSelectorRecords:0,boundedSelectorWitnesses:0,byAdditionType:{},byEra:{},byStatus:{}};
+ const summary={declarations:reverse.records.length,ownerBound:0,explicitUidWitness:0,choiceUidWitness:0,defaultUidCandidate:0,selectorOrMigrationPending:0,noForwardMatch:0,ownerPending:0,targetIdentityPending:0,semanticPending:reverse.records.length,boundedSelectorRecords:0,boundedSelectorWitnesses:0,classSelectorWitnesses:0,byAdditionType:{},byEra:{},byStatus:{}};
  function spellKey(i){
   if(i?.kind!=='spell'||i.provenance?.origin!=='5etools'||i.metadata?.versionOrigin)return null;
   const raw=i.payload.mechanics?.upstreamSpellRecord,p=i.provenance;
@@ -82,8 +83,8 @@ function buildAlternativeSpellForward(items,reverse){
      return {path:e.path,rawFingerprint:digest(e.raw),context:e.context,status:e.status,...(blockBinding?{blockBinding}:{}),...(choiceBinding?{choiceBinding}:{}),...(e.qualifier?{qualifier:e.qualifier}:{}),semanticClosure:'notEstablished',runtimeEligible:false};
     });
     if(!matches.length){
-     selectorWitnesses=bindSelectorCandidates(evidence.rows,spell.payload.mechanics.upstreamSpellRecord,owner,raw,descriptor);
-     if(selectorWitnesses.length){summary.boundedSelectorRecords++;summary.boundedSelectorWitnesses+=selectorWitnesses.length;}
+     selectorWitnesses=bindSelectorCandidates(evidence.rows,spell.payload.mechanics.upstreamSpellRecord,owner,raw,descriptor,classSelectorIndex.get(spell.id)??[]);
+     if(selectorWitnesses.length){summary.boundedSelectorRecords++;summary.boundedSelectorWitnesses+=selectorWitnesses.length;summary.classSelectorWitnesses+=selectorWitnesses.filter(w=>w.classEvidence?.length).length;}
     }
     if(matches.some(e=>e.status==='resolvedIdentity'&&!e.context?.choiceCandidate&&!e.qualifier))status='explicitUidWitness';
     else if(matches.some(e=>e.status==='resolvedIdentity'&&e.context?.choiceCandidate))status='choiceUidWitness';
