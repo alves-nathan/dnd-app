@@ -9,7 +9,7 @@ const text=v=>typeof v==='string'&&v.trim().length>0;
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const grantId=r=>JSON.stringify(['crossOwnerGrant',r.recipientId,r.field,r.index]);
 const edgeId=e=>JSON.stringify(['typedEdge',e.fromId,e.relation,e.path,e.targetId]);
-const knownRelations=new Set(['classOwner','subclassOwner','featureGrant','progressionFeature','spellClass','originParent','variantBase','speciesOwner']);
+const knownRelations=new Set(['classOwner','subclassOwner','featureGrant','progressionFeature','spellClass','spellClassVariant','originParent','variantBase','speciesOwner']);
 function createEditionReviewSession(report){
  const {fingerprint,...body}=report;
  assert(report.schemaVersion==='dnd-upstream-typed-dependency-report.v1'&&digest(body)===fingerprint&&report.runtimeEligible===false&&report.executable===false&&report.semanticClosure==='notEstablished'&&Array.isArray(report.edges)&&Array.isArray(report.crossOwnerGrantContract?.records),'functionalEditionReviewBindingMismatch');

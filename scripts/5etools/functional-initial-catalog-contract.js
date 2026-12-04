@@ -118,6 +118,12 @@ function buildInitialCatalogContract(plan,manifest,disposition,dependencies,pend
     assert(f.declarations===s.declarations&&f.ownerBound===s.ownerBound&&f.ownerPending===s.ownerPending&&f.semanticPending===s.semanticPending&&w?.records.length===f.declarations&&digest(w.summary)===digest(f)&&Object.values(f.byStatus).reduce((n,x)=>n+x,0)===f.declarations,'functionalInitialCatalogAlternativeSpellForwardMismatch');
    }
   }
+  if(dependencies.summary.mainVariantSpellLinks){
+   const s=dependencies.summary.mainVariantSpellLinks,v=dependencies.mainVariantSpellLinks;
+   assert(s.declarations===s.linked+s.pending&&v?.records.length===s.declarations&&digest(v.summary)===digest(s),'functionalInitialCatalogVariantSpellMismatch');
+   block('mainVariantSpellOwnerPending',s.pending);
+   block('mainVariantSpellPolicyPending',s.linked);
+  }
   if(dependencies.summary.mainSpellLinks){
    const s=dependencies.summary.mainSpellLinks,v=dependencies.mainSpellLinks;
    assert(s.selectedDeclarations===s.linked+s.alreadyTyped+s.pending&&v?.records.length===s.selectedDeclarations&&digest(v.summary)===digest(s),'functionalInitialCatalogMainSpellLinkMismatch');

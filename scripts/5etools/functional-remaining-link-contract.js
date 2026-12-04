@@ -54,6 +54,13 @@ function validateRemainingLinks(items,edges){
     else if(from.provenance?.origin==='5etools'&&e.path.startsWith('/mechanics/upstreamSpell/selectedClassAccess/')&&condition.kind==='publicationDefined')e.spellListCondition=condition;
     else issues.add('conditionalSpellAccessPending');
    }
+  }else if(e.relation==='spellClassVariant'){
+   const raw=to.payload.mechanics?.upstreamClassRecord,source=to.provenance?.sourceCode,prefix='/mechanics/upstreamSpell/access/classVariant/';
+   const parts=e.path.startsWith(prefix)?e.path.slice(prefix.length).split('/').map(x=>x.replace(/~1/g,'/').replace(/~0/g,'~')):[];
+   const group=m.upstreamSpell?.access?.classVariant?.[parts[0]];
+   const name=parts[1],condition=require('./functional-main-spell-links').parseClassAccessDetails(group?.[name]);
+   if(parts.length!==2||from.provenance?.origin!=='5etools'||to.provenance?.origin!=='5etools'||to.metadata?.versionOrigin||!raw||raw.source!==source||parts[0]!==source||!text(name)||norm(name)!==norm(raw.name)||!group||!Object.hasOwn(group,name)||condition.kind==='unsupported')issues.add('spellClassVariantWitnessPending');
+   else e.spellListCondition=condition;
   }else if(e.relation==='originParent'){
    const w=from.metadata?.homebrewOriginParent,raw=m.subraceRecord,base=m.baseRecord,targetRaw=to.payload.mechanics?.upstreamOrigin;
    if(from.kind!=='species'||to.id===from.id||!checkEndpoint(w,to,'race',targetRaw)||!base||digest(base)!==w.inputFingerprint||!raw||raw.raceSource!==base.source||norm(raw.raceName)!==norm(base.name)||m.parent?.key!==w.key||w.activation!=='review-required'||w.runtimeEligible!==false)issues.add('originParentWitnessPending');

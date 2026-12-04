@@ -200,3 +200,35 @@ test('distinguishes literal UID wrappers and subclass milestone markers from uns
  const result=createDirectLinkContextSession(report).evaluate({schemaVersion:'dnd-upstream-direct-link-context-request.v1',reportFingerprint:report.fingerprint,rulesEra:'2024',classInventoryComplete:true,classInstances:[{instanceId:'instance',classId:'class',rulesEra:'2024',level:2}],links:[{edgeId:edgeId(e),edgeFingerprint:digest(e),instanceId:'instance'}]});
  expect(result).toMatchObject({summary:{contextSatisfied:1,byReason:{subclassMilestoneContextMatched:1}},grantAuthorized:false,results:[{gainSubclassFeature:true,subclassGrantAuthorized:false,grantAuthorized:false,runtimeEligible:false}]});
 });
+
+test('preserves a content-bearing subclass milestone and rejects unknown marker fields',()=>{
+ const {classifyGrantDeclaration}=require('../../scripts/5etools/functional-direct-link-context');
+ const uid='Fixture|Class|FIX|2|FIX';
+ expect(classifyGrantDeclaration({uid,level:2,raw:{classFeature:uid,gainSubclassFeature:true,gainSubclassFeatureHasContent:true}},'class',2)).toMatchObject({declaration:'subclassMilestone',gainSubclassFeature:true,gainSubclassFeatureHasContent:true});
+ expect(classifyGrantDeclaration({uid,level:2,raw:{classFeature:uid,gainSubclassFeature:true,gainSubclassFeatureHasContent:false}},'class',2)).toMatchObject({declaration:'conditional'});
+});
+test('keeps optional variant class lists separate and requires explicit variant policy',()=>{
+ const {identity}=require('../../scripts/5etools/resolver');
+ const {bindMainVariantSpellLinks}=require('../../scripts/5etools/functional-main-spell-links');
+ const {createDirectLinkContextSession}=require('../../scripts/5etools/functional-direct-link-context');
+ const {edgeId}=require('../../scripts/5etools/functional-edition-review');
+ const {packs}=fixture(),items=packs[0].items,c=items[0],s=items[2],raw={name:'Fixture Class',source:'FIX'};
+ c.provenance={origin:'5etools',sourceCode:'FIX',entityKey:identity('class',raw)};
+ c.payload.mechanics={upstreamClassRecord:raw};s.provenance={origin:'5etools'};delete s.payload.classIds;s.payload.level=1;
+ s.payload.mechanics={upstreamSpell:{access:{classVariant:{FIX:{'Fixture Class':{definedInSources:['SUP']}}}}}};
+ const {manifest:old}=fixture(),{fingerprint,...body}=old;
+ const next={...body,ledger:items.map(i=>({status:'convertedReview',outputs:[{id:i.id,packId:'pack',fingerprint:digest(i)}]}))};
+ const report=buildTypedDependencyReport({...next,fingerprint:digest(next)},packs);
+ expect(report.summary.mainVariantSpellLinks).toMatchObject({declarations:1,linked:1,pending:0});
+ expect(report.edges.filter((x:any)=>x.relation==='spellClass')).toHaveLength(0);
+ const e=report.edges.find((x:any)=>x.relation==='spellClassVariant');
+ expect(e.remainingLinkContract.status).toBe('structureVerified');
+ const i={instanceId:'i',classId:'class',level:1,rulesEra:'2024'};
+ const request={schemaVersion:'dnd-upstream-direct-link-context-request.v1',reportFingerprint:report.fingerprint,rulesEra:'2024',classInventoryComplete:true,classInstances:[i],links:[{edgeId:edgeId(e),edgeFingerprint:digest(e),instanceId:'i'}]};
+ const session=createDirectLinkContextSession(report);
+ expect(session.evaluate(request).summary.byReason).toEqual({classVariantListPolicyPending:1});
+ expect(session.evaluate({...request,classInstances:[{...i,classVariantListEnabled:false}]}).summary.byReason).toEqual({classVariantListDisabled:1});
+ expect(session.evaluate({...request,classInstances:[{...i,classVariantListEnabled:true}]}).summary.byReason).toEqual({classListPublicationPolicyPending:1});
+ expect(session.evaluate({...request,classInstances:[{...i,classVariantListEnabled:true,classListSourcePolicyConfirmed:true,enabledClassListSources:['SUP']}]})).toMatchObject({summary:{contextSatisfied:1},spellAccessAuthorized:false});
+ expect(bindMainVariantSpellLinks(new Map([[s.id,s]]),jest.fn()).summary.pending).toBe(1);
+});

@@ -192,7 +192,7 @@ function main(args){
   // instances; unknown edition/conditional contexts are retained as pending.
   const directSession=require('./functional-direct-link-context').createDirectLinkContextSession(verified.dependencies);
   const {edgeId}=require('./functional-edition-review'),directContextRehearsal=[];
-  const directEdges=verified.dependencies.edges.filter(e=>['progressionFeature','spellClass'].includes(e.relation));
+  const directEdges=verified.dependencies.edges.filter(e=>['progressionFeature','spellClass','spellClassVariant'].includes(e.relation));
   const directDeclarationShapes={},directOptionShapes={},conditionalSpellSources=new Map(),conditionalSourceRehearsal=[];
   for(const e of directEdges){
    const w=e.directContextWitness;
@@ -218,7 +218,7 @@ function main(args){
    const result=directSession.evaluate({schemaVersion:'dnd-upstream-direct-link-context-request.v1',reportFingerprint:verified.dependencies.fingerprint,rulesEra,classInventoryComplete:true,classInstances:[...instances.values()],links});
    assert(result.summary.requested===links.length&&result.summary.contextSatisfied+result.summary.contextNotSatisfied+result.summary.contextPending===links.length&&result.grantAuthorized===false&&result.spellAccessAuthorized===false&&result.writeAuthorized===false,'functionalRehearsalDirectContextMismatch');
    directContextRehearsal.push({rulesEra,...result.summary,syntheticOnly:true});
-   const conditional=directSession.evaluate({schemaVersion:'dnd-upstream-direct-link-context-request.v1',reportFingerprint:verified.dependencies.fingerprint,rulesEra,classInventoryComplete:true,classInstances:[...instances.values()].map(i=>({...i,classListSourcePolicyConfirmed:true,enabledClassListSources:[...(conditionalSpellSources.get(i.classId)??[])].sort()})),links});
+   const conditional=directSession.evaluate({schemaVersion:'dnd-upstream-direct-link-context-request.v1',reportFingerprint:verified.dependencies.fingerprint,rulesEra,classInventoryComplete:true,classInstances:[...instances.values()].map(i=>({...i,classVariantListEnabled:true,classListSourcePolicyConfirmed:true,enabledClassListSources:[...(conditionalSpellSources.get(i.classId)??[])].sort()})),links});
    assert(conditional.summary.requested===links.length&&conditional.summary.contextSatisfied+conditional.summary.contextNotSatisfied+conditional.summary.contextPending===links.length&&conditional.summary.contextSatisfied>=result.summary.contextSatisfied&&conditional.grantAuthorized===false&&conditional.spellAccessAuthorized===false&&conditional.writeAuthorized===false,'functionalRehearsalConditionalContextMismatch');
    conditionalSourceRehearsal.push({rulesEra,...conditional.summary,syntheticOnly:true});
   }

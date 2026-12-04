@@ -1096,3 +1096,8 @@ Ver [5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_LINKS.md](5ETOOLS_FUNCTIONAL_ALTERNATI
 ## Handoff 19A.8w
 
 Ver [5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_FORWARD.md](5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_FORWARD.md). Cross-check reverse/forward additionalSpells, diagnostic de grant options por shape seguro. Corpus agrupado 8v/8w. Próxima 19A.8x: aferir e corrigir causas concretas de owner/forward/edição. Gate 19A aberto.
+
+
+## Handoff 19A.8x
+
+Ver [5ETOOLS_FUNCTIONAL_VARIANT_SPELL_LISTS.md](5ETOOLS_FUNCTIONAL_VARIANT_SPELL_LISTS.md). Listas variantes separadas, política explícita e marco com conteúdo. Próxima 19A.8y: owners ausentes e UID default com evidência. Gate 19A aberto.

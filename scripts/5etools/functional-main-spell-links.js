@@ -64,4 +64,46 @@ function bindMainSpellLinks(items,emit){
  assert(records.length===summary.selectedDeclarations&&summary.selectedDeclarations===summary.linked+summary.alreadyTyped+summary.pending,'functionalMainSpellLinkAccountingMismatch');
  return {summary,records,scope:'selectedMainDirectClassAccessOnly',semanticClosure:'notEstablished',runtimeEligible:false};
 }
-module.exports={bindMainSpellLinks,parseClassAccessDetails};
+// Optional variant lists are not direct classIds.
+function bindMainVariantSpellLinks(items,emit){
+ const classes=new Map(),records=[],summary={declarations:0,linked:0,pending:0,byStatus:{}};
+ for(const i of items.values()){
+  if(i.kind!=='class'||i.provenance?.origin!=='5etools'||i.metadata?.versionOrigin)continue;
+  const raw=i.payload.mechanics?.upstreamClassRecord,p=i.provenance;
+  if(!text(raw?.name)||raw.source!==p.sourceCode||!text(raw.source))continue;
+  try{if(identity('class',raw)!==p.entityKey)continue;}catch{continue;}
+  const k=key(raw.source,raw.name),list=classes.get(k)??[];list.push(i);classes.set(k,list);
+ }
+ const rec=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+ for(const i of items.values()){
+  if(i.kind!=='spell'||i.provenance?.origin!=='5etools')continue;
+  const access=i.payload.mechanics?.upstreamSpell?.access?.classVariant;
+  if(access===undefined)continue;
+  function add(parts,value,status,target,condition){
+   summary.declarations++;summary[status==='linked'?'linked':'pending']++;
+   summary.byStatus[status]=(summary.byStatus[status]||0)+1;
+   records.push({spellId:i.id,path:parts,witnessFingerprint:digest(value),status,...(target?{classId:target.id}:{}),...(condition?{condition}:{}),semanticClosure:'notEstablished',runtimeEligible:false});
+  }
+  if(!rec(access)||!Object.keys(access).length){add([],access,'lookupShapePending');continue;}
+  for(const [source,group] of Object.entries(access)){
+   if(!text(source)||!rec(group)||!Object.keys(group).length){add([source],group,'lookupShapePending');continue;}
+   const counts=new Map();
+   for(const name of Object.keys(group))if(text(name)){const k=key(source,name);counts.set(k,(counts.get(k)||0)+1);}
+   for(const [name,value] of Object.entries(group)){
+    const parts=[source,name];
+    if(!text(name)){add(parts,value,'lookupShapePending');continue;}
+    const k=key(source,name),candidates=classes.get(k)??[],condition=parseClassAccessDetails(value);
+    if(counts.get(k)!==1){add(parts,value,'duplicateAccessPending');continue;}
+    if(candidates.length!==1){add(parts,value,candidates.length?'classEndpointAmbiguous':'classEndpointMissing');continue;}
+    if(condition.kind==='unsupported'){add(parts,value,'conditionalAccessPending',candidates[0]);continue;}
+    const ptr=x=>x.replace(/~/g,'~0').replace(/\//g,'~1');
+    emit(i,'spellClassVariant','/mechanics/upstreamSpell/access/classVariant/'+parts.map(ptr).join('/'),candidates[0].id,'class');
+    add(parts,value,'linked',candidates[0],condition);
+   }
+  }
+ }
+ records.sort((a,b)=>cmp(a.spellId,b.spellId)||cmp(JSON.stringify(a.path),JSON.stringify(b.path)));
+ assert(records.length===summary.declarations&&summary.declarations===summary.linked+summary.pending,'functionalMainVariantSpellAccountingMismatch');
+ return {summary,records,semanticClosure:'notEstablished',runtimeEligible:false};
+}
+module.exports={bindMainSpellLinks,parseClassAccessDetails,bindMainVariantSpellLinks};

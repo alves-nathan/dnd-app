@@ -62,7 +62,7 @@ function buildMainAlternativeSpellLinks(items){
    }
   }
   for(const [kind,value] of Object.entries(access)){
-   if(kind==='class')continue;
+   if(kind==='class'||kind==='classVariant')continue; // variant class lists have a dedicated contract
    if(supported.has(kind))walk(kind,value,kind==='subclass'?4:2,[kind]);
    else add(kind,[kind],value,'unsupportedAccessCategoryPending');
   }
