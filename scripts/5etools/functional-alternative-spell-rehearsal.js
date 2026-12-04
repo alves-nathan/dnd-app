@@ -2,13 +2,14 @@
 // Disposable per-witness instances: never an actual character or approval.
 const {digest}=require('./integrated-review');
 const {createAlternativeSpellContextSession,recordId}=require('./functional-alternative-spell-context');
+const {syntheticLevelReview,syntheticSpellLevelEligibility}=require('./functional-spell-level-review');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const era=v=>['2014','2024'].includes(v);
 const ownerKinds=['subclass','feat','optionalfeature','background','race'];
 const bump=(o,k)=>o[k]=(o[k]||0)+1;
 function rehearseAlternativeSpellContext(report){
  const session=createAlternativeSpellContextSession(report),rows=report.alternativeSpellForward.records;
- const summary={declarations:rows.length,witnesses:0,withoutWitness:0,requested:0,contextSatisfied:0,contextPending:0,contextNotSatisfied:0,byReason:{},byMode:{},byForwardStatus:{},bySpecialLevelShape:{},literalChoiceChecks:{bound:0,contextSatisfied:0,contextPending:0,invalidRejected:0},negativeChecks:{},syntheticOnly:true};
+ const summary={declarations:rows.length,witnesses:0,withoutWitness:0,requested:0,contextSatisfied:0,contextPending:0,contextNotSatisfied:0,byReason:{},byMode:{},byForwardStatus:{},bySpecialLevelShape:{},reviewedSpecialLevels:{requested:0,contextSatisfied:0,contextPending:0,contextNotSatisfied:0},literalChoiceChecks:{bound:0,contextSatisfied:0,contextPending:0,invalidRejected:0},negativeChecks:{},syntheticOnly:true};
  for(const r of rows){summary.witnesses+=r.witnesses.length;if(!r.witnesses.length)summary.withoutWitness++;bump(summary.byForwardStatus,r.status??'unclassified');}
  const eras=[];
  const flags=['grantAuthorized','spellAccessAuthorized','preparationAuthorized','castAuthorized','writeAuthorized','runtimeEligible'];
@@ -40,6 +41,16 @@ function rehearseAlternativeSpellContext(report){
    const q=linksByInstance.get(resultRow.instanceId),w=forwardById.get(q.recordId).witnesses.find(w=>w.path===q.witnessPath),key=w?.context?.levelKey;
    bump(summary.bySpecialLevelShape,key==='_'?'unqualified':typeof key==='string'&&/^s[0-9]+$/.test(key)?'spellLevel':typeof key==='string'&&/^c[0-9]+$/.test(key)?'prefixedC':'other');
   }
+  const specialLinks=[],specialInstances=[];
+  for(const row of result.results){
+   if(row.reason!=='levelExpressionPending')continue;
+   const q=linksByInstance.get(row.instanceId),w=forwardById.get(q.recordId).witnesses.find(w=>w.path===q.witnessPath),review=syntheticLevelReview(w,rulesEra),i=byInstance.get(q.instanceId);
+   if(!review||!i)continue;
+   specialLinks.push({...q,levelReview:review});specialInstances.push({...i,...(review.interpretation==='spellLevelEligibility'?{spellLevelEligibility:syntheticSpellLevelEligibility(i)}:{})});
+  }
+  const reviewed=session.evaluate({...request,links:specialLinks,ownerInstances:specialInstances});check(reviewed,specialLinks);
+  assert(reviewed.summary.contextNotSatisfied===0,'functionalAlternativeRehearsalSpecialLevelMismatch');
+  for(const k of ['requested','contextSatisfied','contextPending','contextNotSatisfied'])summary.reviewedSpecialLevels[k]+=reviewed.summary[k];
   assert(result.summary.contextNotSatisfied===0,'functionalAlternativeRehearsalUnexpectedDenial');
   for(const k of ['requested','contextSatisfied','contextPending','contextNotSatisfied'])summary[k]+=result.summary[k];
   for(const k of ['byReason','byMode'])for(const [key,count] of Object.entries(result.summary[k]))summary[k][key]=(summary[k][key]??0)+count;

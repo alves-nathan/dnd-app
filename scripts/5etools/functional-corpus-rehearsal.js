@@ -256,7 +256,17 @@ function main(args){
     const request={schemaVersion:'dnd-upstream-alternative-spell-context-request.v1',reportFingerprint:verified.dependencies.fingerprint,rulesEra,ownerInventoryComplete:true,ownerInstances,links};
     const pending=alternativePolicyContextSession.evaluate(request),result=alternativePolicyContextSession.evaluate({...request,policyDecisions:decisions});
     assert(pending.summary.contextSatisfied===0&&result.summary.requested===links.length&&result.summary.contextNotSatisfied===0&&result.grantAuthorized===false&&result.spellAccessAuthorized===false&&result.castAuthorized===false&&result.writeAuthorized===false,'functionalAlternativePolicyRehearsalContextMismatch');
-    alternativeSpellPolicyRehearsal.contexts.push({round:round+1,rulesEra,...result.summary,syntheticOnly:true});
+    const levelReviewModule=require('./functional-spell-level-review'),policyRowsById=new Map(selected.map(row=>[row.id,row])),instancesById=new Map(ownerInstances.map(i=>[i.instanceId,i]));
+    const pendingSpecial=new Set(result.results.filter(r=>r.reason==='levelExpressionPending').map(r=>r.instanceId)),reviewedLinks=[],reviewedInstances=[];
+    for(const q of links){
+     if(!pendingSpecial.has(q.instanceId))continue;
+     const row=policyRowsById.get(q.policyId),review=levelReviewModule.syntheticLevelReview(row.witness,rulesEra),i=instancesById.get(q.instanceId);
+     if(!review)continue;
+     reviewedLinks.push({...q,levelReview:review});reviewedInstances.push({...i,...(review.interpretation==='spellLevelEligibility'?{spellLevelEligibility:levelReviewModule.syntheticSpellLevelEligibility(i)}:{})});
+    }
+    const reviewed=alternativePolicyContextSession.evaluate({...request,links:reviewedLinks,ownerInstances:reviewedInstances,policyDecisions:decisions});
+    assert(reviewed.summary.requested===reviewedLinks.length&&reviewed.summary.contextNotSatisfied===0&&reviewed.grantAuthorized===false&&reviewed.castAuthorized===false,'functionalAlternativePolicyRehearsalSpecialLevelMismatch');
+    alternativeSpellPolicyRehearsal.contexts.push({round:round+1,rulesEra,...result.summary,reviewedSpecialLevels:reviewed.summary,syntheticOnly:true});
    }
   }
   assert(alternativeSpellPolicyRehearsal.disposition.allowed===alternativePolicyRows.length,'functionalAlternativePolicyRehearsalCoverageMismatch');

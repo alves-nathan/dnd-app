@@ -1161,3 +1161,8 @@ Ver [5ETOOLS_FUNCTIONAL_SELECTOR_CONTEXT.md](5ETOOLS_FUNCTIONAL_SELECTOR_CONTEXT
 ## Handoff 19A.9j
 
 Ver [5ETOOLS_FUNCTIONAL_CLASS_SPELL_SELECTOR.md](5ETOOLS_FUNCTIONAL_CLASS_SPELL_SELECTOR.md). Predicado de classe core por vínculo direto verificado, sem variante/condicional exclusiva. Próxima 19A.9k: condições de cardinalidade/nível com decisão explícita e corpus agrupado. Gate 19A aberto.
+
+
+## Handoff 19A.9k
+
+Ver [5ETOOLS_FUNCTIONAL_SPELL_CONDITION_REVIEW.md](5ETOOLS_FUNCTIONAL_SPELL_CONDITION_REVIEW.md). Condições especiais de nível e cardinalidade somente por revisão explícita; corpus agrupado 9j/9k. Próxima 19A.9l: consolidar obrigações por consumidor e fronteira de fechamento. Gate 19A aberto.

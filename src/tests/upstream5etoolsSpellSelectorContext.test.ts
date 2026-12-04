@@ -26,3 +26,15 @@ test('requires a corroborated selector and a reviewed bounded scope before conte
  expect(createAlternativeSpellContextSession(typed).evaluate(request).summary.byReason).toEqual({selectorEvidencePending:1});
 });
 export {};
+
+test('missing selector cardinality remains pending until explicitly reviewed; declared count cannot be overridden',()=>{
+ const {evaluateSelectorScope,validateSelectorScopes}=require('../../scripts/5etools/functional-spell-selector-context');
+ const group={selector:{mode:'choose',count:null},candidates:[{spellId:'a'},{spellId:'b'}]};
+ const scope={groupFingerprint:'fixture',eligibleSpellIds:['a','b'],selectedSpellIds:['a'],confirmed:true,reviewer:'fixture',reason:'fixture',ruleReference:'fixture'};
+ expect(evaluateSelectorScope(group,scope,'a').reason).toBe('selectorCountReviewPending');
+ expect(evaluateSelectorScope(group,{...scope,reviewedCount:1},'a').status).toBe('contextSatisfied');
+ expect(evaluateSelectorScope(group,{...scope,reviewedCount:2},'a').reason).toBe('selectorSelectionInvalid');
+ expect(evaluateSelectorScope({...group,selector:{mode:'choose',count:2}},{...scope,reviewedCount:1},'a').reason).toBe('selectorCountReviewConflict');
+ expect(()=>validateSelectorScopes([{...scope,reviewedCount:0}])).toThrow('functionalSelectorContextScopeInvalid');
+ expect(()=>validateSelectorScopes([{...scope,reviewedCount:1,ruleReference:''}])).toThrow('functionalSelectorContextScopeInvalid');
+});

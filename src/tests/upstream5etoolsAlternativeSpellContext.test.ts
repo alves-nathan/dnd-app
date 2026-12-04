@@ -59,3 +59,26 @@ test('requires confirmed literal choices and exact cardinality without granting 
  expect(choose(['spell'])).toMatchObject({summary:{contextSatisfied:1,byReason:{literalChoiceContextMatched:1}},grantAuthorized:false,castAuthorized:false});
  expect(()=>choose(['spell','spell'])).toThrow('functionalAlternativeContextChoiceSelectionInvalid');
 });
+
+test('special level interpretations require exact reviewed witness and independent spell level eligibility',()=>{
+ const {report,request,instance}=fixture();
+ const {fingerprint,...body}=report,base=body.alternativeSpellForward.records[0];
+ for(const key of ['_','s3']){
+  const w={...base.witnesses[0],context:{...base.witnesses[0].context,levelKey:key}};
+  const row={...base,witnesses:[w]},next={...body,alternativeSpellForward:{...body.alternativeSpellForward,records:[row]}};
+  const sealed={...next,fingerprint:digest(next)},session=createAlternativeSpellContextSession(sealed);
+  const req={...request,reportFingerprint:sealed.fingerprint,links:[{...request.links[0],recordFingerprint:digest(row)}]};
+  expect(session.evaluate(req).summary.byReason).toEqual({levelExpressionPending:1});
+  const review={witnessFingerprint:digest(w),levelKey:key,contextEra:'2024',interpretation:key==='_'?'noAdditionalLevelThreshold':'spellLevelEligibility',reviewer:'fixture',reason:'fixture',ruleReference:'fixture'};
+  const reviewed={...req,links:[{...req.links[0],levelReview:review}]};
+  expect(()=>session.evaluate({...reviewed,links:[{...reviewed.links[0],levelReview:{...review,witnessFingerprint:'other'}}]})).toThrow('functionalSpellLevelReviewBindingMismatch');
+  if(key==='_')expect(session.evaluate(reviewed).summary.contextSatisfied).toBe(1);
+  else{
+   expect(session.evaluate(reviewed).summary.byReason).toEqual({spellLevelEligibilityPending:1});
+   const run=(maximum:number,classId='class')=>session.evaluate({...reviewed,ownerInstances:[{...instance,spellLevelEligibility:{maximum,basis:'class',classId,confirmed:true}}]});
+   expect(run(2).summary.byReason).toEqual({spellLevelThresholdNotReached:1});
+   expect(run(3,'other').summary.byReason).toEqual({spellLevelEligibilityPending:1});
+   expect(run(3)).toMatchObject({summary:{contextSatisfied:1},grantAuthorized:false,castAuthorized:false});
+  }
+ }
+});
