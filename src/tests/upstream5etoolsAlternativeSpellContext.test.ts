@@ -23,3 +23,19 @@ test('evaluates bounded additional spell context without authorizing access or p
  expect(()=>session.evaluate({...request,links:[{...request.links[0],recordFingerprint:'bad'}]})).toThrow('functionalAlternativeContextLinkMismatch');
 });
 export {};
+
+test('rehearses all witnesses and independent negative contexts without treating fixture selection as approval',()=>{
+ const {rehearseAlternativeSpellContext}=require('../../scripts/5etools/functional-alternative-spell-rehearsal');
+ const {report}=fixture();
+ const {fingerprint,...body}=report;
+ const base=body.alternativeSpellForward.records[0];
+ const reverse={spellId:'unresolved',ownerId:'sub',path:['subclass','FIX','Class','SUP','Sub']};
+ const unresolved={...base,spellId:'unresolved',reverseFingerprint:digest(reverse),reversePath:reverse.path,witnesses:[]};
+ const choiceReverse={...reverse,spellId:'choice'};
+ const choice={...base,spellId:'choice',reverseFingerprint:digest(choiceReverse),reversePath:choiceReverse.path,witnesses:base.witnesses.map(w=>({...w,context:{...w.context,choiceCandidate:true}}))};
+ const mixedReverse={...reverse,spellId:'mixed'};
+ const mixed={...base,spellId:'mixed',reverseFingerprint:digest(mixedReverse),reversePath:mixedReverse.path,spellEra:'2014',eraStatus:'mixedEra'};
+ const next={...body,mainAlternativeSpellLinks:{records:[...body.mainAlternativeSpellLinks.records,reverse,choiceReverse,mixedReverse]},alternativeSpellForward:{...body.alternativeSpellForward,summary:{declarations:4},records:[base,unresolved,choice,mixed]}};
+ const r=rehearseAlternativeSpellContext({...next,fingerprint:digest(next)});
+ expect(r.summary).toMatchObject({declarations:4,witnesses:3,withoutWitness:1,requested:4,contextSatisfied:1,contextPending:3,contextNotSatisfied:0,byReason:{explicitAdditionalSpellContextMatched:1,explicitWitnessPending:2,editionPolicyPending:1},negativeChecks:{ownerAbsent:1,wrongOwner:1,entitlementUnknown:1,blockUnknown:1,wrongBlock:1,levelBasisUnknown:1,belowLevel:1,wrongClass:1},syntheticOnly:true});
+});

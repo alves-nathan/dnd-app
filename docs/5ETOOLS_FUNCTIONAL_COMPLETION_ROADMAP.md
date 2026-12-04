@@ -1121,3 +1121,8 @@ Ver [5ETOOLS_FUNCTIONAL_DERIVED_SPELL_OWNERS.md](5ETOOLS_FUNCTIONAL_DERIVED_SPEL
 ## Handoff 19A.9b
 
 Ver [5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_CONTEXT.md](5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_CONTEXT.md). Contexto adicional explícito por owner, block e nível; sem grants. Próxima 19A.9c: ensaio corpus e seleção/edição. Gate 19A aberto.
+
+
+## Handoff 19A.9c
+
+Ver [5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_REHEARSAL.md](5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_REHEARSAL.md). Ensaio integral por witness/declaração e negativos para contexto adicional. Corpus agrupado 9b/9c. Próxima 19A.9d: aferir resultados, nível, migração e edição. Gate 19A aberto.
