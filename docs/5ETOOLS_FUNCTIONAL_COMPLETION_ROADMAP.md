@@ -1141,3 +1141,8 @@ Ver [5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_POLICY.md](5ETOOLS_FUNCTIONAL_ALTERNAT
 ## Handoff 19A.9f
 
 Ver [5ETOOLS_FUNCTIONAL_STATIC_DEFAULT_POLICY.md](5ETOOLS_FUNCTIONAL_STATIC_DEFAULT_POLICY.md). Política de default corroborado e redirect exclusivo por declaração. Próxima 19A.9g: escolha literal e nível; corpus agrupado. Gate 19A aberto.
+
+
+## Handoff 19A.9g
+
+Ver [5ETOOLS_FUNCTIONAL_LITERAL_SPELL_CHOICE.md](5ETOOLS_FUNCTIONAL_LITERAL_SPELL_CHOICE.md). Escolha literal com cardinalidade e inventário de seleção explícitos. Corpus agrupado 9f/9g. Próxima 19A.9h: aferir e tratar seletores/níveis com evidência. Gate 19A aberto.

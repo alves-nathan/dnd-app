@@ -39,3 +39,23 @@ test('rehearses all witnesses and independent negative contexts without treating
  const r=rehearseAlternativeSpellContext({...next,fingerprint:digest(next)});
  expect(r.summary).toMatchObject({declarations:4,witnesses:3,withoutWitness:1,requested:4,contextSatisfied:1,contextPending:3,contextNotSatisfied:0,byReason:{explicitAdditionalSpellContextMatched:1,explicitWitnessPending:2,editionPolicyPending:1},negativeChecks:{ownerAbsent:1,wrongOwner:1,entitlementUnknown:1,blockUnknown:1,wrongBlock:1,levelBasisUnknown:1,belowLevel:1,wrongClass:1},syntheticOnly:true});
 });
+
+test('requires confirmed literal choices and exact cardinality without granting spells',()=>{
+ const {report,request,instance}=fixture();
+ const {fingerprint,...body}=report;
+ const base=body.alternativeSpellForward.records[0];
+ const group={ownerId:'sub',groupPath:'/fixture',rawFingerprint:'fixture',count:1,candidateSpellIds:['spell','other']};
+ const binding={...group,groupFingerprint:digest(group)};
+ const row={...base,witnesses:base.witnesses.map(w=>({...w,context:{...w.context,choiceCandidate:true},choiceBinding:binding}))};
+ const next={...body,alternativeSpellForward:{...body.alternativeSpellForward,records:[row]}};
+ const sealed={...next,fingerprint:digest(next)},session=createAlternativeSpellContextSession(sealed);
+ const req={...request,reportFingerprint:sealed.fingerprint,links:[{...request.links[0],recordFingerprint:digest(row)}]};
+ const choose=(selectedSpellIds:string[],confirmed=true)=>session.evaluate({...req,ownerInstances:[{...instance,choiceSelections:[{groupFingerprint:binding.groupFingerprint,selectedSpellIds,confirmed}]}]});
+ expect(session.evaluate(req).summary.byReason).toEqual({literalChoicePending:1});
+ expect(choose(['spell'],false).summary.byReason).toEqual({literalChoicePending:1});
+ expect(choose(['spell','other']).summary.byReason).toEqual({literalChoiceInvalid:1});
+ expect(choose(['invalid']).summary.byReason).toEqual({literalChoiceInvalid:1});
+ expect(choose(['other']).summary.byReason).toEqual({literalChoiceNotSelected:1});
+ expect(choose(['spell'])).toMatchObject({summary:{contextSatisfied:1,byReason:{literalChoiceContextMatched:1}},grantAuthorized:false,castAuthorized:false});
+ expect(()=>choose(['spell','spell'])).toThrow('functionalAlternativeContextChoiceSelectionInvalid');
+});

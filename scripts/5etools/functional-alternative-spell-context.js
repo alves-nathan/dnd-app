@@ -31,6 +31,12 @@ function createAlternativeSpellContextSession(report,rawReport){
   const instances=new Map();
   for(const i of request.ownerInstances){
    assert(text(i?.instanceId)&&text(i.ownerId)&&ownerKinds.includes(i.ownerKind)&&era(i.rulesEra)&&!instances.has(i.instanceId)&&typeof i.entitlementConfirmed==='boolean'&&(i.level===undefined||level(i.level))&&(i.levelBasis===undefined||['class','character'].includes(i.levelBasis))&&(i.levelBasisConfirmed===undefined||typeof i.levelBasisConfirmed==='boolean')&&(i.classId===undefined||text(i.classId))&&(i.activeBlockFingerprint===undefined||text(i.activeBlockFingerprint))&&(i.blockSelectionConfirmed===undefined||typeof i.blockSelectionConfirmed==='boolean'),'functionalAlternativeContextInstanceInvalid');
+   assert(i.choiceSelections===undefined||Array.isArray(i.choiceSelections),'functionalAlternativeContextChoiceSelectionInvalid');
+   const groups=new Set();
+   for(const v of i.choiceSelections??[]){
+    assert(text(v?.groupFingerprint)&&!groups.has(v.groupFingerprint)&&Array.isArray(v.selectedSpellIds)&&v.selectedSpellIds.every(text)&&new Set(v.selectedSpellIds).size===v.selectedSpellIds.length&&typeof v.confirmed==='boolean','functionalAlternativeContextChoiceSelectionInvalid');
+    groups.add(v.groupFingerprint);
+   }
    instances.set(i.instanceId,i);
   }
   const seen=new Set(),results=[],summary={requested:0,contextSatisfied:0,contextNotSatisfied:0,contextPending:0,byMode:{},byReason:{}};
@@ -42,13 +48,14 @@ function createAlternativeSpellContextSession(report,rawReport){
    assert(q.policyId===undefined||p&&p.recordId===q.recordId&&p.recordFingerprint===q.recordFingerprint&&p.witnessPath===q.witnessPath,'functionalAlternativeContextPolicyLinkMismatch');
    const decision=p?dispositions.get(p.id):null;
    const allowed=decision?.disposition==='allowBoundedContext'&&decision.contextEra===request.rulesEra&&p.contextEra===request.rulesEra;
-   const w=p?p.witness:matches.length===1?matches[0]:null,c=w?.context,b=w?.blockBinding;
+   const w=p?p.witness:matches.length===1?matches[0]:null,c=w?.context,b=w?.blockBinding,g=w?.choiceBinding;
+   const choice=g?i?.choiceSelections?.find(v=>v.groupFingerprint===g.groupFingerprint):null;
    let reason,status='contextPending';
    if(!r.ownerId||!ownerKinds.includes(r.ownerKind))reason='ownerIdentityPending';
    else if(p&&decision?.disposition==='declineCompatibility'){status='contextNotSatisfied';reason='compatibilityDeclined';}
    else if(p&&!allowed)reason='relationshipPolicyPending';
    else if(!allowed&&(r.eraStatus!=='sameEra'||r.ownerEra!==request.rulesEra||r.spellEra!==request.rulesEra))reason='editionPolicyPending';
-   else if(!w||!(w.status==='resolvedIdentity'||allowed&&['staticDefault','declaredDefaultRedirect'].includes(p?.kind)&&w.status==='defaultIdentityCandidate')||c?.choiceCandidate||w.qualifier)reason='explicitWitnessPending';
+   else if(!w||!(w.status==='resolvedIdentity'||allowed&&['staticDefault','declaredDefaultRedirect'].includes(p?.kind)&&w.status==='defaultIdentityCandidate')||c?.choiceCandidate&&(!g||p)||w.qualifier)reason='explicitWitnessPending';
    else if(!b||!b.descriptorCompatible||!modes.includes(c?.additionType))reason='blockBindingPending';
    else if(!request.ownerInventoryComplete)reason='ownerInventoryIncomplete';
    else if(!i){status='contextNotSatisfied';reason='ownerInstanceAbsent';}
@@ -64,10 +71,13 @@ function createAlternativeSpellContextSession(report,rawReport){
    else if(typeof c.levelKey!=='string'||!/^(?:[1-9]|1[0-9]|20)$/.test(c.levelKey))reason='levelExpressionPending';
    else if(!i.levelBasisConfirmed||!level(i.level)||i.levelBasis!==(r.ownerKind==='subclass'?'class':'character'))reason='levelBasisPending';
    else if(i.level<Number(c.levelKey)){status='contextNotSatisfied';reason='levelNotReached';}
-   else{status='contextSatisfied';reason=p?'reviewedAdditionalSpellContextMatched':'explicitAdditionalSpellContextMatched';}
+   else if(c.choiceCandidate&&(!choice||!choice.confirmed))reason='literalChoicePending';
+   else if(c.choiceCandidate&&(choice.selectedSpellIds.length!==g.count||!choice.selectedSpellIds.every(id=>g.candidateSpellIds.includes(id)))){status='contextNotSatisfied';reason='literalChoiceInvalid';}
+   else if(c.choiceCandidate&&!choice.selectedSpellIds.includes(r.spellId)){status='contextNotSatisfied';reason='literalChoiceNotSelected';}
+   else{status='contextSatisfied';reason=c.choiceCandidate?'literalChoiceContextMatched':p?'reviewedAdditionalSpellContextMatched':'explicitAdditionalSpellContextMatched';}
    summary.requested++;summary[status]++;bump(summary.byReason,reason);
    bump(summary.byMode,modes.includes(c?.additionType)?c.additionType:'unresolved');
-   results.push({recordId:q.recordId,recordFingerprint:q.recordFingerprint,instanceId:q.instanceId,witnessPath:q.witnessPath??null,policyId:q.policyId??null,spellId:r.spellId,ownerId:r.ownerId,mode:c?.additionType??null,levelKey:c?.levelKey??null,rechargeType:c?.rechargeType??null,rechargeKey:c?.rechargeKey??null,status,reason,semanticClosure:'notEstablished',grantAuthorized:false,spellAccessAuthorized:false,preparationAuthorized:false,castAuthorized:false,writeAuthorized:false,runtimeEligible:false});
+   results.push({recordId:q.recordId,recordFingerprint:q.recordFingerprint,instanceId:q.instanceId,witnessPath:q.witnessPath??null,policyId:q.policyId??null,choiceGroupFingerprint:g?.groupFingerprint??null,spellId:r.spellId,ownerId:r.ownerId,mode:c?.additionType??null,levelKey:c?.levelKey??null,rechargeType:c?.rechargeType??null,rechargeKey:c?.rechargeKey??null,status,reason,semanticClosure:'notEstablished',grantAuthorized:false,spellAccessAuthorized:false,preparationAuthorized:false,castAuthorized:false,writeAuthorized:false,runtimeEligible:false});
   }
   const out={schemaVersion:'dnd-upstream-alternative-spell-context-result.v1',reportFingerprint:fingerprint,requestFingerprint:digest(request),summary,results,scope:'hypotheticalExplicitAdditionalSpellContextOnly',semanticClosure:'notEstablished',grantAuthorized:false,spellAccessAuthorized:false,preparationAuthorized:false,castAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false};
   return {...out,fingerprint:digest(out)};

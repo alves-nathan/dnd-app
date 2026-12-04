@@ -8,6 +8,28 @@ const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const bump=(o,k)=>o[k]=(o[k]||0)+1;
 const era=v=>['2014','2024'].includes(v);
+// Only a complete explicit choose.from group with an explicit cardinality.
+// Do not infer a default count, resolve filters, or collapse duplicate UIDs.
+function bindLiteralChoice(e,rows,owner){
+ if(e.context?.choiceCandidate!==true||e.status!=='resolvedIdentity'||e.qualifier)return null;
+ const match=/^(.*)\/choose\/from\/(0|[1-9][0-9]*)$/.exec(e.path);
+ if(!match)return null;
+ const groupPath=match[1],parents=rows.filter(r=>r.path===groupPath&&r.status==='selectorPending');
+ if(parents.length!==1)return null;
+ const raw=parents[0].raw,c=raw?.choose;
+ if(!raw||Object.keys(raw).length!==1||!c||Object.keys(c).length!==2||!Array.isArray(c.from)||!Number.isSafeInteger(c.count)||c.count<1||c.count>c.from.length||!c.from.every(x=>typeof x==='string'))return null;
+ const candidates=[];
+ for(let j=0;j<c.from.length;j++){
+  const matches=rows.filter(r=>r.path===groupPath+'/choose/from/'+j);
+  if(matches.length!==1)return null;
+  const r=matches[0];
+  if(r.raw!==c.from[j]||r.context?.choiceCandidate!==true||r.status!=='resolvedIdentity'||r.qualifier||!r.targetId||!era(r.targetEra)||r.targetEra!==owner.source?.rulesEra)return null;
+  candidates.push(r.targetId);
+ }
+ if(new Set(candidates).size!==candidates.length||candidates[Number(match[2])]!==e.targetId)return null;
+ const body={ownerId:owner.id,groupPath,rawFingerprint:digest(raw),count:c.count,candidateSpellIds:candidates};
+ return {...body,groupFingerprint:digest(body)};
+}
 function buildAlternativeSpellForward(items,reverse){
  const targets=new Map(),parsed=new Map();
  const summary={declarations:reverse.records.length,ownerBound:0,explicitUidWitness:0,choiceUidWitness:0,defaultUidCandidate:0,selectorOrMigrationPending:0,noForwardMatch:0,ownerPending:0,targetIdentityPending:0,semanticPending:reverse.records.length,byAdditionType:{},byEra:{},byStatus:{}};
@@ -54,8 +76,9 @@ function buildAlternativeSpellForward(items,reverse){
     const descriptor=r.path.reduce((v,k)=>v?.[k],spell.payload.mechanics?.upstreamSpell?.access);
     witnesses=matches.map(e=>{
      const block=raw?.additionalSpells?.[e.context?.block],named=descriptor?.subSubclasses;
+     const choiceBinding=bindLiteralChoice(e,evidence.rows,owner);
      const blockBinding=block&&typeof block==='object'&&!Array.isArray(block)?{blockFingerprint:digest(block),blockCount:raw.additionalSpells.length,descriptorCompatible:named===undefined||Array.isArray(named)&&named.length>0&&typeof block.name==='string'&&named.includes(block.name)}:null;
-     return {path:e.path,rawFingerprint:digest(e.raw),context:e.context,status:e.status,...(blockBinding?{blockBinding}:{}),...(e.qualifier?{qualifier:e.qualifier}:{}),semanticClosure:'notEstablished',runtimeEligible:false};
+     return {path:e.path,rawFingerprint:digest(e.raw),context:e.context,status:e.status,...(blockBinding?{blockBinding}:{}),...(choiceBinding?{choiceBinding}:{}),...(e.qualifier?{qualifier:e.qualifier}:{}),semanticClosure:'notEstablished',runtimeEligible:false};
     });
     if(matches.some(e=>e.status==='resolvedIdentity'&&!e.context?.choiceCandidate&&!e.qualifier))status='explicitUidWitness';
     else if(matches.some(e=>e.status==='resolvedIdentity'&&e.context?.choiceCandidate))status='choiceUidWitness';

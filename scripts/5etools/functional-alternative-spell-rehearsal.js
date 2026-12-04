@@ -8,7 +8,7 @@ const ownerKinds=['subclass','feat','optionalfeature','background','race'];
 const bump=(o,k)=>o[k]=(o[k]||0)+1;
 function rehearseAlternativeSpellContext(report){
  const session=createAlternativeSpellContextSession(report),rows=report.alternativeSpellForward.records;
- const summary={declarations:rows.length,witnesses:0,withoutWitness:0,requested:0,contextSatisfied:0,contextPending:0,contextNotSatisfied:0,byReason:{},byMode:{},byForwardStatus:{},bySpecialLevelShape:{},negativeChecks:{},syntheticOnly:true};
+ const summary={declarations:rows.length,witnesses:0,withoutWitness:0,requested:0,contextSatisfied:0,contextPending:0,contextNotSatisfied:0,byReason:{},byMode:{},byForwardStatus:{},bySpecialLevelShape:{},literalChoiceChecks:{bound:0,contextSatisfied:0,contextPending:0,invalidRejected:0},negativeChecks:{},syntheticOnly:true};
  for(const r of rows){summary.witnesses+=r.witnesses.length;if(!r.witnesses.length)summary.withoutWitness++;bump(summary.byForwardStatus,r.status??'unclassified');}
  const eras=[];
  const flags=['grantAuthorized','spellAccessAuthorized','preparationAuthorized','castAuthorized','writeAuthorized','runtimeEligible'];
@@ -43,6 +43,26 @@ function rehearseAlternativeSpellContext(report){
   assert(result.summary.contextNotSatisfied===0,'functionalAlternativeRehearsalUnexpectedDenial');
   for(const k of ['requested','contextSatisfied','contextPending','contextNotSatisfied'])summary[k]+=result.summary[k];
   for(const k of ['byReason','byMode'])for(const [key,count] of Object.entries(result.summary[k]))summary[k][key]=(summary[k][key]??0)+count;
+  // Rehearse independently each literal choice witness, using a disposable
+  // complete group selection containing that witness; never select for a user.
+  const choiceLinks=[],choiceInstances=[];
+  for(const q of links){
+   const r=forwardById.get(q.recordId),w=r.witnesses.find(w=>w.path===q.witnessPath),g=w?.choiceBinding,i=byInstance.get(q.instanceId);
+   if(!g||!i)continue;
+   assert(g.candidateSpellIds.includes(r.spellId)&&g.count>=1&&g.count<=g.candidateSpellIds.length,'functionalAlternativeRehearsalChoiceBindingMismatch');
+   const selected=[r.spellId,...g.candidateSpellIds.filter(id=>id!==r.spellId)].slice(0,g.count);
+   choiceLinks.push(q);choiceInstances.push({...i,choiceSelections:[{groupFingerprint:g.groupFingerprint,selectedSpellIds:selected,confirmed:true}]});
+  }
+  const choices=session.evaluate({...request,ownerInstances:choiceInstances,links:choiceLinks});check(choices,choiceLinks);
+  assert(choices.summary.contextNotSatisfied===0&&choices.results.filter(r=>r.status==='contextSatisfied').every(r=>r.reason==='literalChoiceContextMatched'),'functionalAlternativeRehearsalChoiceMismatch');
+  summary.literalChoiceChecks.bound+=choiceLinks.length;
+  summary.literalChoiceChecks.contextSatisfied+=choices.summary.contextSatisfied;
+  summary.literalChoiceChecks.contextPending+=choices.summary.contextPending;
+  const satisfiedChoices=new Set(choices.results.filter(r=>r.status==='contextSatisfied').map(r=>r.instanceId));
+  const badLinks=choiceLinks.filter(q=>satisfiedChoices.has(q.instanceId)),badInstances=choiceInstances.filter(i=>satisfiedChoices.has(i.instanceId)).map(i=>({...i,choiceSelections:i.choiceSelections.map(g=>({...g,selectedSpellIds:[]}))}));
+  const invalid=session.evaluate({...request,ownerInstances:badInstances,links:badLinks});check(invalid,badLinks);
+  assert(invalid.summary.contextNotSatisfied===badLinks.length&&invalid.results.every(r=>r.reason==='literalChoiceInvalid'),'functionalAlternativeRehearsalChoiceNegativeMismatch');
+  summary.literalChoiceChecks.invalidRejected+=badLinks.length;
   // Only perturb already satisfied witnesses; preserve all other facts.
   const positives=links.filter(q=>expected.has(q.instanceId));
   const scenarios=[

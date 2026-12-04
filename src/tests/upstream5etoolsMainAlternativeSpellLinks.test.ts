@@ -33,6 +33,11 @@ test('cross-checks forward explicit, choice and default UID evidence without mig
  expect(build().records[0]).toMatchObject({status:'explicitUidWitness',witnesses:[{context:{additionType:'expanded',levelKey:'1'},status:'resolvedIdentity'}],grantAuthorized:false});
  raw.additionalSpells=[{known:{1:[{choose:{from:['Fixture Spell|PHB'],count:1}}]}}];
  expect(build().summary.choiceUidWitness).toBe(1);
+ expect(build().records[0].witnesses[0].choiceBinding).toMatchObject({ownerId:'sub',count:1,candidateSpellIds:['spell']});
+ raw.additionalSpells=[{known:{1:[{choose:{from:['Fixture Spell|PHB','Fixture Spell|PHB'],count:1}}]}}];
+ expect(build().records[0].witnesses.every((w:any)=>!w.choiceBinding)).toBe(true);
+ raw.additionalSpells=[{known:{1:[{choose:{from:['Fixture Spell|PHB']}}]}}];
+ expect(build().records[0].witnesses[0].choiceBinding).toBeUndefined();
  raw.additionalSpells=[{known:{1:['Fixture Spell']}}];
  expect(build().summary.defaultUidCandidate).toBe(1);
  raw.additionalSpells=[{known:{1:[{all:'level=1'}]}}];
