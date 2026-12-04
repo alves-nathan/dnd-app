@@ -1041,3 +1041,8 @@ Ver [5ETOOLS_FUNCTIONAL_SCOPE_DECISION_MATRIX.md](5ETOOLS_FUNCTIONAL_SCOPE_DECIS
 ## Handoff 19A.8l
 
 Ver [5ETOOLS_FUNCTIONAL_CLASS_LINK_CONTRACT.md](5ETOOLS_FUNCTIONAL_CLASS_LINK_CONTRACT.md). 8j/8k aferidos. Validação objetiva de ownership/progressão no readback tipado e bloqueios explícitos de estrutura/era no catálogo; decisão editorial real ainda depende de inputs privados. Próxima 19A.8m: relações restantes; corpus agrupado. Gate 19A aberto.
+
+
+## Handoff 19A.8m
+
+Ver [5ETOOLS_FUNCTIONAL_REMAINING_LINK_CONTRACT.md](5ETOOLS_FUNCTIONAL_REMAINING_LINK_CONTRACT.md). Validação restante dos edges tipados, bloqueios explícitos e auditoria 8l/8m wave 2. Próxima 19A.8n: corrigir causas concretas e tratar vínculos obrigatórios ausentes. Gate 19A aberto.

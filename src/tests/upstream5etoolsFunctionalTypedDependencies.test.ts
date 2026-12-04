@@ -46,3 +46,33 @@ test('validates direct class progression and ownership without resolving era com
  Object.assign(f.payload,{classId:'missing-owner'});
  expect(rebuild().summary.classLinkContract).toMatchObject({pendingEdges:3,byIssue:{directFeatureOwnerMismatch:2,endpointPending:1}});
 });
+
+test('binds remaining typed spell, parent and variant links to independent endpoint evidence',()=>{
+ const {validateRemainingLinks}=require('../../scripts/5etools/functional-remaining-link-contract');
+ const source={rulesEra:'2024'},rawClass={name:'Fixture Class',source:'FIX'},base={name:'Fixture Base',source:'FIX'},race={name:'Fixture Race',source:'FIX'};
+ const provenance=(key:string,index:number)=>({origin:'homebrew',commit:'commit',blob:'blob',path:'fixture.json',index,entityKey:key,sourceCode:'FIX'});
+ const witness=(id:string,kind:string,raw:any,p:any)=>({origin:'homebrew',commit:p.commit,blob:p.blob,path:p.path,index:p.index,key:p.entityKey,kind,sourceId:JSON.stringify(['homebrew','FIX']),inputFingerprint:digest(raw),endpointId:id,activation:'review-required',runtimeEligible:false});
+ const cl={id:'cl',kind:'class',name:rawClass.name,source,provenance:provenance('class',0),payload:{mechanics:{upstreamClassRecord:rawClass}}};
+ const sp={id:'sp',kind:'spell',source,provenance:provenance('spell',1),payload:{mechanics:{upstreamSpell:{selectedClassAccess:[{...rawClass,details:true}]}}},metadata:{homebrewSpellAccess:{activation:'review-required',runtimeEligible:false,direct:[{status:'resolvedIdentity',targetId:'cl',raw:rawClass}]}}};
+ const parent={id:'parent',kind:'species',source,provenance:provenance('race',2),payload:{mechanics:{upstreamOrigin:race}}};
+ const child={id:'child',kind:'species',source,payload:{mechanics:{subraceRecord:{raceName:race.name,raceSource:race.source},baseRecord:race,parent:{key:'race'}}},metadata:{homebrewOriginParent:witness('parent','race',race,parent.provenance)}};
+ const mundane={id:'base',kind:'equipment',source,provenance:provenance('baseitem',3),payload:{mechanics:{upstreamItem:base}}};
+ const expanded={name:'Fixture Variant',source:'FIX'};
+ const variant={id:'variant',kind:'magicItem',source,payload:{mechanics:{upstreamItem:expanded}},metadata:{homebrewVariantReview:{activation:'review-required',runtimeEligible:false,base:{...witness('base','baseitem',base,mundane.provenance),raw:base},expandedFingerprint:digest(expanded)},variantBase:{...base,path:mundane.provenance.path,index:3,blob:'blob'}}};
+ const items=new Map<string,any>([cl,sp,parent,child,mundane,variant].map(i=>[i.id,i]));
+ const makeEdges=()=>[['sp','cl','spellClass','/classIds/0'],['child','parent','originParent','/metadata/homebrewOriginParent/endpointId'],['variant','base','variantBase','/metadata/homebrewVariantReview/base/endpointId']].map(([fromId,resolvedItemId,relation,path])=>({fromId,resolvedItemId,targetId:resolvedItemId,relation,path,status:'resolvedIdentity'}));
+ const good=makeEdges(),r=validateRemainingLinks(items,good);
+ expect(r.summary).toMatchObject({checkedEdges:3,verifiedEdges:3,pendingEdges:0,classContractEdges:0});
+ expect(r.runtimeEligible).toBe(false);
+ sp.metadata.homebrewSpellAccess.direct[0].targetId='wrong';
+ child.metadata.homebrewOriginParent.blob='wrong';
+ variant.metadata.homebrewVariantReview.base.inputFingerprint='wrong';
+ const bad=validateRemainingLinks(items,makeEdges());
+ expect(bad.summary).toMatchObject({pendingEdges:3,byIssue:{spellClassAccessWitnessPending:1,originParentWitnessPending:1,variantBaseWitnessPending:1}});
+});
+test('keeps unsupported grants, prerequisites and condition application blocked',()=>{
+ const {manifest,packs}=fixture(),r=buildTypedDependencyReport(manifest,packs);
+ expect(r.summary.remainingLinkContract).toMatchObject({checkedEdges:4,pendingEdges:4,classContractEdges:3});
+ expect(r.edges.find((e:any)=>e.relation==='actionCondition').remainingLinkContract).toMatchObject({status:'structurePending',issues:['conditionApplicationContractPending'],eraCompatibility:'reviewRequired',runtimeEligible:false});
+ expect(r.summary.remainingLinkContract.byIssue.endpointPending).toBe(2);
+});
