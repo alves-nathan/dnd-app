@@ -100,3 +100,36 @@ test('binds Main variant base relationships to the exact physical ledger endpoin
  const cross={...b,source:{rulesEra:'2024'}};
  expect(rebuild([cross,v],[cross]).summary).toMatchObject({pending:1,crossEra:1,byStatus:{baseCrossEraPending:1}});
 });
+
+test('consumes direct progression with reciprocal grant and owner evidence and spell list membership only',()=>{
+ const {createDirectLinkContextSession}=require('../../scripts/5etools/functional-direct-link-context');
+ const {edgeId}=require('../../scripts/5etools/functional-edition-review');
+ const {packs}=fixture(),items=packs[0].items;
+ const c=items[0],f=items[1],s=items[2],raw={name:'Fixture Class',source:'FIX'};
+ c.name=raw.name;c.provenance={sourceCode:'FIX'};
+ c.payload.progression=[{level:2,featureIds:['feature']}];
+ c.payload.mechanics={upstreamClassRecord:raw,featureGrantReferences:[{featureId:'feature',level:2,uid:'Feature|Fixture Class|FIX|2|FIX',raw:'Feature|Fixture Class|FIX|2|FIX'}]};
+ f.payload.levelGained=2;
+ s.payload.classIds=['class'];s.payload.level=3;
+ s.payload.mechanics={upstreamSpell:{selectedClassAccess:[{...raw,details:true}],access:{class:{FIX:{'Fixture Class':true}}}}};
+ const rebuild=()=>{
+  const {manifest:old}=fixture(),{fingerprint,...body}=old;
+  const next={...body,ledger:items.map(i=>({status:'convertedReview',outputs:[{id:i.id,packId:'pack',fingerprint:digest(i)}]}))};
+  return buildTypedDependencyReport({...next,fingerprint:digest(next)},packs);
+ };
+ const makeRequest=(r:any)=>{
+  const links=r.edges.filter((e:any)=>['progressionFeature','spellClass'].includes(e.relation)).map((e:any)=>({edgeId:edgeId(e),edgeFingerprint:digest(e),instanceId:'instance'}));
+  return {schemaVersion:'dnd-upstream-direct-link-context-request.v1',reportFingerprint:r.fingerprint,rulesEra:'2024',classInventoryComplete:true,classInstances:[{instanceId:'instance',classId:'class',rulesEra:'2024',level:2}],links};
+ };
+ const report=rebuild(),request=makeRequest(report),session=createDirectLinkContextSession(report);
+ expect(session.evaluate(request)).toMatchObject({summary:{contextSatisfied:2,byReason:{directProgressionContextMatched:1,directListMembershipMatched:1}},grantAuthorized:false,spellAccessAuthorized:false,writeAuthorized:false});
+ expect(session.evaluate({...request,classInstances:[{...request.classInstances[0],level:1}]}).summary.byReason).toMatchObject({levelNotReached:1,directListMembershipMatched:1});
+ expect(session.evaluate({...request,classInventoryComplete:false}).summary.contextPending).toBe(2);
+ expect(()=>session.evaluate({...request,links:[...request.links,...request.links]})).toThrow('functionalDirectContextLinkMismatch');
+ c.payload.mechanics.featureGrantReferences[0].raw={classFeature:c.payload.mechanics.featureGrantReferences[0].uid};
+ const conditional=rebuild();
+ expect(createDirectLinkContextSession(conditional).evaluate(makeRequest(conditional)).summary.byReason).toMatchObject({grantOptionsPending:1});
+ f.source={rulesEra:'unknown'};
+ const unknown=rebuild();
+ expect(createDirectLinkContextSession(unknown).evaluate(makeRequest(unknown)).summary.byReason).toMatchObject({editionPolicyPending:1});
+});

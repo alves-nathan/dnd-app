@@ -59,4 +59,4 @@ function createEditionReviewSession(report){
  }
  return {prepared:{worksheet,decisionsTemplate:template},apply};
 }
-module.exports={createEditionReviewSession,grantId};
+module.exports={createEditionReviewSession,grantId,edgeId};

@@ -1066,3 +1066,8 @@ Ver [5ETOOLS_FUNCTIONAL_CROSS_OWNER_CONTEXT.md](5ETOOLS_FUNCTIONAL_CROSS_OWNER_C
 ## Handoff 19A.8q
 
 Ver [5ETOOLS_FUNCTIONAL_EDITION_REVIEW.md](5ETOOLS_FUNCTIONAL_EDITION_REVIEW.md). Revisão direcional vinculada por ocorrência, consumo contextual cross-owner sem grant, corpus agrupado 8p/8q. Próxima 19A.8r: aferição e contratos de consumo direto. Gate 19A aberto.
+
+
+## Handoff 19A.8r
+
+Ver [5ETOOLS_FUNCTIONAL_DIRECT_LINK_CONTEXT.md](5ETOOLS_FUNCTIONAL_DIRECT_LINK_CONTEXT.md). Corpus 8p/8q aferido; avaliação de progressão e membership com evidência e edição dos edges de suporte. Próxima 19A.8s: ensaio real de corpus e cobertura Main spell access/edição desconhecida. Gate 19A aberto.

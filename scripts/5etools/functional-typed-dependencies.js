@@ -126,6 +126,7 @@ function buildTypedDependencyReport(manifest,packs){
  edges.sort((a,b)=>cmp(a.fromId,b.fromId)||cmp(a.path,b.path)||cmp(a.targetId,b.targetId));
  const classLinkContract=validateClassLinks(items,edges);
  const remainingLinkContract=require('./functional-remaining-link-contract').validateRemainingLinks(items,edges);
+ require('./functional-direct-link-context').attachDirectLinkWitnesses(items,edges);
  const mainVariantLinkContract=require('./functional-main-variant-link-contract').buildMainVariantLinkContract(manifest,items);
  const crossOwnerGrantContract=require('./functional-cross-owner-grant-contract').buildCrossOwnerGrantContract(manifest,items);
  const summary={items:items.size,edges:edges.length,byStatus,byRelation,crossEra:edges.filter(e=>e.crossEra).length,unresolved:edges.filter(e=>e.status!=='resolvedIdentity').length,classLinkContract:classLinkContract.summary,remainingLinkContract:remainingLinkContract.summary,mainVariantLinkContract:mainVariantLinkContract.summary,crossOwnerGrantContract:crossOwnerGrantContract.summary};
