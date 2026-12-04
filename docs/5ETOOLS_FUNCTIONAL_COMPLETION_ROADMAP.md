@@ -1056,3 +1056,8 @@ Ver [5ETOOLS_FUNCTIONAL_MAIN_VARIANT_LINK_CONTRACT.md](5ETOOLS_FUNCTIONAL_MAIN_V
 ## Handoff 19A.8o
 
 Ver [5ETOOLS_FUNCTIONAL_CROSS_OWNER_GRANT_CONTRACT.md](5ETOOLS_FUNCTIONAL_CROSS_OWNER_GRANT_CONTRACT.md). Validação de grants cross-owner preserva owners originais e deixa semântica/edição pendentes. Corpus agrupado 8n/8o wave 2. Próxima 19A.8p: aferir e corrigir causas concretas; avançar contratos semânticos/edição. Gate 19A aberto.
+
+
+## Handoff 19A.8p
+
+Ver [5ETOOLS_FUNCTIONAL_CROSS_OWNER_CONTEXT.md](5ETOOLS_FUNCTIONAL_CROSS_OWNER_CONTEXT.md). Corpus 8n/8o: 3430 variantes Main e835 grants estruturalmente verificados. Avaliação contextual pura de grant, sem autorização. Próxima 19A.8q: política de edição explícita, corpus agrupado. Gate 19A aberto.

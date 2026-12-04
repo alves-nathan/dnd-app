@@ -36,3 +36,25 @@ test('retains missing endpoints and mismatched literal declarations as pending',
  expect(buildCrossOwnerGrantContract(f.manifest,f.items).summary).toMatchObject({pending:1,semanticPending:1,byIssue:{grantEndpointPending:1,originalOwnershipPending:1}});
 });
 export {};
+
+test('evaluates only explicit recipient class context, not actual grant eligibility',()=>{
+ const {createCrossOwnerContextSession}=require('../../scripts/5etools/functional-cross-owner-context');
+ const f=fixture();
+ const build=()=>{
+  const c=buildCrossOwnerGrantContract(f.manifest,f.items);
+  const b={schemaVersion:'dnd-upstream-typed-dependency-report.v1',runtimeEligible:false,executable:false,semanticClosure:'notEstablished',summary:{crossOwnerGrantContract:c.summary},crossOwnerGrantContract:c};
+  return {...b,fingerprint:digest(b)};
+ };
+ const report=build(),r=report.crossOwnerGrantContract.records[0];
+ const request={schemaVersion:'dnd-upstream-cross-owner-context-request.v1',reportFingerprint:report.fingerprint,rulesEra:'2014',classInventoryComplete:true,classInstances:[{instanceId:'instance',classId:'receiver',rulesEra:'2014',level:1}],grants:[{recipientId:r.recipientId,field:r.field,index:r.index,grantFingerprint:r.grantFingerprint,instanceId:'instance'}]};
+ const session=createCrossOwnerContextSession(report);
+ expect(session.evaluate(request)).toMatchObject({summary:{contextSatisfied:1},grantAuthorized:false,writeAuthorized:false,runtimeEligible:false,results:[{originalOwnerId:'owner',featureId:'feature',grantAuthorized:false}]});
+ expect(session.evaluate({...request,classInventoryComplete:false}).summary.byReason).toEqual({classInventoryIncomplete:1});
+ expect(session.evaluate({...request,classInstances:[{...request.classInstances[0],classId:'owner'}]}).summary.byReason).toEqual({recipientClassMismatch:1});
+ expect(session.evaluate({...request,classInstances:[]}).summary.contextNotSatisfied).toBe(1);
+ expect(session.evaluate({...request,rulesEra:'2024'}).summary.byReason).toEqual({editionPolicyPending:1});
+ expect(()=>session.evaluate({...request,reportFingerprint:'stale'})).toThrow('functionalCrossOwnerContextRequestInvalid');
+ expect(()=>session.evaluate({...request,grants:[...request.grants,...request.grants]})).toThrow('functionalCrossOwnerContextGrantMismatch');
+ expect(()=>session.evaluate({...request,grants:[{...request.grants[0],grantFingerprint:'stale'}]})).toThrow('functionalCrossOwnerContextGrantMismatch');
+ expect(f.receiver.payload.featureIds).toEqual([]);
+});

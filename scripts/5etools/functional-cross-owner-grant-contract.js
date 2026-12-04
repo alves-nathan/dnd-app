@@ -63,7 +63,7 @@ function buildCrossOwnerGrantContract(manifest,items){
    if(eraCompatibility==='reviewRequired')summary.eraReviewPending++;
    bump(summary.byBasis,allowedBasis?basis:'unknown');
    for(const issue of issues)bump(summary.byIssue,issue);
-   records.push({recipientId:i.id,field:f,index,grantFingerprint:digest(g),ownerId:g?.ownerId??null,featureId:g?.featureId??null,declaringOwnerId:g?.declaringOwnerId??null,status,issues:[...issues].sort(cmp),eraCompatibility,semanticClosure:'notEstablished',runtimeEligible:false});
+   records.push({recipientId:i.id,recipientKind:kind,classId:kind==='class'?i.id:i.payload.classId??null,level:g?.level??null,recipientEra:i.source?.rulesEra??null,featureEra:feature?.source?.rulesEra??null,basis:allowedBasis?basis:'unknown',literalDeclaration:typeof g?.raw==='string',field:f,index,grantFingerprint:digest(g),ownerId:g?.ownerId??null,featureId:g?.featureId??null,declaringOwnerId:g?.declaringOwnerId??null,status,issues:[...issues].sort(cmp),eraCompatibility,semanticClosure:'notEstablished',runtimeEligible:false});
   }
  }
  records.sort((a,b)=>cmp(a.recipientId,b.recipientId)||cmp(a.field,b.field)||a.index-b.index);
