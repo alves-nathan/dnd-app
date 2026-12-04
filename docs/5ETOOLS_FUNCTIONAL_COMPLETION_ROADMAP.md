@@ -1126,3 +1126,8 @@ Ver [5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_CONTEXT.md](5ETOOLS_FUNCTIONAL_ALTERNA
 ## Handoff 19A.9c
 
 Ver [5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_REHEARSAL.md](5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_REHEARSAL.md). Ensaio integral por witness/declaração e negativos para contexto adicional. Corpus agrupado 9b/9c. Próxima 19A.9d: aferir resultados, nível, migração e edição. Gate 19A aberto.
+
+
+## Handoff 19A.9d
+
+Ver [5ETOOLS_FUNCTIONAL_SPELL_REDIRECT_EVIDENCE.md](5ETOOLS_FUNCTIONAL_SPELL_REDIRECT_EVIDENCE.md). Migração one-step vinculada à tabela física e raw UID, sem redirect efetivo; diagnóstico de nível especial. Próxima 19A.9e: contexto com decisões explícitas de edição/redirect e corpus agrupado. Gate 19A aberto.

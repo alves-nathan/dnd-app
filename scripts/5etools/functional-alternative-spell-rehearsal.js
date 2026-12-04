@@ -8,7 +8,7 @@ const ownerKinds=['subclass','feat','optionalfeature','background','race'];
 const bump=(o,k)=>o[k]=(o[k]||0)+1;
 function rehearseAlternativeSpellContext(report){
  const session=createAlternativeSpellContextSession(report),rows=report.alternativeSpellForward.records;
- const summary={declarations:rows.length,witnesses:0,withoutWitness:0,requested:0,contextSatisfied:0,contextPending:0,contextNotSatisfied:0,byReason:{},byMode:{},byForwardStatus:{},negativeChecks:{},syntheticOnly:true};
+ const summary={declarations:rows.length,witnesses:0,withoutWitness:0,requested:0,contextSatisfied:0,contextPending:0,contextNotSatisfied:0,byReason:{},byMode:{},byForwardStatus:{},bySpecialLevelShape:{},negativeChecks:{},syntheticOnly:true};
  for(const r of rows){summary.witnesses+=r.witnesses.length;if(!r.witnesses.length)summary.withoutWitness++;bump(summary.byForwardStatus,r.status??'unclassified');}
  const eras=[];
  const flags=['grantAuthorized','spellAccessAuthorized','preparationAuthorized','castAuthorized','writeAuthorized','runtimeEligible'];
@@ -33,6 +33,13 @@ function rehearseAlternativeSpellContext(report){
   const request={schemaVersion:'dnd-upstream-alternative-spell-context-request.v1',reportFingerprint:report.fingerprint,rulesEra,ownerInventoryComplete:true,ownerInstances:instances,links};
   const result=session.evaluate(request);check(result,links);
   assert(result.results.every(r=>(r.status==='contextSatisfied')===expected.has(r.instanceId)),'functionalAlternativeRehearsalExpectedContextMismatch');
+  const linksByInstance=new Map(links.map(q=>[q.instanceId,q]));
+  const forwardById=new Map(rows.map(r=>[recordId(r),r]));
+  for(const resultRow of result.results){
+   if(resultRow.reason!=='levelExpressionPending')continue;
+   const q=linksByInstance.get(resultRow.instanceId),w=forwardById.get(q.recordId).witnesses.find(w=>w.path===q.witnessPath),key=w?.context?.levelKey;
+   bump(summary.bySpecialLevelShape,key==='_'?'unqualified':typeof key==='string'&&/^s[0-9]+$/.test(key)?'spellLevel':typeof key==='string'&&/^c[0-9]+$/.test(key)?'prefixedC':'other');
+  }
   assert(result.summary.contextNotSatisfied===0,'functionalAlternativeRehearsalUnexpectedDenial');
   for(const k of ['requested','contextSatisfied','contextPending','contextNotSatisfied'])summary[k]+=result.summary[k];
   for(const k of ['byReason','byMode'])for(const [key,count] of Object.entries(result.summary[k]))summary[k][key]=(summary[k][key]??0)+count;
