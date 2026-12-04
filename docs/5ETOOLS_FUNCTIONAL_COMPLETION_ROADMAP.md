@@ -1086,3 +1086,8 @@ Ver [5ETOOLS_FUNCTIONAL_CONDITIONAL_SPELL_ACCESS.md](5ETOOLS_FUNCTIONAL_CONDITIO
 ## Handoff 19A.8u
 
 Ver [5ETOOLS_FUNCTIONAL_FEATURE_GRANT_MARKERS.md](5ETOOLS_FUNCTIONAL_FEATURE_GRANT_MARKERS.md). Wrappers de UID e gainSubclassFeature explícito tratados sem conceder subclasse. Ensaio condicionado e auditoria agrupada 8t/8u. Próxima 19A.8v: aferição, evidência de edição e acessos alternativos. Gate 19A aberto.
+
+
+## Handoff 19A.8v
+
+Ver [5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_LINKS.md](5ETOOLS_FUNCTIONAL_ALTERNATIVE_SPELL_LINKS.md). Corpus 8t/8u: 50260 edges, 2507 Main list declarations, 20328/20800 contextos satisfeitos sob fixture. Reverse alternative owner links e causas de edição por endpoint. Próxima 19A.8w: evidência forward e corpus agrupado. Gate 19A aberto.

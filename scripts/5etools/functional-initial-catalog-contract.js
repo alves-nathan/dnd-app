@@ -108,6 +108,12 @@ function buildInitialCatalogContract(plan,manifest,disposition,dependencies,pend
   block('typedDependencyEndpointPending',dependencies.summary.unresolved);
   block('typedDependencyCrossEraReviewPending',dependencies.summary.crossEra);
   block('typedDependencyUnknownEraPending',dependencies.summary.unknownEraEdges??0);
+  if(dependencies.summary.mainAlternativeSpellLinks){
+   const s=dependencies.summary.mainAlternativeSpellLinks,v=dependencies.mainAlternativeSpellLinks;
+   assert(s.declarations===s.ownerBound+s.ownerPending&&s.semanticPending===s.declarations&&v?.records.length===s.declarations&&digest(v.summary)===digest(s),'functionalInitialCatalogAlternativeSpellLinkMismatch');
+   block('mainAlternativeSpellOwnerPending',s.ownerPending);
+   block('mainAlternativeSpellSemanticsPending',s.semanticPending);
+  }
   if(dependencies.summary.mainSpellLinks){
    const s=dependencies.summary.mainSpellLinks,v=dependencies.mainSpellLinks;
    assert(s.selectedDeclarations===s.linked+s.alreadyTyped+s.pending&&v?.records.length===s.selectedDeclarations&&digest(v.summary)===digest(s),'functionalInitialCatalogMainSpellLinkMismatch');
