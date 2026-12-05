@@ -96,7 +96,7 @@ function createRawNamespaceIndex(plan,index){
   return {...index.lookup('main',kinds,target),targetOrigin:'main',namespaceBasis:'explicitMainOnlySource'};
  }};
 }
-function buildRawDependencyReport(plan,manifest,packs,snapshots,referencePacks=[]){
+function buildDependencyReadback(plan,manifest,packs,snapshots,referencePacks=[]){
  const {fingerprint:pf,...pb}=plan,{fingerprint:mf,...mb}=manifest;
  assert(plan.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&plan.executable===false&&digest(pb)===pf&&manifest.schemaVersion==='dnd-upstream-functional-conversion.v1'&&manifest.runtimeEligible===false&&digest(mb)===mf&&manifest.bindings.inputPlan===pf&&digest(manifest.commits)===digest(plan.commits),'functionalRawDependencyBindingMismatch');
  // Validate canonical IDs and fingerprints before using them as endpoints.
@@ -123,6 +123,11 @@ function buildRawDependencyReport(plan,manifest,packs,snapshots,referencePacks=[
  const spellRedirectEvidence=require('./functional-spell-redirect-evidence').buildSpellRedirectEvidence(plan,manifest,snapshots.main,roots,items,typed,edges);
  const summary={spellRedirectEvidence:spellRedirectEvidence.summary,alternativeSpellReadback:alternativeSpellReadback.summary,fileDependencies:fileDependencies.summary,items:items.length,selectedRoots:roots.selectedRoots,indexedRoots:roots.records.length,invalidIdentity:roots.invalidIdentity,referenceEndpoints:referenceEndpoints.length,versionEndpoints:versions.endpoints.size,versionParentIdentityPending:versions.pendingParentIdentity,resolvedVersionIdentity:edges.filter(e=>e.status==='resolvedIdentity'&&versions.endpoints.has(e.targetId)).length,defaultVersionIdentityCandidate:edges.filter(e=>e.status==='defaultIdentityCandidate'&&versions.endpoints.has(e.targetId)).length,resolvedReferenceIdentity:edges.filter(e=>e.status==='resolvedReferenceIdentity').length,defaultReferenceIdentityCandidate:edges.filter(e=>e.status==='defaultReferenceIdentityCandidate').length,edges:edges.length,byStatus,byFamily,explicitMainNamespaceEdges:edges.filter(e=>e.namespaceBasis==='explicitMainOnlySource').length,explicitMainNamespaceResolved:edges.filter(e=>e.namespaceBasis==='explicitMainOnlySource'&&['resolvedIdentity','resolvedReferenceIdentity'].includes(e.status)).length,crossEra:edges.filter(e=>e.crossEra).length,resolvedIdentity:edges.filter(e=>e.status==='resolvedIdentity').length};
  const body={schemaVersion:'dnd-upstream-functional-raw-dependencies.v1',commits:plan.commits,inputPlan:pf,manifest:mf,typedDependencies:typed.fingerprint,scope:'selectedRootVersionCanonicalAndReferenceEndpointReview',summary,edges,fileDependencies,alternativeSpellReadback,spellRedirectEvidence,semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false};
- return {...body,fingerprint:digest(body)};
+ return {typed,raw:{...body,fingerprint:digest(body)}};
 }
-module.exports={buildRawDependencyReport,selectedRootRecords,createRawNamespaceIndex};
+// Standalone callers still perform the entire validation. Combined readback
+// builds typed evidence once and never accepts a caller-supplied report.
+function buildRawDependencyReport(plan,manifest,packs,snapshots,referencePacks=[]){
+ return buildDependencyReadback(plan,manifest,packs,snapshots,referencePacks).raw;
+}
+module.exports={buildRawDependencyReport,buildDependencyReadback,selectedRootRecords,createRawNamespaceIndex};

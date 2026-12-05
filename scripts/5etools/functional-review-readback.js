@@ -141,8 +141,9 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,includeVa
   }
  }
  const report=buildPendingReport(m);
- const dependencies=require('./functional-typed-dependencies').buildTypedDependencyReport(m,canonicalPacks);
- const rawDependencies=snapshots?require('./functional-raw-dependencies').buildRawDependencyReport(plan,m,canonicalPacks,snapshots,references):undefined;
+ const combined=snapshots?require('./functional-raw-dependencies').buildDependencyReadback(plan,m,canonicalPacks,snapshots,references):null;
+ const dependencies=combined?combined.typed:require('./functional-typed-dependencies').buildTypedDependencyReport(m,canonicalPacks);
+ const rawDependencies=combined?.raw;
  const variantOutputs=includeVariantOutputs?require('./functional-main-variant-output-evidence').buildVariantOutputIndex(plan,m,canonicalPacks):undefined;
  return {manifest:m,report,dependencies,...(variantOutputs?{variantOutputs}:{}),...(rawDependencies?{rawDependencies}:{}),summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,pending:report.summary,typedDependencies:dependencies.summary,...(rawDependencies?{rawDependencies:rawDependencies.summary}:{}),referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
 }

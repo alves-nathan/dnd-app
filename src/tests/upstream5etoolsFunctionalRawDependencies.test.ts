@@ -165,3 +165,15 @@ test('extracts exactly missing dependency roots as verified private repair input
  values[0].name='Changed';
  expect(()=>buildFileDependencyReadback(plan,manifest,[consumer('one')],roots,[ref],snapshots)).toThrow('functionalPendingMaterializationInputMismatch');
 });
+
+test('combined dependency readback builds the same reports without accepting supplied typed evidence',()=>{
+ const {plan,manifest,packs,snapshots}=fixture();
+ const {buildDependencyReadback}=require('../../scripts/5etools/functional-raw-dependencies');
+ const {buildTypedDependencyReport}=require('../../scripts/5etools/functional-typed-dependencies');
+ const combined=buildDependencyReadback(plan,manifest,packs,snapshots);
+ expect(combined.typed).toEqual(buildTypedDependencyReport(manifest,packs));
+ expect(combined.raw).toEqual(buildRawDependencyReport(plan,manifest,packs,snapshots));
+ expect(combined.raw.typedDependencies).toBe(combined.typed.fingerprint);
+ packs[0].items[0].payload.mechanics.upstreamSpell.name='Tampered';
+ expect(()=>buildDependencyReadback(plan,manifest,packs,snapshots)).toThrow('functionalTypedDependencyItemMismatch');
+});

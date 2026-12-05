@@ -76,20 +76,20 @@ function buildContractWorkQueue(plan,manifest){
   assert(r.disposition==='included'&&Array.isArray(l.pendingWork)&&l.pendingWork.length>0&&Array.isArray(l.outputs)&&Array.isArray(l.diagnostics),'functionalContractWorkRowMismatch');
   if(l.status==='partialReview')assert(l.outputs.length>0&&!l.referenceOutput&&l.diagnostics.length===l.pendingWork.length&&new Set(l.diagnostics).size===l.diagnostics.length&&l.pendingWork.every(w=>l.diagnostics.includes(w.code)),'functionalContractWorkRowMismatch');
   else assert(!l.outputs.length&&l.referenceOutput?.usage==='mechanicalReferencePending'&&l.pendingWork.length===1&&l.pendingWork[0].code==='mechanicalReferencePending','functionalContractWorkRowMismatch');
-  const f=family(r),work=[],codes=new Set();
+  const f=family(r),work=[],codes=new Set(),ledgerFingerprint=digest(l);
   for(const w of l.pendingWork){
    assert(typeof w.code==='string'&&w.code.length&&owners.has(w.owner)&&!codes.has(w.code),'functionalContractWorkRowMismatch');
    codes.add(w.code);
    const action=l.status==='mechanicalReferencePending'?referenceActions.get(r.kind)||'referenceUnclassified':Object.hasOwn(actions,w.code)?actions[w.code]:'conversionDiagnostic';
    const groupKey=key(r.origin,f,l.status,action,w.owner,w.code),g=groups.get(groupKey)||{origin:r.origin,family:f,status:l.status,action,owner:w.owner,diagnostic:w.code,checks:checks(action),rows:[]};
-   const groupId='contract-work:'+digest(groupKey);
-   g.rows.push({coordinate:l.coordinate,inputFingerprint:l.inputFingerprint,ledgerFingerprint:digest(l)});groups.set(groupKey,g);
+   const groupId=g.groupId??('contract-work:'+digest(groupKey));g.groupId=groupId;
+   g.rows.push({coordinate:l.coordinate,inputFingerprint:l.inputFingerprint,ledgerFingerprint});groups.set(groupKey,g);
    work.push({groupId,action,owner:w.owner,diagnostic:w.code});
    bump(byAction,action);bump(byOwner,w.owner);bump(byDiagnostic,w.code);obligations++;
   }
   bump(byStatus,l.status);bump(byOrigin,r.origin);bump(byFamily,f);
   outputRefs+=l.outputs.length+(l.referenceOutput?1:0);
-  rows.push({coordinate:l.coordinate,origin:r.origin,family:f,kind:r.kind,status:l.status,inputFingerprint:l.inputFingerprint,ledgerFingerprint:digest(l),outputs:l.outputs.map(o=>({id:o.id,packId:o.packId,fingerprint:o.fingerprint})),...(l.referenceOutput?{referenceOutput:{...l.referenceOutput}}:{}),work,state:'pending'});
+  rows.push({coordinate:l.coordinate,origin:r.origin,family:f,kind:r.kind,status:l.status,inputFingerprint:l.inputFingerprint,ledgerFingerprint,outputs:l.outputs.map(o=>({id:o.id,packId:o.packId,fingerprint:o.fingerprint})),...(l.referenceOutput?{referenceOutput:{...l.referenceOutput}}:{}),work,state:'pending'});
  }
  const packages=[...groups.entries()].sort(([a],[b])=>cmp(a,b)).map(([k,g])=>seal({...g,groupId:'contract-work:'+digest(k),rows:g.rows.sort((a,b)=>cmp(a.coordinate,b.coordinate)),state:'pending'}));
  assert(seen.size===inputs.size&&[...target].every(s=>(byStatus[s]||0)===manifest.counts[s])&&packages.reduce((n,g)=>n+g.rows.length,0)===obligations,'functionalContractWorkCoverageMismatch');

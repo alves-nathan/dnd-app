@@ -312,7 +312,7 @@ test('binds explicit optional feature owner contexts without granting them or in
 
 test('preserves local optional feature selector candidates with structured schedules but no automatic selection',()=>{
  const f=fixture(),base=f.body.rows[0],code='FIX';
- const cls={name:'Selector Owner',source:code,hd:{number:1,faces:8},proficiency:['str','wis'],classFeatures:['First|Selector Owner|FIX|1'],optionalfeatureProgression:[{name:'Choices',featureType:['LOCAL'],progression:{'1':1,'3':2}},{name:'Ambiguous',featureType:['MULTI','OTHER'],progression:{'1':1}},{name:'Decreasing',featureType:['BAD'],progression:{'1':2,'3':1}},{name:'Zero',featureType:['ZERO'],progression:{'1':0}}]};
+ const cls={name:'Selector Owner',source:code,hd:{number:1,faces:8},proficiency:['str','wis'],classFeatures:['First|Selector Owner|FIX|1'],optionalfeatureProgression:[{name:'Choices',featureType:['LOCAL'],progression:{'1':1,'3':2}},{name:'Ambiguous',featureType:['MULTI','OTHER'],progression:{'1':1}},{name:'Decreasing',featureType:['BAD'],progression:{'1':2,'3':1}},{name:'Zero',featureType:['ZERO'],progression:{'1':0}},{name:'Both',featureType:['LOCAL','OTHER'],progression:{'1':1}},{name:'Wildcard',featureType:['BAD','*'],progression:{'1':1}},{name:'Duplicate',featureType:['ZERO','ZERO'],progression:{'1':1}}]};
  const feat={name:'First',source:code,className:cls.name,classSource:code,level:1,entries:['Fixture.']};
  const opts=[['Eligible',['LOCAL']],['Multi',['MULTI']],['Bad',['BAD']],['Zero',['ZERO']],['Multiple categories',['LOCAL','OTHER']]].map(([name,featureType])=>({name,featureType,source:code,entries:['Fixture.']}));
  f.brewData[path].class=[cls];f.brewData[path].classFeature=[feat];f.brewData[path].optionalfeature=opts;
@@ -323,7 +323,14 @@ test('preserves local optional feature selector candidates with structured sched
  expect(result.manifest.validation.status).toBe('stagingValid');
  const target=find('Eligible'),owner=find(cls.name);
  expect(target.metadata.homebrewOptionalFeatureOwnerReview).toMatchObject({status:'selectorCandidateReview',runtimeEligible:false,links:[{grantorId:owner.id,classId:owner.id,context:'selectorCandidate',path:'/optionalfeatureProgression/0',selector:{field:'featureType',code:'LOCAL'},schedule:{status:'structured',scope:'level',entries:[{level:1,count:1},{level:3,count:2}]}}]});
- for(const name of ['Multi','Bad','Zero','Multiple categories'])expect(find(name).metadata.homebrewOptionalFeatureOwnerReview).toBeUndefined();
+ for(const name of ['Bad','Zero'])expect(find(name).metadata.homebrewOptionalFeatureOwnerReview).toBeUndefined();
+ expect(find('Multi').metadata.homebrewOptionalFeatureOwnerReview.links).toEqual([expect.objectContaining({path:'/optionalfeatureProgression/1',selector:{field:'featureType',declaredCodes:['MULTI','OTHER'],targetCodes:['MULTI'],matchedCodes:['MULTI'],matchBasis:'literalCategoryOverlap',selectionSemantics:'notEstablished'}})]);
+ expect(find('Multiple categories').metadata.homebrewOptionalFeatureOwnerReview.links).toEqual([
+  expect.objectContaining({path:'/optionalfeatureProgression/0',selector:expect.objectContaining({matchedCodes:['LOCAL'],selectionSemantics:'notEstablished'})}),
+  expect.objectContaining({path:'/optionalfeatureProgression/1',selector:expect.objectContaining({matchedCodes:['OTHER'],selectionSemantics:'notEstablished'})}),
+  expect.objectContaining({path:'/optionalfeatureProgression/4',selector:expect.objectContaining({matchedCodes:['LOCAL','OTHER'],selectionSemantics:'notEstablished'})})
+ ]);
+ expect(find('Multi').payload).not.toHaveProperty('classId');
  expect(target.payload).not.toHaveProperty('classId');
  expect(owner.payload.featureIds).not.toContain(target.id);
  expect(r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'optionalfeature',index:0,code:'homebrewOptionalFeatureSelectorCandidatePending'})]));

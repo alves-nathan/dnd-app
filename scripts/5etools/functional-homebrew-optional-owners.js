@@ -16,6 +16,11 @@ function qualified(item,kind,rows){
  try{if(identity(kind,raw)!==p.entityKey)return null;}catch{return null;}
  return {p,raw,row};
 }
+// A finite list of literal categories can witness overlap. This is not a
+// conclusion that the selector grants every member, nor a choice count.
+function literalCategories(v){
+ return Array.isArray(v)&&v.length>0&&v.every(c=>typeof c==='string'&&c.length>0&&c.trim()===c&&!/[{}#*|\r\n]/.test(c))&&new Set(v).size===v.length?v:null;
+}
 function buildOptionalFeatureOwnerEvidence(items,rows){
  const byId=new Map(items.map(i=>[i.id,i])),targets=new Map(),out=new Map(),selectors=new Map();
  for(const item of items){
@@ -24,14 +29,16 @@ function buildOptionalFeatureOwnerEvidence(items,rows){
   const k=key(q.p,item.source.rulesEra,q.raw.name,q.raw.source);
   targets.set(k,targets.has(k)?null:item);
  }
- // Index only uniquely emitted local targets with a single exact category.
- // Category equality is candidate evidence, not proof of class access.
+ // Index only uniquely emitted local targets with finite literal categories.
+ // A multi-category intersection is candidate evidence only.
  for(const target of targets.values()){
   if(!target)continue;
-  const q=qualified(target,'optionalfeature',rows),codes=q.raw.featureType;
-  if(!Array.isArray(codes)||codes.length!==1||typeof codes[0]!=='string'||!codes[0]||codes[0].trim()!==codes[0]||/[{}#*|\r\n]/.test(codes[0]))continue;
-  const k=key(q.p,target.source.rulesEra,codes[0],q.raw.source),list=selectors.get(k)||[];
-  list.push(target);selectors.set(k,list);
+  const q=qualified(target,'optionalfeature',rows),codes=literalCategories(q.raw.featureType);
+  if(!codes)continue;
+  for(const code of codes){
+   const k=key(q.p,target.source.rulesEra,code,q.raw.source),list=selectors.get(k)||[];
+   list.push({target,codes});selectors.set(k,list);
+  }
  }
  for(const owner of items){
   if(!['class','subclass'].includes(owner.kind))continue;
@@ -40,13 +47,19 @@ function buildOptionalFeatureOwnerEvidence(items,rows){
   const cls=owner.kind==='class'?owner:byId.get(owner.payload.classId);
   if(!qualified(cls,'class',rows)||cls.kind!=='class'||cls.source.rulesEra!==owner.source.rulesEra)continue;
   for(const [ordinal,v] of q.raw.optionalfeatureProgression.entries()){
-   if(!rec(v)||Object.keys(v).some(k=>!['name','featureType','progression'].includes(k))||!Array.isArray(v.featureType)||v.featureType.length!==1||typeof v.featureType[0]!=='string')continue;
+   if(!rec(v)||Object.keys(v).some(k=>!['name','featureType','progression'].includes(k)))continue;
+   const codes=literalCategories(v.featureType);if(!codes)continue;
    const schedule=normalizeSchedule(v.progression);
    if(schedule.status!=='structured'||!(schedule.scope==='context'?schedule.count>0:schedule.entries.some(e=>e.count>0)))continue;
-   const code=v.featureType[0];
-   for(const target of selectors.get(key(q.p,owner.source.rulesEra,code,q.raw.source))||[]){
+   const matched=new Map();
+   for(const code of codes)for(const {target,codes:targetCodes} of selectors.get(key(q.p,owner.source.rulesEra,code,q.raw.source))||[]){
+    const value=matched.get(target.id)||{target,targetCodes,matchedCodes:[]};
+    value.matchedCodes.push(code);matched.set(target.id,value);
+   }
+   for(const {target,targetCodes,matchedCodes} of matched.values()){
+    const selector=codes.length===1&&targetCodes.length===1?{field:'featureType',code:codes[0]}:{field:'featureType',declaredCodes:[...codes],targetCodes:[...targetCodes],matchedCodes,matchBasis:'literalCategoryOverlap',selectionSemantics:'notEstablished'};
     const list=out.get(target.id)||[];
-    list.push({grantorId:owner.id,classId:cls.id,...(owner.kind==='subclass'?{subclassId:owner.id}:{}),path:'/optionalfeatureProgression/'+ordinal,context:'selectorCandidate',selector:{field:'featureType',code},schedule,inputFingerprint:q.row.valueFingerprint});
+    list.push({grantorId:owner.id,classId:cls.id,...(owner.kind==='subclass'?{subclassId:owner.id}:{}),path:'/optionalfeatureProgression/'+ordinal,context:'selectorCandidate',selector,schedule,inputFingerprint:q.row.valueFingerprint});
     out.set(target.id,list);
    }
   }
