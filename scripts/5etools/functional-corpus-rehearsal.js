@@ -581,7 +581,7 @@ function main(args){
    }
   }
   assert(itemGroupRehearsal.matched===itemGroupPrepared.summary.boundDeclarations&&itemGroupRehearsal.unresolved===itemGroupPrepared.summary.pendingDeclarations,'functionalItemGroupRehearsalMismatch');
-  const rewardSession=verified.rewardSpellSession,rewardPrepared=rewardSession.prepared,rewardSpellRehearsal={...rewardPrepared.summary,matched:0,pending:0,declined:0,syntheticOnly:true};
+  const rewardSession=verified.rewardSpellSession,rewardPrepared=rewardSession.prepared,rewardSpellRehearsal={...rewardPrepared.summary,matched:0,pending:0,declined:0,usageMatched:0,usageExceeded:0,usageReviewPending:0,usageReviewDeclined:0,syntheticOnly:true};
   const rewardData=main.readJson('data/rewards.json');
   for(const owner of rewardPrepared.owners.filter(o=>o.status==='declarationsObserved')){
    const raw=rewardData.reward[JSON.parse(owner.coordinate)[3]];
@@ -591,6 +591,19 @@ function main(args){
     assert(digest(value)===d.rawFingerprint,'functionalRewardSpellRehearsalMismatch');
     const request={schemaVersion:'dnd-upstream-reward-spell-request.v1',contextFingerprint:rewardPrepared.fingerprint,ownerId:owner.referenceId,path:d.path,rulesEra:'2014'};
     const review={declarationFingerprint:d.fingerprint,rulesEra:'2014',scope:'explicitDeclarationLookupOnly',compatible:true,reviewer:'disposable-ci-fixture',reason:'synthetic declaration lookup',ruleReference:'fixture-only'};
+    if(d.usage.status==='literalCount'){
+     const parent=d.path.split('/').slice(1,-1).map(k=>k.replace(/~1/g,'/').replace(/~0/g,'~'));
+     const rawKey=parent[parent.length-1],match=/^([1-9]\d{0,2})(e?)$/.exec(rawKey);
+     assert(match&&Number(match[1])===d.usage.count&&(match[2]==='e')===d.usage.eachMarker&&parent[parent.length-2]===d.usage.mode,'functionalRewardUsageRehearsalMismatch');
+     if(d.status==='explicitDirect'){
+      const usageRequest={...request,schemaVersion:'dnd-upstream-reward-usage-request.v1',used:d.usage.count-1,requested:1};
+      const usageReview={...review,scope:'hypotheticalNumericUsageOnly',mode:d.usage.mode,key:rawKey,count:Number(match[1]),poolBasis:match[2]?'perDeclaredSpell':'declaredGroup'};
+      const available=rewardSession.evaluateUsage({...usageRequest,review:usageReview}),exceeded=rewardSession.evaluateUsage({...usageRequest,used:d.usage.count,review:usageReview});
+      assert(available.status==='contextSatisfied'&&available.result.remaining===1&&exceeded.status==='contextNotSatisfied'&&exceeded.result.remaining===0&&available.resourceWriteAuthorized===false&&available.castAuthorized===false,'functionalRewardUsageRehearsalMismatch');
+      assert(rewardSession.evaluateUsage(usageRequest).reason==='usageReviewPending'&&rewardSession.evaluateUsage({...usageRequest,review:{...usageReview,compatible:false}}).reason==='usageReviewDeclined','functionalRewardUsageRehearsalMismatch');
+      rewardSpellRehearsal.usageMatched++;rewardSpellRehearsal.usageExceeded++;rewardSpellRehearsal.usageReviewPending++;rewardSpellRehearsal.usageReviewDeclined++;
+     }
+    }
     if(d.status==='explicitDirect'){
      const result=rewardSession.evaluate({...request,review});
      assert(result.status==='contextSatisfied'&&result.result.spellId===d.spellId&&result.grantAuthorized===false&&result.castAuthorized===false&&result.resourceWriteAuthorized===false,'functionalRewardSpellRehearsalMismatch');

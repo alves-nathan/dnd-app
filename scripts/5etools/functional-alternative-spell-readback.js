@@ -62,12 +62,15 @@ function buildAlternativeSpellReadback(plan,manifest,typed,roots,referenceEndpoi
  const defaults=[];
  const selectorCandidates=[];
  const classEdges=new Map((typed.edges??[]).filter(e=>e.relation==='spellClass').map(e=>[digest(e),e]));
- for(const r of forward.records)for(const w of r.selectorWitnesses??[]){
+ for(const r of forward.records){
+ const witnesses=r.selectorWitnesses??[];if(!witnesses.length)continue;
+ const forwardFingerprint=digest(r);
+ for(const w of witnesses){
   const list=byPath.get(JSON.stringify([r.ownerId,w.path]))??[];
   const exact=list.filter(e=>e.status==='selectorPending'&&hashes(e).raw===w.rawFingerprint&&hashes(e).context===digest(w.context));
   const classVerified=!w.selector?.predicates?.class||Array.isArray(w.classEvidence)&&w.classEvidence.length>0&&w.classEvidence.every(c=>{const e=classEdges.get(c.edgeFingerprint);return e&&e.fromId===r.spellId&&e.resolvedItemId===c.classId&&e.status==='resolvedIdentity'&&e.remainingLinkContract?.status==='structureVerified'&&e.fromEra===e.targetEra&&digest(e.spellListCondition)===digest(c.condition)&&(c.condition?.kind==='unconditional'||c.condition?.unqualified===true)&&w.selector.predicates.class.includes(c.className);});
-  selectorCandidates.push({forwardFingerprint:digest(r),witnessFingerprint:digest(w),ownerId:r.ownerId,spellId:r.spellId,path:w.path,status:exact.length===1&&list.length===1&&classVerified?'boundedSelectorCorroborated':'boundedSelectorPending',candidateUniverse:'notEstablished',grantAuthorized:false,runtimeEligible:false});
- }
+  selectorCandidates.push({forwardFingerprint,witnessFingerprint:digest(w),ownerId:r.ownerId,spellId:r.spellId,path:w.path,status:exact.length===1&&list.length===1&&classVerified?'boundedSelectorCorroborated':'boundedSelectorPending',candidateUniverse:'notEstablished',grantAuthorized:false,runtimeEligible:false});
+ }}
  selectorCandidates.sort((a,b)=>cmp(a.forwardFingerprint,b.forwardFingerprint)||cmp(a.path,b.path));
  summary.boundedSelectorWitnesses=selectorCandidates.length;
  summary.boundedSelectorCorroborated=selectorCandidates.filter(r=>r.status==='boundedSelectorCorroborated').length;
