@@ -21,8 +21,8 @@ function usageDescriptor(context){
  return {status:'literalCount',mode,key,count:Number(m[1]),eachMarker:m[2]==='e',poolSemantics:'notEstablished',resetSemantics:'notEstablished'};
 }
 function buildRewardSpellContext(plan,manifest,typed,alternative,items,index,referenceEndpoints,referencePacks,redirectEvidence){
- const ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),roots=new Map(plan.rows.filter(r=>r.kind==='reward').map(r=>[coord(r),r]));
- const endpoints=new Map(referenceEndpoints.filter(r=>r.kind==='reward').map(r=>[r.id,r])),byItem=new Map(items.map(i=>[i.id,i])),owners=new Map(),declarations=new Map();
+ const roots=new Map(plan.rows.filter(r=>r.kind==='reward').map(r=>[coord(r),r])),ledger=new Map(manifest.ledger.filter(l=>roots.has(l.coordinate)).map(l=>[l.coordinate,l]));
+ const endpoints=new Map(referenceEndpoints.filter(r=>r.kind==='reward').map(r=>[r.id,r])),byItem=new Map(items.filter(i=>i.kind==='spell').map(i=>[i.id,i])),owners=new Map(),declarations=new Map();
  const redirectBySource=new Map(),redirectDuplicates=new Set(),spellHashes=new Map();
  for(const record of redirectEvidence?.records??[]){
   if(record.status!=='qualifiedRedirectVerified')continue;

@@ -23,4 +23,21 @@ test('private field lookup separates literal declarations, defaults and authoriz
  expect(s.evaluate({...q,path:s.prepared.owners[0].fields.find((x:any)=>x.status==='defaultCandidate').path}).reason).toBe('fieldEvidencePending');
  expect(()=>buildReferenceRuleContext(plan,manifest,{},[],[])).toThrow('functionalReferenceRuleCoverageMismatch');
 });
+
+
+test('hazard and vehicle projections separate finite numeric facts from complex mechanics',()=>{
+ const trap=projectFields('trap',{trapHazType:'MECH',rating:[{tier:2,threat:'deadly'},{tier:5,threat:'deadly'}],initiative:3,duration:[{type:'instant'},{type:'special',condition:'when stopped'}],trigger:['some text']},()=>({}));
+ expect(trap.map((x:any)=>[x.path,x.status])).toEqual([['/trapHazType','literalVerified'],['/rating/0','literalVerified'],['/rating/1','fieldPending'],['/initiative','literalVerified'],['/duration/0','literalVerified'],['/duration/1','fieldPending'],['/trigger','fieldPending']]);
+ const vehicle=projectFields('vehicle',{vehicleType:'SHIP',terrain:['sea'],capCrew:4,capCargo:'equipment',speed:{swim:30},pace:{fly:{number:30}},hull:{ac:15,hp:100,dt:10,acFrom:['wood']},action:['some action']},()=>({}));
+ expect(vehicle.find((x:any)=>x.path==='/speed').status).toBe('literalVerified');
+ expect(vehicle.find((x:any)=>x.path==='/pace').status).toBe('fieldPending');
+ expect(vehicle.find((x:any)=>x.path==='/hull/acFrom').status).toBe('fieldPending');
+ expect(vehicle.find((x:any)=>x.path==='/capCargo').status).toBe('fieldPending');
+ expect(vehicle.find((x:any)=>x.path==='/hull/dt').projection.value).toBe(10);
+ expect(vehicle.every((x:any)=>x.mechanicalEffectAuthorized===false)).toBe(true);
+ const status=projectFields('status',{entries:[{entries:['{@condition Blinded|PHB} and {@spell Light}']}]},(tag:string)=>({status:tag==='condition'?'resolvedIdentity':'defaultIdentityCandidate'}));
+ expect(status.map((x:any)=>x.status)).toEqual(['fieldPending','identityVerified','defaultCandidate']);
+ expect(status[1].path).toBe('/entries/0/entries/0@0');
+ expect(projectFields('vehicleUpgrade',{upgradeType:['SHP:H','unknown'],entries:['text']},()=>({})).map((x:any)=>x.status)).toEqual(['literalVerified','fieldPending','fieldPending']);
+});
 export {};

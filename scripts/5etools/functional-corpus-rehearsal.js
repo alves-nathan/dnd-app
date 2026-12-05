@@ -635,20 +635,22 @@ function main(args){
   }
   assert(rewardSpellRehearsal.matched===rewardPrepared.summary.explicitDirect&&rewardSpellRehearsal.pending+rewardSpellRehearsal.matched===rewardPrepared.summary.declarations,'functionalRewardSpellRehearsalMismatch');
   const referenceRuleSession=verified.referenceRuleSession,rulePrepared=referenceRuleSession.prepared,referenceRuleRehearsal={...rulePrepared.summary,matched:0,pending:0,declined:0,syntheticOnly:true};
-  const ruleData={'data/cultsboons.json':main.readJson('data/cultsboons.json'),'data/bastions.json':main.readJson('data/bastions.json'),'data/actions.json':main.readJson('data/actions.json')};
+  const ruleData={'data/cultsboons.json':main.readJson('data/cultsboons.json'),'data/bastions.json':main.readJson('data/bastions.json'),'data/actions.json':main.readJson('data/actions.json'),'data/conditionsdiseases.json':main.readJson('data/conditionsdiseases.json'),'data/trapshazards.json':main.readJson('data/trapshazards.json'),'data/vehicles.json':main.readJson('data/vehicles.json')};
   for(const owner of rulePrepared.owners.filter(o=>o.status==='fieldsObserved')){
    const [,path,kind,index]=JSON.parse(owner.coordinate),raw=ruleData[path][kind][index];
    assert(digest(raw)===owner.inputFingerprint,'functionalReferenceRuleRehearsalMismatch');
    for(const f of owner.fields){
-    const parts=f.path.split('/').slice(1);
+    const resolvePointer=p=>p.split('/').slice(1).map(k=>k.replace(/~1/g,'/').replace(/~0/g,'~')).reduce((v,k)=>v?.[k],raw);
     let value;
-    if(f.path.startsWith('/signatureSpells/entry@')){
-     const start=Number(parts[1].split('@')[1]),entry=raw.signatureSpells.entry;
-     // All pinned signature spell tags are flat. The substring is an
-     // independent witness, not an execution of the parser or renderer.
-     const end=entry.indexOf('}',start)+1;value=entry.slice(start,end);
-     assert(start>=0&&end>start,'functionalReferenceRuleRehearsalMismatch');
-    }else value=parts.reduce((v,k)=>v?.[k],raw)??null;
+    const offset=/^(.*)@(\d+)$/.exec(f.path);
+    if(offset){
+     const entry=resolvePointer(offset[1]),start=Number(offset[2]);
+     // Independent balanced-brace scan of the literal tag; no renderer.
+     let depth=0,end=start;
+     for(;end<entry.length;end++){if(entry[end]==='{')depth++;else if(entry[end]==='}'&&--depth===0){end++;break;}}
+     assert(entry.slice(start,start+2)==='{@'&&end>start&&depth===0,'functionalReferenceRuleRehearsalMismatch');
+     value=entry.slice(start,end);
+    }else value=resolvePointer(f.path)??null;
     assert(digest(value)===f.rawFingerprint,'functionalReferenceRuleRehearsalMismatch');
     const request={schemaVersion:'dnd-upstream-reference-rule-request.v1',contextFingerprint:rulePrepared.fingerprint,ownerId:owner.referenceId,path:f.path,rulesEra:'2024'};
     const review={fieldFingerprint:f.fingerprint,rulesEra:'2024',scope:'literalFieldLookupOnly',compatible:true,reviewer:'disposable-ci-fixture',reason:'synthetic literal lookup',ruleReference:'fixture-only'};
