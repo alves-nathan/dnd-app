@@ -1,0 +1,70 @@
+'use strict';
+// Internal raw-readback consumer. Endpoints are independently verified by
+// the enclosing buildDependencyReadback before this function is called.
+// No grant, choice, resource, slot, casting or runtime authorization.
+const {digest}=require('./integrated-review');
+const {spellLists}=require('./tag-uid-preview');
+const assert=(ok,c)=>{if(!ok)throw Error(c);};
+const seal=b=>({...b,fingerprint:digest(b)});
+const clone=v=>JSON.parse(JSON.stringify(v));
+const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
+const cmp=(a,b)=>a<b?-1:a>b?1:0;
+function buildRewardSpellContext(plan,manifest,typed,alternative,items,index,referenceEndpoints,referencePacks){
+ const ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),roots=new Map(plan.rows.filter(r=>r.kind==='reward').map(r=>[coord(r),r]));
+ const endpoints=new Map(referenceEndpoints.filter(r=>r.kind==='reward').map(r=>[r.id,r])),byItem=new Map(items.map(i=>[i.id,i])),owners=new Map(),declarations=new Map();
+ const summary={rewards:0,mainRewards:0,unsupportedRewards:0,rewardsWithSpells:0,declarations:0,explicitDirect:0,defaultCandidates:0,selectorCandidates:0,pendingDeclarations:0,reverseRecords:0,reverseDirectCorroborated:0,reverseCandidateOnly:0,reversePending:0,semanticClosureEstablished:0,runtimeEligible:false};
+ for(const pack of referencePacks)for(const ref of pack.records){
+  if(ref.kind!=='reward'||ref.usage!=='mechanicalReferencePending')continue;
+  const k=coord(ref.provenance),r=roots.get(k),l=ledger.get(k),o=l?.referenceOutput;
+  // Fallback references are preserved by the enclosing readback, not owners.
+  if(l?.status!=='mechanicalReferencePending')continue;
+  assert(r&&r.disposition==='included'&&o?.id===ref.id&&o.packId===pack.id&&o.fingerprint===digest(ref)&&r.valueFingerprint===digest(ref.content)&&!owners.has(ref.id),'functionalRewardSpellOwnerMismatch');
+  const ep=endpoints.get(ref.id),supported=r.origin==='main'&&r.path==='data/rewards.json'&&ep&&coord(ep)===k;
+  const v=ref.content,raw=v?.additionalSpells;
+  const owner={referenceId:ref.id,coordinate:k,inputFingerprint:r.valueFingerprint,status:!supported?'unsupportedOwner':raw===undefined?'noStructuredSpells':'declarationsObserved',declarations:[]};
+  summary.rewards++;if(r.origin==='main')summary.mainRewards++;if(!supported)summary.unsupportedRewards++;
+  if(supported&&raw!==undefined){
+   summary.rewardsWithSpells++;
+   // Existing parser is reused without pretending that the reward is a
+   // canonical item; this adapter is never returned or inserted into a pack.
+   const adapter={id:ref.id,provenance:{origin:'5etools'},source:{rulesEra:'unknown'},payload:{mechanics:{upstreamFeature:{additionalSpells:raw}}}};
+   for(const edge of spellLists(adapter,index)){
+    const context=edge.context||{},target=byItem.get(edge.targetId);
+    const literal=typeof edge.raw==='string'&&target?.kind==='spell'&&target.provenance?.origin==='5etools';
+    const status=literal&&edge.status==='resolvedIdentity'&&!context.choiceCandidate?'explicitDirect':literal&&edge.status==='defaultIdentityCandidate'?'defaultCandidates':literal&&context.choiceCandidate&&edge.status==='resolvedIdentity'?'selectorCandidates':'pendingDeclarations';
+    const path=edge.path.replace('/payload/mechanics/upstreamFeature','');
+    const d=seal({ownerId:ref.id,ownerInputFingerprint:r.valueFingerprint,path,rawFingerprint:digest(edge.raw),context:clone(context),identityStatus:edge.status,status,...(literal&&['resolvedIdentity','defaultIdentityCandidate'].includes(edge.status)?{spellId:target.id,spellFingerprint:digest(target),spellEra:target.source?.rulesEra??'unknown'}:{}),...(Array.isArray(raw)&&Number.isInteger(context.block)&&raw[context.block]!==undefined?{blockFingerprint:digest(raw[context.block])}:{}),grantAuthorized:false,runtimeEligible:false});
+    const id=JSON.stringify([ref.id,path]);assert(!declarations.has(id),'functionalRewardSpellDuplicateDeclaration');declarations.set(id,d);owner.declarations.push(d);
+    summary.declarations++;summary[status]++;
+   }
+  }
+  owner.declarations.sort((a,b)=>cmp(a.path,b.path));owners.set(ref.id,seal(owner));
+ }
+ for(const [k,r] of roots)if(ledger.get(k)?.status==='mechanicalReferencePending')assert(owners.has(ledger.get(k).referenceOutput?.id),'functionalRewardSpellCoverageMismatch');
+ const reverseEvidence=new Map(alternative.records.map(r=>[r.reverseFingerprint,r])),reverse=[];
+ for(const r of typed.mainAlternativeSpellLinks.records.filter(r=>r.kind==='reward')){
+  const rf=digest(r),ev=reverseEvidence.get(rf),owner=owners.get(ev?.evidence?.referenceId);
+  const matches=owner?.declarations.filter(d=>d.spellId===r.spellId)||[];
+  const direct=matches.filter(d=>d.status==='explicitDirect');
+  const status=direct.length?'reverseDirectCorroborated':matches.length?'reverseCandidateOnly':'reversePending';
+  reverse.push({spellId:r.spellId,reverseFingerprint:rf,ownerId:owner?.referenceId??null,status,declarationFingerprints:matches.map(d=>d.fingerprint).sort(cmp),grantAuthorized:false,runtimeEligible:false});
+  summary.reverseRecords++;summary[status]++;
+ }
+ assert(summary.declarations===summary.explicitDirect+summary.defaultCandidates+summary.selectorCandidates+summary.pendingDeclarations&&summary.reverseRecords===summary.reverseDirectCorroborated+summary.reverseCandidateOnly+summary.reversePending,'functionalRewardSpellCoverageMismatch');
+ const prepared=seal({schemaVersion:'dnd-upstream-reward-spell-context.v1',bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint,typed:typed.fingerprint},summary,owners:[...owners.values()].sort((a,b)=>cmp(a.coordinate,b.coordinate)),reverse:reverse.sort((a,b)=>cmp(a.reverseFingerprint,b.reverseFingerprint)),semanticClosure:'notEstablished',runtimeEligible:false,executable:false});
+ function evaluate(q){
+  assert(q?.schemaVersion==='dnd-upstream-reward-spell-request.v1'&&q.contextFingerprint===prepared.fingerprint&&typeof q.ownerId==='string'&&typeof q.path==='string'&&['2014','2024'].includes(q.rulesEra),'functionalRewardSpellRequestInvalid');
+  const d=declarations.get(JSON.stringify([q.ownerId,q.path])),review=q.review;
+  if(review!==undefined)assert(d&&review.declarationFingerprint===d.fingerprint&&review.rulesEra===q.rulesEra&&review.scope==='explicitDeclarationLookupOnly'&&typeof review.compatible==='boolean'&&[review.reviewer,review.reason,review.ruleReference].every(v=>typeof v==='string'&&v.trim()),'functionalRewardSpellReviewMismatch');
+  let status='contextPending',reason='declarationUnavailable',result;
+  if(d){
+   if(d.status!=='explicitDirect')reason='identityOrSelectionPending';
+   else if(!review)reason='reviewPending';
+   else if(!review.compatible){status='contextNotSatisfied';reason='reviewDeclined';}
+   else{status='contextSatisfied';reason='reviewedDeclarationMatched';result=clone(d);}
+  }
+  return seal({schemaVersion:'dnd-upstream-reward-spell-result.v1',contextFingerprint:prepared.fingerprint,requestFingerprint:digest(q),status,reason,...(result?{result}:{}),grantAuthorized:false,castAuthorized:false,resourceWriteAuthorized:false,runtimeEligible:false,executable:false});
+ }
+ return {prepared:clone(prepared),evaluate};
+}
+module.exports={buildRewardSpellContext};

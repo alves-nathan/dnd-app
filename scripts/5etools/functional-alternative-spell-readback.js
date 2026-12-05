@@ -55,12 +55,16 @@ function buildAlternativeSpellReadback(plan,manifest,typed,roots,referenceEndpoi
  for(const e of edges)if(e.family==='structuredSpell'&&e.relation==='additionalSpell'){
   const k=JSON.stringify([e.fromId,e.path]),list=byPath.get(k)??[];list.push(e);byPath.set(k,list);
  }
+ // Shared edge witnesses are immutable during this report. Hash once per
+ // physical declaration, not per spell candidate in a selector universe.
+ const edgeHashes=new WeakMap();
+ const hashes=e=>{let h=edgeHashes.get(e);if(!h){h={raw:digest(e.raw),context:digest(e.context)};edgeHashes.set(e,h);}return h;};
  const defaults=[];
  const selectorCandidates=[];
  const classEdges=new Map((typed.edges??[]).filter(e=>e.relation==='spellClass').map(e=>[digest(e),e]));
  for(const r of forward.records)for(const w of r.selectorWitnesses??[]){
   const list=byPath.get(JSON.stringify([r.ownerId,w.path]))??[];
-  const exact=list.filter(e=>e.status==='selectorPending'&&digest(e.raw)===w.rawFingerprint&&digest(e.context)===digest(w.context));
+  const exact=list.filter(e=>e.status==='selectorPending'&&hashes(e).raw===w.rawFingerprint&&hashes(e).context===digest(w.context));
   const classVerified=!w.selector?.predicates?.class||Array.isArray(w.classEvidence)&&w.classEvidence.length>0&&w.classEvidence.every(c=>{const e=classEdges.get(c.edgeFingerprint);return e&&e.fromId===r.spellId&&e.resolvedItemId===c.classId&&e.status==='resolvedIdentity'&&e.remainingLinkContract?.status==='structureVerified'&&e.fromEra===e.targetEra&&digest(e.spellListCondition)===digest(c.condition)&&(c.condition?.kind==='unconditional'||c.condition?.unqualified===true)&&w.selector.predicates.class.includes(c.className);});
   selectorCandidates.push({forwardFingerprint:digest(r),witnessFingerprint:digest(w),ownerId:r.ownerId,spellId:r.spellId,path:w.path,status:exact.length===1&&list.length===1&&classVerified?'boundedSelectorCorroborated':'boundedSelectorPending',candidateUniverse:'notEstablished',grantAuthorized:false,runtimeEligible:false});
  }
@@ -73,7 +77,7 @@ function buildAlternativeSpellReadback(plan,manifest,typed,roots,referenceEndpoi
   summary.defaultCandidates++;
   const witnesses=r.witnesses.filter(w=>w.status==='defaultIdentityCandidate').map(w=>{
    const list=byPath.get(JSON.stringify([r.ownerId,w.path]))??[];
-   const exact=list.filter(e=>digest(e.raw)===w.rawFingerprint&&digest(e.context)===digest(w.context)&&e.status==='defaultIdentityCandidate'&&e.defaulted===true&&e.basis==='upstreamStaticDefaultNoRedirect'&&e.targetId===r.spellId);
+   const exact=list.filter(e=>hashes(e).raw===w.rawFingerprint&&hashes(e).context===digest(w.context)&&e.status==='defaultIdentityCandidate'&&e.defaulted===true&&e.basis==='upstreamStaticDefaultNoRedirect'&&e.targetId===r.spellId);
    return {path:w.path,witnessFingerprint:digest(w),status:exact.length===1&&list.length===1?'staticDefaultCorroborated':'staticDefaultPending'};
   });
   const status=witnesses.length&&witnesses.every(w=>w.status==='staticDefaultCorroborated')?'staticDefaultCorroborated':'staticDefaultPending';
