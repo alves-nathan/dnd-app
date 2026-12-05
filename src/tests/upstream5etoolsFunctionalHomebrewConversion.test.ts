@@ -322,7 +322,10 @@ test('preserves local optional feature selector candidates with structured sched
  const {plan,r}=run(rows),result=assembleReviewConversion(plan,[r],stageImportV3),items=result.packs.flatMap((p:any)=>p.items),find=(name:string)=>items.find((i:any)=>i.name===name);
  expect(result.manifest.validation.status).toBe('stagingValid');
  const target=find('Eligible'),owner=find(cls.name);
- expect(target.metadata.homebrewOptionalFeatureOwnerReview).toMatchObject({status:'selectorCandidateReview',runtimeEligible:false,links:[{grantorId:owner.id,classId:owner.id,context:'selectorCandidate',path:'/optionalfeatureProgression/0',selector:{field:'featureType',code:'LOCAL'},schedule:{status:'structured',scope:'level',entries:[{level:1,count:1},{level:3,count:2}]}}]});
+ expect(target.metadata.homebrewOptionalFeatureOwnerReview).toMatchObject({status:'selectorCandidateReview',runtimeEligible:false,links:[
+  {grantorId:owner.id,classId:owner.id,context:'selectorCandidate',path:'/optionalfeatureProgression/0',selector:{field:'featureType',code:'LOCAL'},schedule:{status:'structured',scope:'level',entries:[{level:1,count:1},{level:3,count:2}]}},
+  {grantorId:owner.id,classId:owner.id,context:'selectorCandidate',path:'/optionalfeatureProgression/4',selector:{field:'featureType',declaredCodes:['LOCAL','OTHER'],targetCodes:['LOCAL'],matchedCodes:['LOCAL'],matchBasis:'literalCategoryOverlap',selectionSemantics:'notEstablished'},schedule:{status:'structured',scope:'level',entries:[{level:1,count:1}]}}
+ ]});
  for(const name of ['Bad','Zero'])expect(find(name).metadata.homebrewOptionalFeatureOwnerReview).toBeUndefined();
  expect(find('Multi').metadata.homebrewOptionalFeatureOwnerReview.links).toEqual([expect.objectContaining({path:'/optionalfeatureProgression/1',selector:{field:'featureType',declaredCodes:['MULTI','OTHER'],targetCodes:['MULTI'],matchedCodes:['MULTI'],matchBasis:'literalCategoryOverlap',selectionSemantics:'notEstablished'}})]);
  expect(find('Multiple categories').metadata.homebrewOptionalFeatureOwnerReview.links).toEqual([
