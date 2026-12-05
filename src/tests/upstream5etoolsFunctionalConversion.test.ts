@@ -198,3 +198,27 @@ test('incremental rehearsal compares exact file sets and bytes independently of 
   expect(()=>equalReviewBytes(a,b)).toThrow('functionalIncrementalRehearsalFileSetMismatch');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('unqualified diagnostic cannot contaminate another collection at the same index',()=>{
+ const {plan,runs}=fixture(),{fingerprint,...body}=plan;
+ const rows=[...body.rows,row(0,'A','included','main','otherCollection','spellFluff')];
+ const expanded={...body,rows,fingerprint:digest({...body,rows})};
+ runs[0].result.diagnostics=[{source:'A',path:'data/spells/spells-a.json',index:0,code:'fixtureDiagnostic'}] as any;
+ const result=assembleReviewConversion(expanded,runs,stageImportV3);
+ expect(result.manifest.ledger.find((l:any)=>JSON.parse(l.coordinate)[2]==='spellFluff').diagnostics).toEqual([]);
+ expect(result.manifest.ledger.find((l:any)=>l.status==='partialReview').diagnostics).toEqual(['fixtureDiagnostic']);
+});
+test('contract backlog accounts for each physical row and distinct diagnostic work; no implicit resolution',()=>{
+ const {plan,runs}=fixture();
+ const {buildContractWorkQueue,compareContractWorkQueues}=require('../../scripts/5etools/functional-contract-work-queue');
+ runs[0].result.diagnostics=[{source:'A',kind:'spell',path:'data/spells/spells-a.json',index:0,code:'alternativeSpellAccessPending'},{source:'A',kind:'spell',path:'data/spells/spells-a.json',index:0,code:'constructor'}] as any;
+ const result=assembleReviewConversion(plan,runs,stageImportV3);
+ const queue=buildContractWorkQueue(plan,result.manifest);
+ expect(queue.summary).toMatchObject({physicalRows:1,obligations:2,packages:2,byAction:{spellAccessAndChoice:1,conversionDiagnostic:1},semanticClosureEstablished:0});
+ expect(JSON.stringify(queue.summary)).not.toContain('SECRET_BREW');
+ expect(compareContractWorkQueues(queue,queue).summary).toEqual({unchangedPending:1,semanticClosureEstablished:0});
+ runs[0].result.diagnostics=[];
+ const after=buildContractWorkQueue(plan,assembleReviewConversion(plan,runs,stageImportV3).manifest);
+ expect(compareContractWorkQueues(queue,after).summary).toEqual({noLongerInQueueRequiresProof:1,semanticClosureEstablished:0});
+ expect(()=>buildContractWorkQueue(plan,{...result.manifest,fingerprint:'stale'})).toThrow('functionalContractWorkBindingMismatch');
+});

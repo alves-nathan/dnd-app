@@ -43,6 +43,10 @@ function pendingWorkFor(status,diagnostics,reference){
  if(status==='homebrewPending')return (diagnostics.length?diagnostics:[status]).map(code=>({code,owner:'19A.3'}));
  return [];
 }
+const mainStageRawKinds={
+ 'a5.1':['spell'],'a5.2':['monster'],'a5.3':['baseitem','item','magicvariant'],'a5.4':['baseitem','item','magicvariant'],
+ 'a5.5':['feat','optionalfeature'],'a5.6':['race','subrace','background'],'a5.7':['class','subclass','classFeature','subclassFeature'],'a5.8':['condition']
+};
 function collectMainRuns(main,plan){
  const {buildFunctionalIndexed}=require('./functional-indexed-converter');
  const authorizeVersion=plan?versionAuthorization(plan):undefined;
@@ -73,11 +77,14 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
   assert(['main','homebrew'].includes(runOrigin)&&!stages.has(stage)&&Array.isArray(kinds)&&result.commit===plan.commits[runOrigin]&&result.activation==='review-required','functionalConversionRunMismatch');stages.add(stage);
   for(const d of result.diagnostics??[]){
    if(typeof d.code!=='string'||typeof d.path!=='string'||!Number.isSafeInteger(d.index))continue;
-   for(const k of byFileIndex.get(JSON.stringify([runOrigin,d.path,d.index]))||[]){
+   const matches=(byFileIndex.get(JSON.stringify([runOrigin,d.path,d.index]))||[]).filter(k=>{
     const r=rows.get(k);
-    if(r.disposition!=='included'||d.kind&&d.kind!==r.kind||d.source&&JSON.stringify([runOrigin,d.source])!==r.sourceId)continue;
-    const s=diags.get(k)||new Set();s.add(d.code);diags.set(k,s);
-   }
+    return r.disposition==='included'&&(!d.kind||d.kind===r.kind)&&(!d.source||JSON.stringify([runOrigin,d.source])===r.sourceId)&&(d.kind||runOrigin!=='main'||!Object.hasOwn(mainStageRawKinds,stage)||mainStageRawKinds[stage].includes(r.kind));
+   });
+   // Without a raw kind, a path/index can match multiple collections.
+   // Refuse ambiguous attribution rather than contaminating unrelated rows.
+   assert(matches.length<=1,'functionalConversionDiagnosticAmbiguous');
+   for(const k of matches){const s=diags.get(k)||new Set();s.add(d.code);diags.set(k,s);}
   }
   for(const pack of result.packs){
    assert(pack.templateVersion==='dnd-combat-import.v3'&&pack.contractRevision==='canonical-v3.1'&&pack.source?.status==='needsReview'&&pack.metadata?.activation==='review-required'&&typeof pack.id==='string'&&!packIds.has(pack.id),'functionalConversionPackInvalid');

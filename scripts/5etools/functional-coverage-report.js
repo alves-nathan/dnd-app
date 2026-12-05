@@ -38,4 +38,4 @@ function buildCoverage(plan,ledger,counts){
  assert(observed===plan.rows.length&&selected===counts.selected&&mechanicalOutputs===counts.emittedItems&&referenceOutputs===counts.referenceRecords,'functionalCoverageDenominatorMismatch');
  return {observed,selected,mechanicalOutputs,referenceOutputs,byFamily,bySource:[...sources.values()].sort((a,b)=>a.sourceId<b.sourceId?-1:a.sourceId>b.sourceId?1:0),complete:false,runtimeEligible:false};
 }
-module.exports={buildCoverage};
+module.exports={buildCoverage,family};
