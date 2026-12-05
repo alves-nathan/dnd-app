@@ -1,0 +1,9 @@
+# 19A.4j — impacto incremental de dependências tipadas
+
+Base 68c18ec619657bd0531841501fcc025a9f846183; Quality 46309789017 e fast 46309784245 aprovados, duplicado 46309789055 skipped. Último ensaio real 46306463713: 16492 itens, 15721 referências, 408 endpoints de versão, 10 pendentes de identidade-pai, 85 targetNotEmitted, 492 missingSelectedRootIdentity, 173 auxiliares sem classificação; fingerprint f7a9543a1efcf685c18f6bc95c90e49577e95b84f56625d1bbf8283c07554efe.
+
+Novo functional-incremental-dependency-impact.js: calcula alterações de arestas por fromId/relation/path, sementes de alteração de saída canônica e de aresta; BFS reversa com distâncias mínimas em grafos anterior/novo separados, ciclos seguros. Valida binding e fingerprint dos relatórios tipados, endpoints e denominadores. CLI readback independente de ambos os builds; node scripts/5etools/functional-incremental-dependency-impact.js OLD_PLAN OLD_REVIEW_DIR NEW_PLAN NEW_REVIEW_DIR NEW_PRIVATE_REPORT. Só agregado no stdout; detalhes fora do repo. Escopo explicitCanonicalIdentityImpactOnly; não é fechamento de dependências, raw tags/seletores, migração, política de edição ou autorização de atualização. Testes de ciclo, impacto direto/transitivo, aresta removida, replay e binding.
+
+Alinhado índice raw Main à política existente allowUnnamedSubrace: nome realmente ausente permitido, vazio explícito continua inválido; sem alargar namespace Brew. Esperado tratar parte das identidades-pai pendentes, confirmar no ensaio real; não presumir resolução das dez. Teste sintético específico. 173 auxiliares sem evidência adicional não reclassificados. Suite local não executada. Ensaio direcionado por alteração da identidade raw.
+
+Próxima 19A.4k: aferir versões e pendências reais; preparar inventário residual privado por coleção e extensão de impacto raw quando vinculável, revisão de escopo e reprodução real. Gate 19A aberto; sem merge main, emulador, DRM ou payload upstream.

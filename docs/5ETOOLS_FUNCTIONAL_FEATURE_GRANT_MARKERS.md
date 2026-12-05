@@ -1,0 +1,9 @@
+# 19A.8u — marcadores de progressão e ensaio de acesso condicionado
+
+Base 32174f06bc57825e9b936509cd0c41a1f6b2343c. Quality 47335927838 e fast 47335914279 aprovados, duplicado 47335932536 skipped. Corpus 8r/8s: 49857 edges, 244 mixed/596 unknown,835 cross-owner (41 unknown),3430 variantes; 403 conditional spell declarations,500 contextos grantOptionsPending. 8t adicionou definedInSources; aferição ainda pendente.
+
+Upstream pinned Main 2512db75eb48ef06f6190b086a82430887906dca: js/filter-classes-raw.js normaliza UID string em objeto classFeature/subclassFeature; js/classes.js usa gainSubclassFeature como marco de exibição de features de subclasse no nível. Exemplos físicos confirmados em fighter/wizard; levantamento completo de formatos por leitura externa atingiu limite de chamadas, portanto não presumir todos 500 equivalentes. Classificador conservador verifica UID literal/nível, aceita wrapper exclusivo e, para classFeature, exatamente gainSubclassFeature:true. Preserva marcador no witness/result, sem selecionar subclasse, alterar nível de concessão, ou habilitar grant. Outros campos/valores permanecem pendentes. Testes de wrappers, marcador, shape extra, valor false, subclass indevido, nível e ausência de autorização. Não altera conversão.
+
+Ensaio corpus agrupado 8t/8u: agrega declaration shapes de todos progressionFeature; segunda execução contextual sobre mesmos edges com fontes de listas explicitamente habilitadas por instância (somente sintéticas, união de fontes observadas por classe), compara cobertura e não regressão. Não valida política editorial real. Publica apenas agregados. Testes locais não executados.
+
+Próxima 19A.8v: aferir ganhos efetivos e formatos restantes, identificar origens de unknownEra por evidência de publicação/contradição e cobrir acessos alternativos de magia sem inferência. Gate 19A aberto; 19B não autorizado. Sem merge main, ativação ou payload público.

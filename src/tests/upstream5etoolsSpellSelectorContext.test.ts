@@ -1,0 +1,40 @@
+const {digest}=require('../../scripts/5etools/integrated-review');
+const {createAlternativeSpellContextSession,recordId}=require('../../scripts/5etools/functional-alternative-spell-context');
+const {rehearseSelectorContexts}=require('../../scripts/5etools/functional-spell-selector-rehearsal');
+const seal=(b:any)=>({...b,fingerprint:digest(b)});
+test('requires a corroborated selector and a reviewed bounded scope before contextual matching',()=>{
+ const ownerId='owner',path=['feat','FIX','Fixture'],w={path:'/fixture',rawFingerprint:'raw',context:{additionType:'known',levelKey:'3',block:0},selector:{mode:'choose',predicates:{level:[1]},count:1},blockBinding:{blockFingerprint:'block',descriptorCompatible:true},ownerId,status:'boundedPredicateMatched',grantAuthorized:false,runtimeEligible:false,candidateUniverse:'notEstablished'};
+ const reverse=['spell','other'].map(spellId=>({spellId,ownerId,path,witnessFingerprint:'descriptor'}));
+ const records=reverse.map(r=>({spellId:r.spellId,ownerId,ownerKind:'feat',ownerEra:'2014',spellEra:'2014',eraStatus:'sameEra',reversePath:path,reverseFingerprint:digest(r),status:'selectorOrMigrationPending',witnesses:[],selectorWitnesses:[w],grantAuthorized:false,runtimeEligible:false}));
+ const typed=seal({schemaVersion:'dnd-upstream-typed-dependency-report.v1',semanticClosure:'notEstablished',runtimeEligible:false,executable:false,mainAlternativeSpellLinks:{records:reverse},alternativeSpellForward:{summary:{declarations:2},records,grantAuthorized:false,runtimeEligible:false}});
+ const candidates=records.map(r=>({forwardFingerprint:digest(r),witnessFingerprint:digest(w),ownerId,spellId:r.spellId,path:w.path,status:'boundedSelectorCorroborated',grantAuthorized:false,runtimeEligible:false}));
+ const raw=seal({schemaVersion:'dnd-upstream-functional-raw-dependencies.v1',typedDependencies:typed.fingerprint,runtimeEligible:false,executable:false,alternativeSpellReadback:{selectorCandidates:candidates}});
+ const session=createAlternativeSpellContextSession(typed,raw),group=session.selectorGroups.records[0];
+ expect(session.selectorGroups.summary).toMatchObject({corroborated:2,eligible:2,groups:1});
+ expect(group.candidateUniverse).toBe('notEstablished');
+ const instance={instanceId:'i',ownerId,ownerKind:'feat',rulesEra:'2014',entitlementConfirmed:true,level:3,levelBasis:'character',levelBasisConfirmed:true,activeBlockFingerprint:'block',blockSelectionConfirmed:true};
+ const r=records[0],request={schemaVersion:'dnd-upstream-alternative-spell-context-request.v1',reportFingerprint:typed.fingerprint,rulesEra:'2014',ownerInventoryComplete:true,ownerInstances:[instance],links:[{recordId:recordId(r),recordFingerprint:digest(r),instanceId:'i',witnessPath:w.path,selectorWitnessFingerprint:digest(w)}]};
+ const scope={groupFingerprint:group.groupFingerprint,eligibleSpellIds:['spell','other'],selectedSpellIds:['spell'],confirmed:true,reviewer:'fixture',reason:'fixture',ruleReference:'fixture'};
+ const run=(v:any)=>session.evaluate({...request,ownerInstances:[{...instance,selectorScopes:[{...scope,...v}]}]});
+ expect(session.evaluate(request).summary.byReason).toEqual({selectorScopePending:1});
+ expect(run({}).summary.byReason).toEqual({reviewedBoundedSelectorContextMatched:1});
+ expect(run({selectedSpellIds:['other']}).summary.byReason).toEqual({selectorNotSelected:1});
+ expect(run({selectedSpellIds:[]}).summary.byReason).toEqual({selectorSelectionInvalid:1});
+ expect(run({eligibleSpellIds:['outside'],selectedSpellIds:['outside']}).summary.byReason).toEqual({selectorScopeInvalid:1});
+ expect(run({}).grantAuthorized).toBe(false);
+ expect(rehearseSelectorContexts(typed,raw)).toMatchObject({requested:2,contextSatisfied:2,scopeUnknownRejected:2,invalidScopeRejected:2,syntheticOnly:true});
+ expect(createAlternativeSpellContextSession(typed).evaluate(request).summary.byReason).toEqual({selectorEvidencePending:1});
+});
+export {};
+
+test('missing selector cardinality remains pending until explicitly reviewed; declared count cannot be overridden',()=>{
+ const {evaluateSelectorScope,validateSelectorScopes}=require('../../scripts/5etools/functional-spell-selector-context');
+ const group={selector:{mode:'choose',count:null},candidates:[{spellId:'a'},{spellId:'b'}]};
+ const scope={groupFingerprint:'fixture',eligibleSpellIds:['a','b'],selectedSpellIds:['a'],confirmed:true,reviewer:'fixture',reason:'fixture',ruleReference:'fixture'};
+ expect(evaluateSelectorScope(group,scope,'a').reason).toBe('selectorCountReviewPending');
+ expect(evaluateSelectorScope(group,{...scope,reviewedCount:1},'a').status).toBe('contextSatisfied');
+ expect(evaluateSelectorScope(group,{...scope,reviewedCount:2},'a').reason).toBe('selectorSelectionInvalid');
+ expect(evaluateSelectorScope({...group,selector:{mode:'choose',count:2}},{...scope,reviewedCount:1},'a').reason).toBe('selectorCountReviewConflict');
+ expect(()=>validateSelectorScopes([{...scope,reviewedCount:0}])).toThrow('functionalSelectorContextScopeInvalid');
+ expect(()=>validateSelectorScopes([{...scope,reviewedCount:1,ruleReference:''}])).toThrow('functionalSelectorContextScopeInvalid');
+});

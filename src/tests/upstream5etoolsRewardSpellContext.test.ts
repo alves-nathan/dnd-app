@@ -1,0 +1,57 @@
+const {digest}=require('../../scripts/5etools/integrated-review');
+const {buildRewardSpellContext}=require('../../scripts/5etools/functional-reward-spell-context');
+test('reference reward lookup binds direct spells and preserves defaults and choices as pending',()=>{
+ const raw={name:'Reward',source:'DMG',additionalSpells:[{innate:{_:{daily:{'1':['Light|PHB','Light',{choose:{from:['Light|PHB'],count:1}}]}}}}]};
+ const row={origin:'main',path:'data/rewards.json',kind:'reward',index:0,disposition:'included',valueFingerprint:digest(raw)},coordinate=JSON.stringify(['main',row.path,row.kind,0]);
+ const ref={id:'reward',kind:'reward',usage:'mechanicalReferencePending',provenance:row,content:raw};
+ const plan={fingerprint:'plan',rows:[row]},manifest={fingerprint:'manifest',ledger:[{coordinate,status:'mechanicalReferencePending',referenceOutput:{id:ref.id,packId:'pack',fingerprint:digest(ref)}}]};
+ const spell={id:'spell',kind:'spell',provenance:{origin:'5etools'},source:{rulesEra:'2014'}};
+ const reverse={kind:'reward',spellId:'spell',path:['reward','DMG','reward']},typed={fingerprint:'typed',mainAlternativeSpellLinks:{records:[reverse]}};
+ const alternative={records:[{reverseFingerprint:digest(reverse),evidence:{referenceId:ref.id}}]};
+ const index={lookup:()=>({status:'resolvedIdentity',targetId:'spell',targetEra:'2014'})};
+ const s=buildRewardSpellContext(plan,manifest,typed,alternative,[spell],index,[{...row,id:ref.id}],[{id:'pack',records:[ref]}]);
+ expect(s.prepared.summary).toMatchObject({rewards:1,rewardsWithSpells:1,declarations:4,explicitDirect:1,defaultCandidates:1,selectorCandidates:1,pendingDeclarations:1,reverseDirectCorroborated:1});
+ const d=s.prepared.owners[0].declarations.find((d:any)=>d.status==='explicitDirect');
+ const q={schemaVersion:'dnd-upstream-reward-spell-request.v1',contextFingerprint:s.prepared.fingerprint,ownerId:'reward',path:d.path,rulesEra:'2014'};
+ const review={declarationFingerprint:d.fingerprint,rulesEra:'2014',scope:'explicitDeclarationLookupOnly',compatible:true,reviewer:'fixture',reason:'fixture',ruleReference:'fixture'};
+ expect(s.evaluate(q).reason).toBe('reviewPending');
+ expect(d.usage).toMatchObject({status:'literalCount',mode:'daily',key:'1',count:1,eachMarker:false});
+ const usage={...q,schemaVersion:'dnd-upstream-reward-usage-request.v1',used:0,requested:1};
+ const usageReview={...review,scope:'hypotheticalNumericUsageOnly',mode:'daily',key:'1',count:1,poolBasis:'declaredGroup'};
+ expect(s.evaluateUsage(usage).reason).toBe('usageReviewPending');
+ expect(s.evaluateUsage({...usage,review:usageReview})).toMatchObject({status:'contextSatisfied',result:{remaining:1},resourceWriteAuthorized:false,castAuthorized:false});
+ expect(s.evaluateUsage({...usage,used:1,review:usageReview})).toMatchObject({status:'contextNotSatisfied',reason:'hypotheticalCapacityExceeded',result:{remaining:0}});
+ expect(()=>s.evaluateUsage({...usage,review:{...usageReview,poolBasis:'perDeclaredSpell'}})).toThrow('functionalRewardUsageReviewMismatch');
+ expect(s.evaluate({...q,review})).toMatchObject({status:'contextSatisfied',grantAuthorized:false,castAuthorized:false,resourceWriteAuthorized:false});
+ expect(s.evaluate({...q,review:{...review,compatible:false}}).reason).toBe('reviewDeclined');
+ expect(()=>s.evaluate({...q,review:{...review,declarationFingerprint:'stale'}})).toThrow('functionalRewardSpellReviewMismatch');
+ expect(s.evaluate({...q,path:s.prepared.owners[0].declarations.find((d:any)=>d.status==='selectorCandidates').path}).reason).toBe('identityOrSelectionPending');
+ const migrated={...spell,id:'migrated'};
+ const reverseMigration={...reverse,spellId:'migrated'};
+ const migratedTyped={...typed,mainAlternativeSpellLinks:{records:[reverse,reverseMigration]}};
+ const migratedAlternative={records:[...alternative.records,{reverseFingerprint:digest(reverseMigration),evidence:{referenceId:ref.id}}]};
+ const redirect={status:'qualifiedRedirectVerified',source:{itemId:spell.id,itemFingerprint:digest(spell)},target:{itemId:migrated.id,itemFingerprint:digest(migrated)}};
+ const withRedirect=buildRewardSpellContext(plan,manifest,migratedTyped,migratedAlternative,[spell,migrated],index,[{...row,id:ref.id}],[{id:'pack',records:[ref]}],{records:[redirect]});
+ expect(withRedirect.prepared.summary).toMatchObject({redirectCandidates:2,reverseMigrationCorroborated:1});
+ expect(withRedirect.prepared.reverse.find((x:any)=>x.spellId==='migrated')).toMatchObject({status:'reverseMigrationCorroborated',grantAuthorized:false});
+ expect(()=>buildRewardSpellContext(plan,manifest,typed,alternative,[spell],index,[],[])).toThrow('functionalRewardSpellCoverageMismatch');
+});
+
+
+test('numeric suffix is separate literal evidence and does not authorize casting or a default migration',()=>{
+ const raw={name:'Reward',source:'DMG',additionalSpells:[{innate:{_:{limited:{'1':['Light|PHB#3','Light#9','Light|PHB#10']}}}}]};
+ const row={origin:'main',path:'data/rewards.json',kind:'reward',index:0,disposition:'included',valueFingerprint:digest(raw)},coordinate=JSON.stringify(['main',row.path,row.kind,0]);
+ const ref={id:'reward',kind:'reward',usage:'mechanicalReferencePending',provenance:row,content:raw};
+ const plan={fingerprint:'plan',rows:[row]},manifest={fingerprint:'manifest',ledger:[{coordinate,status:'mechanicalReferencePending',referenceOutput:{id:ref.id,packId:'pack',fingerprint:digest(ref)}}]};
+ const spell={id:'spell',kind:'spell',provenance:{origin:'5etools'},source:{rulesEra:'2014'}};
+ const s=buildRewardSpellContext(plan,manifest,{fingerprint:'typed',mainAlternativeSpellLinks:{records:[]}},{records:[]},[spell],{lookup:()=>({status:'resolvedIdentity',targetId:'spell',targetEra:'2014'})},[{...row,id:ref.id}],[{id:'pack',records:[ref]}]);
+ expect(s.prepared.summary).toMatchObject({numericQualifierCandidates:2,explicitDirect:0,pendingDeclarations:3});
+ const d=s.prepared.owners[0].declarations.find((d:any)=>d.numericQualifier?.literal==='3');
+ const q={schemaVersion:'dnd-upstream-reward-qualifier-request.v1',contextFingerprint:s.prepared.fingerprint,ownerId:'reward',path:d.path,rulesEra:'2014'};
+ const review={declarationFingerprint:d.fingerprint,rulesEra:'2014',scope:'literalNumericQualifierLookupOnly',literal:'3',spellId:'spell',sourceBasis:'explicitUid',compatible:true,reviewer:'fixture',reason:'fixture',ruleReference:'fixture'};
+ expect(s.evaluateQualifier(q).reason).toBe('qualifierReviewPending');
+ expect(s.evaluateQualifier({...q,review})).toMatchObject({status:'contextSatisfied',result:{literal:'3',interpretation:'notEstablished'},castAuthorized:false});
+ expect(()=>s.evaluateQualifier({...q,review:{...review,literal:'4'}})).toThrow('functionalRewardQualifierReviewMismatch');
+ expect(s.evaluate({...q,schemaVersion:'dnd-upstream-reward-spell-request.v1'}).reason).toBe('identityOrSelectionPending');
+});
+export {};

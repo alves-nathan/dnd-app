@@ -1,0 +1,9 @@
+# 19A.4d — referências auxiliares e inventário de dependências tipadas
+
+Base 56dc9f6d71cd7fee5e1192418fb2b76b571d5dc8; Quality 46297245422 e ensaio 46297240576 aprovados, duplicado 46297245415 skipped. 16492 itens, 15721 referências, 845 arquivos verificados, selected 28505, partialReview 579, homebrewPending 1, zero conversionPending/validationBlocked. Fingerprint c03aeb94bcd5ca1a2aee870b47259213b66b12f68f04b26869159c0570c83aa2. Unscanned 0; 293 unclassified, 1695 VTT, 2251 auxiliares. Gate inicial bloqueado.
+
+Inspeção dos arquivos fixados: itemTypeAdditionalEntries (2) e itemEntry (14) de items-base, vehicleUpgrade (31) de vehicles: mechanicalReferencePending; languageScript (6) de languages: consulta. Pares exatos, sem inferir efeito ou baixar fonts. Contagem efetiva depende do escopo. Residual não identificado continua pendente.
+
+Readback gera relatório privado de dependências tipadas dos itens exportados: classe/owner, grants, progressão, pré-requisitos, condições das ações, parent e variant base. Verifica fingerprints/IDs contra ledger, diferencia missingTarget, wrongKind, ambiguousTarget e resolvedIdentity, registra cross-era sem assumir equivalência. Contrato inicial vincula fingerprint e resumo; endpoints não resolvidos são bloqueios. Não cobre todas as tags/seletores/grants derivados e não estabelece semanticClosure nem mandatoryDependencyClosure. Saída do CLI readback passa a conter {pending,typedDependencies}, ambos selados separadamente. CI usa o relatório real. Testes sintéticos de classificação, tipos, ausência, cross-era e adulteração. Testes locais não executados.
+
+Próxima 19A.4e: aferir contagens reais, classificar residual com evidência por coleção, tratar endpoints tipados ausentes/incompatíveis e preparar prova de reprodutibilidade do catálogo. Gate 19A aberto, sem aprovação real, emulador, merge main, payload upstream ou DRM. Full audit no fechamento.

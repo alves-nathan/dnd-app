@@ -1,0 +1,7 @@
+# 19A.5k — materialização privada de pendências selecionadas
+
+Base 9d5fad012ffdc38da0a6fc813b816c760924f0f5. Quality 46471699642 e fast 46471688736 aprovados, duplicado 46471699590 skipped. A aferição real de 19A.5j ainda não ocorreu.
+
+Novo fluxo JSONL privado, opcional sétimo argumento do readback CLI (arquivo novo fora do repo). Cabeçalho com bindings, uma linha por ocorrência selecionada sem saída canônica ou referência, valor raw integral verificado contra commit/blob/coordinate/fingerprint, status e trabalho pendente, rodapé com contagens e SHA-256 dos bytes do cabeçalho/registros. Escrita exclusiva 0600, limpeza em falha de materialização; não substitui packs ou sidecar. Evidência de equivalência Main exata com saída única é vinculada ao registro Brew, preservando ambos e o status homebrewPending; não cria alias ou aprovação. Nenhuma exclusão de corpus, ativação ou redução dos denominadores. Ensaio direcionado agrega contagens e hash sem gravar conteúdo em CI; compara cobertura com unpreservedRows do readback. Teste sintético de seleção, conteúdo, hash, determinismo e tamper. Testes locais não executados.
+
+Próxima 19A.5l: aferir equivalências reais e volume materializado; priorizar conversão canônica e suporte consultável por família/edição com base nos gaps reais, não tratar JSONL como conversão concluída. Gate 19A aberto. Sem merge main, emulador, DRM ou payload público.

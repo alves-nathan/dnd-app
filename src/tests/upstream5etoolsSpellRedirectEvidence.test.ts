@@ -1,0 +1,20 @@
+const {digest}=require('../../scripts/5etools/integrated-review');
+const {identity}=require('../../scripts/5etools/resolver');
+const {buildSpellRedirectEvidence}=require('../../scripts/5etools/functional-spell-redirect-evidence');
+test('binds one-step physical spell redirect evidence without selecting a migrated spell',()=>{
+ const path='data/generated/gendata-tag-redirects.json',kind='spells.html',table={'fixture%20spell_phb':'fixture%20spell_xphb','chain_phb':'fixture%20spell_phb'},blob='blob',commit='commit';
+ const row={origin:'main',path,kind,index:null,rootArray:false,blob,sourceId:null,valueFingerprint:digest(table)};
+ const plan={commits:{main:commit},rows:[row]},manifest={ledger:[{coordinate:JSON.stringify(['main',path,kind,null]),sourceId:null,inputFingerprint:row.valueFingerprint,status:'sharedSupportPending'}]};
+ const snapshot={commit,files:new Map([[path,blob]]),readJson:()=>({[kind]:table})};
+ const roots={records:['PHB','XPHB'].map((source,index)=>({origin:'main',kind:'spell',path:'spells.json',index,blob,key:identity('spell',{name:'Fixture Spell',source})}))};
+ const items=roots.records.map((r,index)=>({id:index?'new':'old',kind:'spell',source:{rulesEra:index?'2024':'2014'},provenance:{origin:'5etools',path:r.path,index:r.index,blob:r.blob,entityKey:r.key,commit}}));
+ items.push({id:'owner',kind:'feat',source:{rulesEra:'2014'},provenance:{origin:'5etools',path:'feats.json',index:0,blob,entityKey:'fixture',commit}});
+ const typed={alternativeSpellForward:{records:[{ownerId:'owner',spellId:'new',status:'selectorOrMigrationPending'}]}};
+ const edge={family:'structuredSpell',relation:'additionalSpell',fromId:'owner',path:'/fixture',raw:'Fixture Spell|PHB',targetId:'old',status:'resolvedIdentity',context:{additionType:'known',levelKey:'1'}};
+ const r=buildSpellRedirectEvidence(plan,manifest,snapshot,roots,items,typed,[edge]);
+ expect(r.summary).toMatchObject({tableEntries:2,redirectsVerified:1,redirectsPending:1,migratedReverseRecords:1,migratedReverseWitnesses:1,byStatus:{qualifiedRedirectVerified:1,redirectChainPending:1}});
+ expect(r.reverseWitnesses[0]).toMatchObject({effectiveRedirect:'notEstablished',grantAuthorized:false,runtimeEligible:false});
+ expect(buildSpellRedirectEvidence(plan,manifest,snapshot,roots,items,typed,[{...edge,targetId:'new'}]).summary.migratedReverseRecords).toBe(0);
+ expect(()=>buildSpellRedirectEvidence(plan,manifest,{...snapshot,readJson:()=>({[kind]:{}})},roots,items,typed,[edge])).toThrow('functionalPendingMaterializationInputMismatch');
+});
+export {};

@@ -1,0 +1,17 @@
+# 19A.2h.4d.22 — fronteira inicial de palavra
+
+Base eaf18c2f3a1145a3421102e97152c07bee3427b9; Quality 46196489777 e ensaio 46196485266 aprovados, duplicado 46196489721 skipped. Ensaio: 15994 itens (+1), 12281 referências, 632 arquivos verificados, selected 28178, convertedReview 12110, partialReview 358, conversionPending 14, auxiliaryPending 3415, zero validationBlocked, 418 versões. Fingerprint cd430eeef695e3a3dee3edabda0c30ddfd2b327df473ee53fb7b0b5e426ac7ef. Criaturas 4970; wildcard 5→4, três otherRegex default e um ignoreCase.
+
+Evidência: bestiary-ps-z.json blob ba64f949df864d30270b5c65025fa202165b0db8 contém exatamente quatro replaceTxt wildcard com fronteira inicial de palavra sem fronteira final (três case-sensitive e um ignoreCase), base MM. Implementação funcional de criaturas aceita apenas gramática de palavras ASCII com espaços precedidas de fronteira inicial fixa, conserva sufixos, tags e demais restrições; não executa regex arbitrária nem altera pilotos. Testes sintéticos de semântica de fronteira, flexões, flags, rejeições, copy, versão, staging e imutabilidade. Testes locais não executados. Ensaio direcionado solicitado; não declarar quatro bloqueios resolvidos antes do resultado.
+
+Próxima 19A.2h.4d.23: medir delta de criaturas e avançar nas lacunas de itens (equipmentTypeUnresolved 3, weaponDamageUnresolved 1, armorACUnresolved 1, invalidItemReference 1; itemClassificationPending 3, variantBaseClassificationPending 76, unsupportedVariantTransform 16) e origem invalidIdentity 1. Não confundir ocorrências com linhas únicas. A3 Brew e A4/A5 updates pendentes; full no fechamento 19A; bootstrap integral offline obrigatório, sem merge main, payload upstream no Git, emulador ou DRM.
+
+
+## Correção de CI 19A.2h.4d.22a
+
+Base 43e637b9d4c1a211ce41c6644e8ee612ecdf3517. Quality 46197289113 e structural 46197284248 falharam antes dos testes no node --check de resolver.js. Causa: edição textual interpolou a sequência dólar-apóstrofo como token de substituição JavaScript, corrompendo o ramo leadingBoundary e a condição de alternatives. Reconstituído o trecho por concatenação de slices, preservando a condição anterior e a nova fronteira. Sem alteração de escopo ou relaxamento das validações; testes da entrega 22 intactos. Ensaio funcional não executou no commit falho; último resultado válido 15994 itens / 14 conversionPending, quatro bloqueios de criatura. Novo commit solicita ensaio direcionado; testes locais não executados. Próxima etapa 19A.2h.4d.23 somente após CI verde.
+
+
+## Correção de CI 19A.2h.4d.22b
+
+Base 8492a1d30498144cad7af135369486ff8d7a347f. Quality 46197486249 e structural 46197481273 novamente falharam em node --check de resolver.js: trecho duplicado pela edição inicial permanecia no restante do arquivo (65.142 caracteres vs 37.141 no último commit verde). Reconstruído resolver.js integralmente a partir de eaf18c2f3a1145a3421102e97152c07bee3427b9, aplicando somente três edições literais verificadas com split/join, sem tokens de substituição; reversão das três edições reproduz exatamente o baseline verde. Validação local isolada em Node v22.16.0 da função literalReplacement (syntax check e 16 assertions de fronteira, sufixos, flags, tags, rejeições e gramáticas anteriores) aprovada; suíte integral não executada localmente. Testes da etapa 22 intactos. Ensaio funcional não chegou a executar nas duas tentativas; repetir ensaio direcionado. Próxima 19A.2h.4d.23 após CI verde.

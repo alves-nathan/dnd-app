@@ -1,0 +1,26 @@
+const {digest}=require('../../scripts/5etools/integrated-review');
+const {buildReferenceRuleContext,projectFields}=require('../../scripts/5etools/functional-reference-rule-context');
+test('action timings and facility fields keep unknown mechanics pending',()=>{
+ const action=projectFields('action',{time:[{number:1,unit:'reaction'},'Varies',{number:1,unit:'custom'}],fromVariant:'Some rule'},()=>({}));
+ expect(action.map((x:any)=>x.status)).toEqual(['literalVerified','fieldPending','fieldPending','fieldPending']);
+ const facility=projectFields('facility',{facilityType:'special',level:5,space:['roomy'],orders:['craft'],hirelings:[{exact:1},{min:2,space:'vast'},{exact:1,min:2}],prerequisite:[{membership:['Guild']}]},()=>({}));
+ expect(facility.map((x:any)=>x.status)).toEqual(['literalVerified','literalVerified','literalVerified','literalVerified','literalVerified','literalVerified','fieldPending','fieldPending']);
+});
+test('private field lookup separates literal declarations, defaults and authorization',()=>{
+ const raw={name:'Boon',source:'FIX',type:'Demonic',signatureSpells:{entry:'{@spell Light|PHB}, {@spell Light}'},abilityEntry:'Uninterpreted'};
+ const row={origin:'main',path:'data/cultsboons.json',kind:'boon',index:0,disposition:'included',valueFingerprint:digest(raw)},coordinate=JSON.stringify(['main',row.path,row.kind,0]);
+ const ref={id:'boon',kind:'boon',usage:'mechanicalReferencePending',provenance:row,content:raw};
+ const plan={fingerprint:'plan',rows:[row]},manifest={fingerprint:'manifest',ledger:[{coordinate,status:'mechanicalReferencePending',referenceOutput:{id:ref.id,packId:'pack',fingerprint:digest(ref)}}]};
+ const s=buildReferenceRuleContext(plan,manifest,{lookup:()=>({status:'resolvedIdentity',targetId:'spell',targetEra:'2014'})},[{...row,id:ref.id}],[{id:'pack',records:[ref]}]);
+ expect(s.prepared.summary).toMatchObject({rows:1,supportedRows:1,fields:4,literalVerified:1,identityVerified:1,defaultCandidate:1,fieldPending:1});
+ const f=s.prepared.owners[0].fields.find((x:any)=>x.status==='identityVerified');
+ const q={schemaVersion:'dnd-upstream-reference-rule-request.v1',contextFingerprint:s.prepared.fingerprint,ownerId:ref.id,path:f.path,rulesEra:'2014'};
+ const review={fieldFingerprint:f.fingerprint,rulesEra:'2014',scope:'literalFieldLookupOnly',compatible:true,reviewer:'fixture',reason:'fixture',ruleReference:'fixture'};
+ expect(s.evaluate(q).reason).toBe('editionReviewPending');
+ expect(s.evaluate({...q,review})).toMatchObject({status:'contextSatisfied',grantAuthorized:false,eligibilityAuthorized:false,writeAuthorized:false});
+ expect(s.evaluate({...q,review:{...review,compatible:false}}).reason).toBe('editionDeclined');
+ expect(()=>s.evaluate({...q,review:{...review,fieldFingerprint:'stale'}})).toThrow('functionalReferenceRuleReviewMismatch');
+ expect(s.evaluate({...q,path:s.prepared.owners[0].fields.find((x:any)=>x.status==='defaultCandidate').path}).reason).toBe('fieldEvidencePending');
+ expect(()=>buildReferenceRuleContext(plan,manifest,{},[],[])).toThrow('functionalReferenceRuleCoverageMismatch');
+});
+export {};

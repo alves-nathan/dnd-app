@@ -1,0 +1,9 @@
+# 19A.8c — URI de schema e endpoints de loot vinculado
+
+Base a5f32eb6264192cfdf49f27c7aaf9d10237312b6. Quality 47185025881 e fast 47185015750 aprovados; duplicado 47185026118 skipped. Corpus 8a: 5777/5778 classificados, 3576/3761 specialist rows; 8b implementou verificador dos 185 mechanical, ainda sem corpus.
+
+Brew pinned bfa899639c696b0ad38afb9a31c443c3b127a058: inspeção direta do collection Sebastian Crowe confirma $schema exato schema/brew/homebrew.json além do brew-fast. Allowlist das duas URIs literais, sem rede/validação externa; previsão residual zero, corpus deve confirmar.
+
+Main pinned 2512db75eb48ef06f6190b086a82430887906dca: Renderer.item._createSpecificVariants_createSpecificVariant usa linkedLootTables[specificVariant.source][specificVariant.name]. Mapa observado 127 nomes DMG, nenhum item raw DMG correspondente em data/items.json; data/loot.json magicItems contém tabelas com source/name. Novo cruzamento por source/name exatos entre índice privado de outputs derivados readback (bindings e ledger verificados) e raízes magicItems raw (blob/fingerprint/ledger/source). Mantém ausência/ambiguidade/readback ausente separados; contagem de edges distinta de itens e linhas. Não atribui loot, não resolve conteúdo de tabela, não rola dados, não aprova semântica. Vínculo tabela por mesma source é subconjunto conservador, não inferência de equivalência de edição. CLI consolidada reutiliza variantOutputs; corpus reaproveita readback; teste de tabela física, ausente e adulterada, sem readback. Testes locais não executados.
+
+Corpus agrupado 8b/8c wave 2. Próxima 19A.8d: aferir cobertura/residual e endpoints loot, preparar contrato de obrigações semânticas/consumer e progressão 19A->19B sem decisão automática. Sem decisões reais, exportação privada real, merge main, ativação ou payload público. Gate 19A aberto.
