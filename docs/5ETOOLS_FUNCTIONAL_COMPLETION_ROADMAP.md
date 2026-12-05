@@ -1177,3 +1177,8 @@ Ver [5ETOOLS_FUNCTIONAL_SPELL_CONDITION_REVIEW.md](5ETOOLS_FUNCTIONAL_SPELL_COND
 ## Handoff 19A.9l
 
 Ver [5ETOOLS_FUNCTIONAL_MECHANICAL_TABLE_CONTEXT.md](5ETOOLS_FUNCTIONAL_MECHANICAL_TABLE_CONTEXT.md). Fronteira spell access consolidada sem fechamento semântico; consulta determinística de CR/d100 com decisão de edição, sem efeitos. Próxima 19A.10a: expressão bounded de parâmetros de criatura e oracle independente. Gate 19A aberto.
+
+
+## Handoff 19A.12a–b — reconciliação dos contratos referenciais
+
+Ver [5ETOOLS_FUNCTIONAL_REFERENCE_CONTRACT_RECONCILIATION.md](5ETOOLS_FUNCTIONAL_REFERENCE_CONTRACT_RECONCILIATION.md). Consolidar etapas 10–11 sem atribuir fechamento a consultas sintéticas. Corpus anterior 28310 registros/46251 obrigações (unidades distintas); dos 2574 mechanicalReferencePending, 2112 já têm consumidor de revisão delimitado e 462 ainda não têm contrato correspondente (387 creatureConstruction +75 lootTableContract), sujeito à reconciliação física. Próximo: contratos de construção de criatura e tabelas de loot, depois revisão de semântica/escopo dos contratos parciais e decisões privadas. O gate19A continua bloqueado; não avançar bootstrap por porcentagem de cobertura.

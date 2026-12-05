@@ -99,7 +99,7 @@ function createDeckCardSession(plan,manifest,referencePacks){
   const parents=deckIdentity.get(key(c.name.toLowerCase(),c.source.toLowerCase()))||[];
   if(parents.length!==1||parents[0]===coordinate)continue;
   const parent=decks.get(parents[0]),rawParent=deckInputs.get(parents[0]);
-  if(parent.status!=='compositionVerified'||!Array.isArray(rawParent.entries)||rawParent.entries[mod.replace.index]?.type!=='table')continue;
+  if(parent.status!=='compositionVerified'||parent.derivedComposition||!Array.isArray(rawParent.entries)||rawParent.entries[mod.replace.index]?.type!=='table')continue;
   const remaining=new Map();
   for(const s of parent.slots)remaining.set(s.cardCoordinate,(remaining.get(s.cardCoordinate)||0)+s.multiplicity);
   let valid=true;
