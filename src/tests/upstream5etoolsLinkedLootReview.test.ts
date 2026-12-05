@@ -40,7 +40,7 @@ test('requires every table witness and rejects a forged output binding',()=>{
 });
 test('lookup stays scoped to the exact declaration and table with independent edition review',()=>{
  const {plan,manifest,report}=fixture();
- manifest.ledger.push({coordinate:'decl',inputFingerprint:'decl-fp',sourceId:JSON.stringify(['main',null]),status:'sharedSupportPending',outputs:[]});
+ manifest.ledger.push({coordinate:'decl',inputFingerprint:'decl-fp',sourceId:JSON.stringify(['main',null]),ledgerStatus:'sharedSupportPending',status:'sharedSupportPending',outputs:[]});
  const {fingerprint,...body}=report;
  const row=body.records[0],e=row.linkedLootEdges[0];
  const exact={...e,name:'Exact Fixture',itemStatus:'reviewVariantOutputVerified',status:'endpointWitnessesVerified',endpointEvidenceStatus:'exactEndpointWitness',outputs:[{id:'fixture-item',packId:'pack',outputFingerprint:'out-fp',template:'template',base:'base'}]};

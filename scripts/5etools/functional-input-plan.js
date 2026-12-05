@@ -107,6 +107,12 @@ function createPlanAccumulator(draft,scope){
  }
  return {add,finish};
 }
+// The rebuilt plan was just sealed by our accumulator. Rehash only the
+// supplied body; the freshly generated fingerprint already covers all rows.
+function assertSamePlan(rebuilt,plan){
+ const {fingerprint,...body}=plan;
+ assert(digest(body)===fingerprint&&rebuilt.fingerprint===fingerprint,'functionalInputPlanMismatch');
+}
 function buildFunctionalInputPlan(main,homebrew,inventory,draft,selection){
  const {scope,sourceDecisions,homebrewReviews}=verifyInputs(main,homebrew,inventory,draft,selection);
  const accumulator=createPlanAccumulator(draft,scope);
@@ -128,7 +134,7 @@ function buildVerifiedReferencePacks(main,homebrew,inventory,draft,selection,pla
    if(row.descriptor.disposition==='included')yield row;
   }
   const rebuilt=accumulator.finish();
-  assert(digest(rebuilt)===digest(plan),'functionalInputPlanMismatch');
+  assertSamePlan(rebuilt,plan);
   complete=true;
  }
  const packs=require('./functional-reference-pack').buildReferencePacks(plan,inputs(),options);
@@ -139,7 +145,7 @@ function buildVerifiedReferencePacks(main,homebrew,inventory,draft,selection,pla
 // before exposing any value; keep nested payload intact, including _versions.
 function* readSelectedFunctionalInputs(main,homebrew,inventory,draft,selection,plan){
  const rebuilt=buildFunctionalInputPlan(main,homebrew,inventory,draft,selection);
- assert(digest(rebuilt)===digest(plan),'functionalInputPlanMismatch');
+ assertSamePlan(rebuilt,plan);
  const {sourceDecisions,homebrewReviews}=verifyInputs(main,homebrew,inventory,draft,selection);
  let i=0;
  for(const row of enumerate(main,homebrew,inventory,sourceDecisions,homebrewReviews)){

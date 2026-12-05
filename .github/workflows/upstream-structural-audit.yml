@@ -44,9 +44,16 @@ jobs:
         run: |
           if [ "$FULL_UPSTREAM_AUDIT" = true ]; then
             echo 'Full upstream audit (milestone / non-draft PR)' >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$FUNCTIONAL_CORPUS_AUDIT" = true ]; then
+            echo 'Functional corpus audit (pinned snapshots; aggregate evidence only)' >> "$GITHUB_STEP_SUMMARY"
           else
             echo 'Fast fixture audit only — full upstream audit still required before cutover' >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Install validation dependencies
+        run: npm ci
+      - name: Fail fast on TypeScript errors before corpus audit
+        if: env.FUNCTIONAL_CORPUS_AUDIT == 'true'
+        run: npm run typecheck
       - name: Fetch upstream snapshots (no upstream code execution)
         if: env.FULL_UPSTREAM_AUDIT == 'true' || env.FUNCTIONAL_CORPUS_AUDIT == 'true'
         run: |
@@ -71,8 +78,6 @@ jobs:
         if: env.FULL_UPSTREAM_AUDIT == 'true'
         run: |
           node scripts/5etools/audit-summary.js "$RUNNER_TEMP/5etools-main" "$RUNNER_TEMP/5etools-homebrew"
-      - name: Install validation dependencies
-        run: npm ci
       - name: Rehearse expanded functional corpus (aggregate only)
         if: env.FUNCTIONAL_CORPUS_AUDIT == 'true'
         env:

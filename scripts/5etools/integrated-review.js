@@ -21,7 +21,19 @@ const sourceOf=r=>typeof r.entity?.source==='string'&&r.entity.source.trim()?r.e
 const sha=x=>createHash('sha256').update(x).digest('hex');
 function canonical(x){
   if(Array.isArray(x))return x.map(v=>v===undefined?null:canonical(v));
-  if(rec(x))return Object.fromEntries(Object.keys(x).sort().filter(k=>x[k]!==undefined).map(k=>[k,canonical(x[k])]));
+  if(rec(x)){
+    // Preserve the previous Object.fromEntries JSON representation, including
+    // own __proto__ keys and integer-key enumeration. Avoid intermediate
+    // filter/map arrays and entry tuples for every object in the corpus.
+    const result={};
+    for(const k of Object.keys(x).sort()){
+      const v=x[k];
+      if(v===undefined)continue;
+      if(k==='__proto__')Object.defineProperty(result,k,{value:canonical(v),enumerable:true,writable:true,configurable:true});
+      else result[k]=canonical(v);
+    }
+    return result;
+  }
   return x;
 }
 const digest=x=>sha(JSON.stringify(canonical(x)));

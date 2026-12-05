@@ -79,9 +79,15 @@ function verifyPrivateReadback(dir,manifest){
 function main(args){
  assert(args.length===2,'functionalRehearsalArgumentsInvalid');
  const root=path.resolve(__dirname,'../..'),temp=fs.mkdtempSync(path.join(process.env.RUNNER_TEMP||os.tmpdir(),'dnd-functional-rehearsal-'));
- let phase='openSnapshots';
+ let phase='openSnapshots',phaseStart=process.hrtime.bigint(),phaseCpu=process.cpuUsage();
+ const totalStart=phaseStart,totalCpu=phaseCpu;
+ function timing(next){
+  const now=process.hrtime.bigint(),cpu=process.cpuUsage(),usage=process.resourceUsage();
+  console.log(JSON.stringify({metric:'functionalPhaseTiming',phase,next,elapsedMs:Number((now-phaseStart)/1000000n),cpuMs:Math.round((cpu.user-phaseCpu.user+cpu.system-phaseCpu.system)/1000),maxRssKiB:usage.maxRSS}));
+  phaseStart=now;phaseCpu=cpu;
+ }
  const observe=(name,value)=>{
-  phase=name;
+  timing(name);phase=name;
   if(name==='mechanicalRuns')console.log(JSON.stringify({phase,aggregate:summarizeRuns(value)}));
   else console.log(JSON.stringify({phase}));
  };
@@ -539,7 +545,12 @@ function main(args){
  }catch(e){
   console.error(JSON.stringify({phase,error:typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalRehearsalUnexpectedError',complete:false,runtimeEligible:false}));
   process.exitCode=1;
- }finally{fs.rmSync(temp,{recursive:true,force:true});}
+ }finally{
+  timing('cleanup');
+  fs.rmSync(temp,{recursive:true,force:true});
+  const cpu=process.cpuUsage(totalCpu);
+  console.log(JSON.stringify({metric:'functionalTotalTiming',elapsedMs:Number((process.hrtime.bigint()-totalStart)/1000000n),cpuMs:Math.round((cpu.user+cpu.system)/1000),maxRssKiB:process.resourceUsage().maxRSS}));
+ }
 }
 module.exports={summarizeRuns,summarizeLedger,verifyPrivateReadback};
 if(require.main===module)main(process.argv.slice(2));
