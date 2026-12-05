@@ -7,7 +7,7 @@ function fixture(){
  const rows=Object.entries(data).flatMap(([kind,values])=>values.map((v,index)=>({origin:'main',path,kind,index,blob,rootArray:true,disposition:'included',sourceId:JSON.stringify(['main',v.source]),valueFingerprint:digest(v)})));
  const plan=seal({commits,rows});
  const items=data.item.map((v,index)=>({id:'item-'+index,kind:'equipment',provenance:{origin:'5etools',path,index,blob,commit,entityKey:JSON.stringify(['item',v.name.toLowerCase(),v.source.toLowerCase()])}}));
- const records=data.itemGroup.map((v,index)=>({id:'group-'+index,kind:'itemGroup',usage:'mechanicalReferencePending',sourceId:JSON.stringify(['main',v.source]),mechanicallyExecutable:false,content:v,provenance:{origin:'main',path,kind:'itemGroup',index,blob,commit,inputFingerprint:digest(v)}}));
+ const records=data.itemGroup.map((v,index)=>({id:'group-'+index,kind:'itemGroup',usage:'mechanicalReferencePending',sourceId:JSON.stringify(['main',v.source]),activation:'review-required',mechanicallyExecutable:false,content:v,provenance:{origin:'main',path,kind:'itemGroup',index,blob,commit,inputFingerprint:digest(v)}}));
  const ledger=rows.map(r=>({coordinate:JSON.stringify([r.origin,r.path,r.kind,r.index]),sourceId:r.sourceId,inputFingerprint:r.valueFingerprint,status:r.kind==='item'?'convertedReview':'mechanicalReferencePending',outputs:r.kind==='item'?[{id:items[r.index].id,packId:'items',fingerprint:digest(items[r.index])}]:[],...(r.kind==='itemGroup'?{referenceOutput:{id:records[r.index].id,packId:'refs',usage:records[r.index].usage,fingerprint:digest(records[r.index])}}:{})}));
  const manifest=seal({commits,bindings:{inputPlan:plan.fingerprint},ledger,complete:false,runtimeEligible:false});
  return {plan,manifest,packs:[{id:'items',items}],refs:[{id:'refs',records}],main:{commit,files:new Map([[path,blob]]),readJson:()=>data},data};
@@ -29,5 +29,23 @@ test('rejects modified snapshot or canonical output',()=>{
  expect(()=>createItemGroupSession(f.plan,f.manifest,f.packs,f.refs,f.main)).toThrow('functionalItemGroupSnapshotMismatch');
  const g=fixture();g.packs[0].items[0].kind='weapon';
  expect(()=>createItemGroupSession(g.plan,g.manifest,g.packs,g.refs,g.main)).toThrow('functionalItemGroupItemMismatch');
+});
+
+
+test('preserved canonical and isolated Homebrew fallbacks never become item group endpoints',()=>{
+ const f=fixture(),{fingerprint:pf,...pb}=f.plan,{fingerprint:mf,...mb}=f.manifest;
+ const binding=(path:string,extra={})=>({path,blob:'brew-blob',classification:'homebrew',rulesEra:'2014',activation:'review-required',distribution:'blocked',...extra});
+ const values=[{name:'Missing',source:'FIX'},{name:'Isolated',source:'FIX',items:['Beta|FIX']}];
+ const descriptors=values.map((value,index)=>({origin:'homebrew',path:'brew-'+index+'.json',kind:index?'itemGroup':'item',index:0,blob:'brew-blob',rootArray:true,attribution:'explicitRecord',lane:index?'unscannedEntity':'resolverEntity',disposition:'included',sourceId:JSON.stringify(['homebrew','FIX']),valueFingerprint:digest(value),homebrewReview:binding('brew-'+index+'.json',index?{identityBasis:'isolatedPhysicalDeclaration'}:{})}));
+ const plan=seal({...pb,rows:[...pb.rows,...descriptors]});
+ const records=descriptors.map((r,index)=>({id:'fallback-'+index,kind:r.kind,usage:'mechanicalReferencePending',sourceId:r.sourceId,activation:'review-required',mechanicallyExecutable:false,content:values[index],provenance:{origin:r.origin,path:r.path,kind:r.kind,index:r.index,blob:r.blob,commit:plan.commits.homebrew,inputFingerprint:r.valueFingerprint,homebrewReview:r.homebrewReview,...(index?{physicalConversionFallback:true,isolatedIdentityReview:true}:{canonicalConversionFallback:true})}}));
+ const ledger=descriptors.map((r,i)=>({coordinate:JSON.stringify([r.origin,r.path,r.kind,r.index]),sourceId:r.sourceId,inputFingerprint:r.valueFingerprint,status:'homebrewPending',outputs:[],referenceOutput:{id:records[i].id,packId:'fallback-pack',usage:records[i].usage,fingerprint:digest(records[i])}}));
+ const body={...mb,bindings:{inputPlan:plan.fingerprint},canonicalFallback:'inputBound',physicalFallback:'inputBound',ledger:[...mb.ledger,...ledger]};
+ const refs=[...f.refs,{id:'fallback-pack',records}];
+ const result=createItemGroupSession(plan,seal(body),f.packs,refs,f.main);
+ expect(result.prepared.summary).toMatchObject({preservedFallbacks:2,groups:2,boundDeclarations:4,pendingDeclarations:1});
+ expect(result.prepared.groups[0].members[2].status).toBe('endpointPending');
+ expect(()=>createItemGroupSession(plan,seal({...body,canonicalFallback:undefined}),f.packs,refs,f.main)).toThrow('functionalItemGroupFallbackMismatch');
+ expect(()=>createItemGroupSession(plan,seal(body),f.packs,f.refs,f.main)).toThrow('functionalItemGroupCoverageMismatch');
 });
 export {};

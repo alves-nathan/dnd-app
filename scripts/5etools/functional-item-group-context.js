@@ -16,7 +16,8 @@ function createItemGroupSession(plan,manifest,packs,referencePacks,main){
  assert(digest(pb)===pf&&digest(mb)===mf&&manifest.bindings.inputPlan===pf&&digest(manifest.commits)===digest(plan.commits)&&manifest.runtimeEligible===false&&manifest.complete===false&&main?.commit===plan.commits.main,'functionalItemGroupBindingMismatch');
  const rows=new Map(plan.rows.filter(r=>kinds.has(r.kind)).map(r=>[coord(r),r])),ledger=new Map(manifest.ledger.filter(l=>rows.has(l.coordinate)).map(l=>[l.coordinate,l]));
  assert(ledger.size===rows.size,'functionalItemGroupLedgerMismatch');
- const raw=new Map(),names=new Map(),json=new Map(),outputs=new Map(),refs=new Map(),groups=new Map();
+ const raw=new Map(),names=new Map(),json=new Map(),outputs=new Map(),refs=new Map(),groups=new Map(),fallbacks=new Set();
+ const route=require('./functional-homebrew-physical-route');
  const push=(map,k,v)=>{const list=map.get(k)||[];list.push(v);map.set(k,list);};
  for(const [k,r] of rows){
   const l=ledger.get(k);
@@ -42,10 +43,23 @@ function createItemGroupSession(plan,manifest,packs,referencePacks,main){
  for(const pack of referencePacks)for(const ref of pack.records){
   if(!kinds.has(ref.kind)||ref.usage!=='mechanicalReferencePending')continue;
   const k=coord(ref.provenance),r=rows.get(k),l=ledger.get(k),o=l?.referenceOutput;
-  assert(r&&r.disposition==='included'&&l.status==='mechanicalReferencePending'&&o?.id===ref.id&&o.packId===pack.id&&o.fingerprint===digest(ref)&&ref.provenance.inputFingerprint===r.valueFingerprint&&digest(ref.content)===r.valueFingerprint&&ref.sourceId===r.sourceId&&ref.mechanicallyExecutable===false&&!refs.has(k),'functionalItemGroupReferenceMismatch');
+  const p=ref.provenance;
+  assert(r&&r.kind===ref.kind&&r.disposition==='included'&&l&&!l.outputs.length&&o?.id===ref.id&&o.packId===pack.id&&o.usage===ref.usage&&o.fingerprint===digest(ref)&&p.commit===plan.commits[r.origin]&&p.blob===r.blob&&p.inputFingerprint===r.valueFingerprint&&digest(ref.content)===r.valueFingerprint&&ref.sourceId===r.sourceId&&ref.activation==='review-required'&&ref.mechanicallyExecutable===false&&!refs.has(k)&&!fallbacks.has(k),'functionalItemGroupReferenceMismatch');
+  // A preserved Homebrew fallback has mechanical reference usage but is
+  // deliberately still homebrewPending in the ledger. Validate its exact
+  // authorized route; never index it as a selectable member endpoint.
+  const canonical=p.canonicalConversionFallback===true,physical=p.physicalConversionFallback===true,isolated=p.isolatedIdentityReview===true;
+  if(l.status==='homebrewPending'){
+   const canonicalValid=canonical&&!physical&&!isolated&&manifest.canonicalFallback==='inputBound'&&route.isReviewedCanonicalRoot(r);
+   const physicalValid=physical&&!canonical&&manifest.physicalFallback==='inputBound'&&(isolated?route.isIsolatedPhysicalRoot(r):route.isRecoveredCanonicalRoot(r));
+   assert((canonicalValid||physicalValid)&&digest(p.homebrewReview)===digest(r.homebrewReview),'functionalItemGroupFallbackMismatch');
+   fallbacks.add(k);continue;
+  }
+  assert(l.status==='mechanicalReferencePending'&&!canonical&&!physical&&!isolated,'functionalItemGroupReferenceMismatch');
   refs.set(k,{type:'reference',id:ref.id,kind:ref.kind,fingerprint:o.fingerprint});
  }
- const summary={groups:0,readyGroups:0,pendingGroups:0,unsupportedGroups:0,declarations:0,boundDeclarations:0,pendingDeclarations:0,defaultDeclarations:0,canonicalEndpoints:0,referenceEndpoints:0,byStatus:{},semanticClosureEstablished:0,runtimeEligible:false};
+ for(const [k,l] of ledger)if(l.referenceOutput?.usage==='mechanicalReferencePending')assert(refs.has(k)||fallbacks.has(k),'functionalItemGroupCoverageMismatch');
+ const summary={preservedFallbacks: fallbacks.size,groups:0,readyGroups:0,pendingGroups:0,unsupportedGroups:0,declarations:0,boundDeclarations:0,pendingDeclarations:0,defaultDeclarations:0,canonicalEndpoints:0,referenceEndpoints:0,byStatus:{},semanticClosureEstablished:0,runtimeEligible:false};
  for(const [k,r] of rows){
   if(r.kind!=='itemGroup'||ledger.get(k).status!=='mechanicalReferencePending')continue;
   const ref=refs.get(k);assert(ref,'functionalItemGroupCoverageMismatch');
