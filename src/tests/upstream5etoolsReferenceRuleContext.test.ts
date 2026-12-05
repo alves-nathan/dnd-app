@@ -40,4 +40,23 @@ test('hazard and vehicle projections separate finite numeric facts from complex 
  expect(status[1].path).toBe('/entries/0/entries/0@0');
  expect(projectFields('vehicleUpgrade',{upgradeType:['SHP:H','unknown'],entries:['text']},()=>({})).map((x:any)=>x.status)).toEqual(['literalVerified','fieldPending','fieldPending']);
 });
+
+
+test('remaining reference families retain literal facts and never evaluate expressions',()=>{
+ const vehicle=projectFields('vehicle',{vehicleType:'SHIP',weapon:[{name:'Ballista',ac:15,hp:50,crew:2,action:{number:1},entries:['text']}]},()=>({}));
+ expect(vehicle.find((x:any)=>x.path==='/weapon/0/crew').projection.value).toBe(2);
+ expect(vehicle.find((x:any)=>x.path==='/weapon/0/action').status).toBe('fieldPending');
+ const psionic=projectFields('psionic',{type:'D',order:'Awakened',modes:[{name:'Mode',cost:{min:1,max:7},concentration:{duration:1,unit:'hr'},submodes:[{name:'Child',cost:{min:3,max:2}}]}]},()=>({}));
+ expect(psionic.find((x:any)=>x.path==='/modes/0/cost').status).toBe('literalVerified');
+ expect(psionic.find((x:any)=>x.path==='/modes/0/submodes/0/cost').status).toBe('fieldPending');
+ const table=[{min:1,max:2,result:'A'},{min:3,max:6,result:'B'}];
+ const encounter=projectFields('encounter',{tables:[{diceExpression:'d6',table},{diceExpression:'d6',table:[...table,{min:3,max:3,result:'overlap'}]},{diceExpression:'d4+d4',table}]},()=>({}));
+ expect(encounter.find((x:any)=>x.path==='/tables/0/table').projection.intervals).toMatchObject({sides:6,coverage:'completeDisjoint',randomRollAuthorized:false});
+ expect(encounter.find((x:any)=>x.path==='/tables/1/table').status).toBe('fieldPending');
+ expect(encounter.find((x:any)=>x.path==='/tables/2/table').status).toBe('fieldPending');
+ const template=projectFields('itemEntry',{entriesTemplate:['{{item.resist}} {{getFullImmRes item.resist}}']},()=>({}));
+ expect(template.map((x:any)=>x.status)).toEqual(['fieldPending','literalVerified','fieldPending']);
+ expect(template[1].projection.interpolationAuthorized).toBe(false);
+ expect(projectFields('object',{objectType:'GEN',hp:{special:'variable'},ac:12},()=>({})).map((x:any)=>x.status)).toEqual(['literalVerified','literalVerified','fieldPending']);
+});
 export {};

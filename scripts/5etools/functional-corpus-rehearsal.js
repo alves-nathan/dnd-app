@@ -635,7 +635,7 @@ function main(args){
   }
   assert(rewardSpellRehearsal.matched===rewardPrepared.summary.explicitDirect&&rewardSpellRehearsal.pending+rewardSpellRehearsal.matched===rewardPrepared.summary.declarations,'functionalRewardSpellRehearsalMismatch');
   const referenceRuleSession=verified.referenceRuleSession,rulePrepared=referenceRuleSession.prepared,referenceRuleRehearsal={...rulePrepared.summary,matched:0,pending:0,declined:0,syntheticOnly:true};
-  const ruleData={'data/cultsboons.json':main.readJson('data/cultsboons.json'),'data/bastions.json':main.readJson('data/bastions.json'),'data/actions.json':main.readJson('data/actions.json'),'data/conditionsdiseases.json':main.readJson('data/conditionsdiseases.json'),'data/trapshazards.json':main.readJson('data/trapshazards.json'),'data/vehicles.json':main.readJson('data/vehicles.json')};
+  const ruleData={'data/cultsboons.json':main.readJson('data/cultsboons.json'),'data/bastions.json':main.readJson('data/bastions.json'),'data/actions.json':main.readJson('data/actions.json'),'data/conditionsdiseases.json':main.readJson('data/conditionsdiseases.json'),'data/trapshazards.json':main.readJson('data/trapshazards.json'),'data/vehicles.json':main.readJson('data/vehicles.json'),'data/objects.json':main.readJson('data/objects.json'),'data/psionics.json':main.readJson('data/psionics.json'),'data/charcreationoptions.json':main.readJson('data/charcreationoptions.json'),'data/encounters.json':main.readJson('data/encounters.json'),'data/items-base.json':main.readJson('data/items-base.json')};
   for(const owner of rulePrepared.owners.filter(o=>o.status==='fieldsObserved')){
    const [,path,kind,index]=JSON.parse(owner.coordinate),raw=ruleData[path][kind][index];
    assert(digest(raw)===owner.inputFingerprint,'functionalReferenceRuleRehearsalMismatch');
@@ -648,7 +648,7 @@ function main(args){
      // Independent balanced-brace scan of the literal tag; no renderer.
      let depth=0,end=start;
      for(;end<entry.length;end++){if(entry[end]==='{')depth++;else if(entry[end]==='}'&&--depth===0){end++;break;}}
-     assert(entry.slice(start,start+2)==='{@'&&end>start&&depth===0,'functionalReferenceRuleRehearsalMismatch');
+     assert(['{@','{{'].includes(entry.slice(start,start+2))&&end>start&&depth===0,'functionalReferenceRuleRehearsalMismatch');
      value=entry.slice(start,end);
     }else value=resolvePointer(f.path)??null;
     assert(digest(value)===f.rawFingerprint,'functionalReferenceRuleRehearsalMismatch');
@@ -658,6 +658,11 @@ function main(args){
     if(['literalVerified','identityVerified'].includes(f.status)){
      assert(result.status==='contextSatisfied'&&result.writeAuthorized===false&&result.grantAuthorized===false&&result.eligibilityAuthorized===false&&referenceRuleSession.evaluate(request).reason==='editionReviewPending'&&referenceRuleSession.evaluate({...request,review:{...review,compatible:false}}).reason==='editionDeclined','functionalReferenceRuleRehearsalMismatch');
      if(f.status==='literalVerified')assert(digest(result.result.projection.value)===digest(value),'functionalReferenceRuleRehearsalMismatch');
+     if(f.projection?.intervals){
+      const sides=f.projection.intervals.sides,table=resolvePointer(f.path.slice(0,-6));
+      assert(Number(table.diceExpression.replace(/^(?:1)?d/,''))===sides&&f.projection.intervals.randomRollAuthorized===false,'functionalReferenceRuleIntervalMismatch');
+      for(let n=1;n<=sides;n++)assert(value.filter(row=>row.min<=n&&row.max>=n).length===1,'functionalReferenceRuleIntervalMismatch');
+     }
      referenceRuleRehearsal.matched++;referenceRuleRehearsal.declined++;
     }else{assert(result.reason==='fieldEvidencePending','functionalReferenceRuleRehearsalMismatch');referenceRuleRehearsal.pending++;}
    }

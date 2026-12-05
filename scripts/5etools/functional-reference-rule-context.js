@@ -12,10 +12,13 @@ const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const rec=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const text=v=>typeof v==='string'&&v.trim().length>0;
 const integer=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000;
-const paths={cult:'data/cultsboons.json',boon:'data/cultsboons.json',facility:'data/bastions.json',action:'data/actions.json',status:'data/conditionsdiseases.json',disease:'data/conditionsdiseases.json',trap:'data/trapshazards.json',hazard:'data/trapshazards.json',vehicle:'data/vehicles.json',vehicleUpgrade:'data/vehicles.json'};
+const paths={cult:'data/cultsboons.json',boon:'data/cultsboons.json',facility:'data/bastions.json',action:'data/actions.json',status:'data/conditionsdiseases.json',disease:'data/conditionsdiseases.json',trap:'data/trapshazards.json',hazard:'data/trapshazards.json',vehicle:'data/vehicles.json',vehicleUpgrade:'data/vehicles.json',object:'data/objects.json',psionic:'data/psionics.json',charoption:'data/charcreationoptions.json',encounter:'data/encounters.json',itemEntry:'data/items-base.json',itemTypeAdditionalEntries:'data/items-base.json'};
+const physicalCollections=new Set(['vehicleUpgrade','encounter','itemEntry','itemTypeAdditionalEntries']);
 const spaces=['cramped','roomy','vast'],orders=['empower','craft','research','trade','recruit','harvest'];
 function projectFields(kind,v,resolve){
  const fields=[];
+ const ptr=k=>String(k).replace(/~/g,'~0').replace(/\//g,'~1');
+ const size=x=>['T','S','M','L','H','G'].includes(x);
  const number=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1e12;
  const flatNumbers=(x,keys)=>rec(x)&&Object.keys(x).length>0&&Object.keys(x).every(k=>keys.includes(k)&&number(x[k]));
  const add=(path,raw,status,projection)=>fields.push({path,rawFingerprint:digest(raw),status,...(projection?{projection}:{}),mechanicalEffectAuthorized:false});
@@ -70,7 +73,6 @@ function projectFields(kind,v,resolve){
  }else if(kind==='vehicle'){
   literal('/vehicleType',v.vehicleType,['OBJECT','SHIP','SPELLJAMMER','INFWAR','ELEMENTAL_AIRSHIP','CREATURE'].includes(v.vehicleType));
   list('/terrain',v.terrain,x=>['sea','air','space','land'].includes(x));
-  const size=x=>['T','S','M','L','H','G'].includes(x);
   if(Array.isArray(v.size))list('/size',v.size,size);else if(v.size!==undefined)literal('/size',v.size,size(v.size));
   for(const k of ['capCrew','capPassenger','capCreature','capCargo','cost','weight','ac','hp','str','dex','con','int','wis','cha'])if(v[k]!==undefined)literal('/'+k,v[k],number(v[k])&&(!['capCrew','capPassenger','capCreature','ac','hp','str','dex','con','int','wis','cha'].includes(k)||Number.isSafeInteger(v[k]))&&(!['str','dex','con','int','wis','cha'].includes(k)||v[k]<=30));
   for(const k of ['speed','pace'])if(v[k]!==undefined)literal('/'+k,v[k],number(v[k])||flatNumbers(v[k],['walk','fly','swim','climb','burrow']));
@@ -78,9 +80,92 @@ function projectFields(kind,v,resolve){
    if(!rec(v.hull))add('/hull',v.hull,'fieldPending');
    else for(const [k,x] of Object.entries(v.hull))literal('/hull/'+k.replace(/~/g,'~0').replace(/\//g,'~1'),x,['ac','hp','dt'].includes(k)&&Number.isSafeInteger(x)&&number(x));
   }
-  for(const k of ['immune','conditionImmune','dimensions','actionThresholds','capCrewNote','entries','control','movement','weapon','action','station','actionStation','reaction','trait','type'])if(v[k]!==undefined)add('/'+k,v[k],'fieldPending');
+  for(const k of ['control','movement','weapon','station']){
+   if(v[k]===undefined)continue;
+   if(!Array.isArray(v[k])||!v[k].length){add('/'+k,v[k],'fieldPending');continue;}
+   v[k].forEach((component,i)=>{
+    const path='/'+k+'/'+i;
+    if(!rec(component)||!text(component.name)){add(path,component,'fieldPending');return;}
+    for(const [field,x] of Object.entries(component)){
+     const at=path+'/'+ptr(field);
+     if(field==='name')literal(at,x,text(x));
+     else if(['ac','hp','dt','crew','count'].includes(field))literal(at,x,Number.isSafeInteger(x)&&number(x));
+     else if(field==='size')literal(at,x,size(x));
+     else add(at,x,'fieldPending');
+    }
+   });
+  }
+  for(const k of ['immune','conditionImmune','dimensions','actionThresholds','capCrewNote','entries','action','actionStation','reaction','trait','type'])if(v[k]!==undefined)add('/'+k,v[k],'fieldPending');
  }else if(kind==='vehicleUpgrade'){
   list('/upgradeType',v.upgradeType,x=>['IWM:W','SHP:W','SHP:O','IWM:A','SHP:H','SHP:M','SHP:F','IWM:G'].includes(x));
+  if(v.entries!==undefined)add('/entries',v.entries,'fieldPending');
+ }else if(kind==='object'){
+  literal('/objectType',v.objectType,['U','SW','GEN'].includes(v.objectType));
+  list('/size',v.size,size);
+  for(const k of ['ac','hp','str','dex','con','int','wis','cha'])if(v[k]!==undefined)literal('/'+k,v[k],Number.isSafeInteger(v[k])&&number(v[k])&&(!['str','dex','con','int','wis','cha'].includes(k)||v[k]<=30));
+  if(v.speed!==undefined)literal('/speed',v.speed,number(v.speed)||flatNumbers(v.speed,['walk','fly','swim','climb','burrow']));
+  for(const k of ['entries','actionEntries','immune','conditionImmune','resist','vulnerable','senses','isNpc'])if(v[k]!==undefined)add('/'+k,v[k],'fieldPending');
+ }else if(kind==='psionic'){
+  literal('/type',v.type,['D','T'].includes(v.type));
+  if(v.order!==undefined)literal('/order',v.order,['Immortal','Awakened','Avatar','Wu Jen','Nomad'].includes(v.order));
+  for(const k of ['focus','entries'])if(v[k]!==undefined)add('/'+k,v[k],'fieldPending');
+  function modes(value,path,depth){
+   if(value===undefined)return;
+   if(!Array.isArray(value)||!value.length||depth>1){add(path,value,'fieldPending');return;}
+   value.forEach((mode,i)=>{
+    const at=path+'/'+i;
+    if(!rec(mode)||!text(mode.name)){add(at,mode,'fieldPending');return;}
+    for(const [k,x] of Object.entries(mode)){
+     const p=at+'/'+ptr(k);
+     if(k==='name')literal(p,x,text(x));
+     else if(k==='cost')literal(p,x,rec(x)&&Object.keys(x).length===2&&integer(x.min)&&integer(x.max)&&x.min>=1&&x.max<=7&&x.min<=x.max);
+     else if(k==='concentration')literal(p,x,rec(x)&&Object.keys(x).length===2&&integer(x.duration)&&x.duration>0&&['hr','min','rnd'].includes(x.unit));
+     else if(k==='submodes')modes(x,p,depth+1);
+     else add(p,x,'fieldPending');
+    }
+   });
+  }
+  modes(v.modes,'/modes',0);
+ }else if(kind==='charoption'){
+  list('/optionType',v.optionType,x=>['CS','SG','RF:B','DG'].includes(x));
+  for(const k of ['prerequisite','entries','reprintedAs'])if(v[k]!==undefined)add('/'+k,v[k],'fieldPending');
+ }else if(kind==='encounter'){
+  if(!Array.isArray(v.tables)||!v.tables.length)add('/tables',v.tables??null,'fieldPending');
+  else v.tables.forEach((table,i)=>{
+   const at='/tables/'+i;
+   if(!rec(table)){add(at,table,'fieldPending');return;}
+   const dice=typeof table.diceExpression==='string'?/^(?:1)?d([1-9]\d{0,2})$/.exec(table.diceExpression):null;
+   const sides=dice?Number(dice[1]):0;
+   if(table.diceExpression!==undefined)literal(at+'/diceExpression',table.diceExpression,!!dice);
+   for(const k of ['minlvl','maxlvl'])if(table[k]!==undefined)literal(at+'/'+k,table[k],integer(table[k])&&table[k]>=1&&table[k]<=20);
+   if(Array.isArray(table.table)&&table.table.length){
+    const seen=new Set();let valid=!!dice&&sides<=1000;
+    for(const row of table.table){
+     if(!rec(row)||!Number.isSafeInteger(row.min)||!Number.isSafeInteger(row.max)||row.min<1||row.max<row.min||row.max>sides||!text(row.result)){valid=false;continue;}
+     for(let n=row.min;n<=row.max;n++){if(seen.has(n))valid=false;seen.add(n);}
+    }
+    valid=valid&&seen.size===sides;
+    add(at+'/table',table.table,valid?'literalVerified':'fieldPending',valid?{value:clone(table.table),intervals:{sides,coverage:'completeDisjoint',randomRollAuthorized:false}}:undefined);
+   }else if(table.table!==undefined)add(at+'/table',table.table,'fieldPending');
+   for(const [k,x] of Object.entries(table))if(!['diceExpression','minlvl','maxlvl','table'].includes(k))add(at+'/'+ptr(k),x,'fieldPending');
+  });
+ }else if(kind==='itemEntry'){
+  if(v.entriesTemplate!==undefined){
+   add('/entriesTemplate',v.entriesTemplate,'fieldPending');
+   function walk(x,path,depth){
+    if(depth>32)return;
+    if(Array.isArray(x)){x.forEach((y,i)=>walk(y,path+'/'+i,depth+1));return;}
+    if(rec(x)){for(const [k,y] of Object.entries(x))walk(y,path+'/'+ptr(k),depth+1);return;}
+    if(typeof x!=='string')return;
+    for(const m of x.matchAll(/\{\{([^{}]+)\}\}/g)){
+     const token=m[1],known=['item.detail1','item.detail2','item.resist'].includes(token);
+     add(path+'@'+m.index,m[0],known?'literalVerified':'fieldPending',known?{value:m[0],templateToken:token,interpolationAuthorized:false}:undefined);
+    }
+   }
+   walk(v.entriesTemplate,'/entriesTemplate',0);
+  }
+ }else if(kind==='itemTypeAdditionalEntries'){
+  if(v.appliesTo!==undefined)literal('/appliesTo',v.appliesTo,typeof v.appliesTo==='string'&&/^[A-Z][A-Z0-9:]*\|[A-Za-z0-9]+$/.test(v.appliesTo));
   if(v.entries!==undefined)add('/entries',v.entries,'fieldPending');
  }else{
   literal('/type',v.type,text(v.type));
@@ -99,7 +184,7 @@ function projectFields(kind,v,resolve){
   for(const key of ['abilityEntry','goal','cultists'])if(v[key]!==undefined)add('/'+key,v[key],'fieldPending');
  }
  // Publication relationships remain evidence only, separate from identity.
- if(['status','disease','trap','hazard','vehicle','vehicleUpgrade'].includes(kind)&&v.reprintedAs!==undefined)add('/reprintedAs',v.reprintedAs,'fieldPending');
+ if(['status','disease','trap','hazard','vehicle','vehicleUpgrade','object'].includes(kind)&&v.reprintedAs!==undefined)add('/reprintedAs',v.reprintedAs,'fieldPending');
  return fields;
 }
 function buildReferenceRuleContext(plan,manifest,index,referenceEndpoints,referencePacks){
@@ -112,9 +197,9 @@ function buildReferenceRuleContext(plan,manifest,index,referenceEndpoints,refere
   if(l?.status!=='mechanicalReferencePending')continue; // verified fallback stays outside contract
   assert(r&&r.disposition==='included'&&o?.id===ref.id&&o.packId===pack.id&&o.fingerprint===digest(ref)&&r.valueFingerprint===digest(ref.content)&&!owners.has(ref.id),'functionalReferenceRuleOwnerMismatch');
   const ep=endpoints.get(ref.id),v=ref.content;
-  // vehicleUpgrade is a physically preserved extra mechanical collection,
-  // not a resolver root. Require its exact sealed row/provenance instead.
-  const physicalUpgrade=r.kind==='vehicleUpgrade'&&r.rootArray===true&&r.lane==='otherCollection'&&ref.provenance.kind===r.kind&&ref.provenance.commit===plan.commits?.main&&ref.provenance.blob===r.blob&&ref.provenance.inputFingerprint===r.valueFingerprint&&ref.sourceId===r.sourceId&&ref.activation==='review-required'&&ref.mechanicallyExecutable===false;
+  // Explicit Main extra mechanical collections may not be resolver roots.
+  // Require their exact sealed physical row and provenance instead.
+  const physicalUpgrade=physicalCollections.has(r.kind)&&r.rootArray===true&&r.lane==='otherCollection'&&ref.provenance.kind===r.kind&&ref.provenance.commit===plan.commits?.main&&ref.provenance.blob===r.blob&&ref.provenance.inputFingerprint===r.valueFingerprint&&ref.sourceId===r.sourceId&&ref.activation==='review-required'&&ref.mechanicallyExecutable===false;
   const supported=r.origin==='main'&&r.path===paths[r.kind]&&((ep&&coord(ep)===k)||physicalUpgrade)&&rec(v)&&!['_copy','_versions','_mod','_templates'].some(x=>Object.hasOwn(v,x));
   const adapter={id:ref.id,provenance:{origin:'5etools'},source:{rulesEra:'unknown'}};
   const values=supported?projectFields(ref.kind,v,(tag,parts)=>resolveUid(adapter,index,tag,parts,{allowDisplay:true})):[],ownerFields=[];

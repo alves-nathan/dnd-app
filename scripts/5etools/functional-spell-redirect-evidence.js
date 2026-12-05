@@ -52,7 +52,8 @@ function buildSpellRedirectEvidence(plan,manifest,snapshot,roots,items,typed,edg
   records.push(record);
   if(status==='qualifiedRedirectVerified'){summary.redirectsVerified++;verified.set(from,record);}else summary.redirectsPending++;
  }
- const references=[],byOwnerTarget=new Map();
+ const references=[],byOwnerTarget=new Map(),redirectFingerprints=new WeakMap();
+ function cachedRedirectFingerprint(r){let fp=redirectFingerprints.get(r);if(!fp){fp=digest(r);redirectFingerprints.set(r,fp);}return fp;}
  for(const e of edges){
   if(e.family!=='structuredSpell'||e.relation!=='additionalSpell'||typeof e.raw!=='string'||itemById.get(e.fromId)?.provenance?.origin!=='5etools')continue;
   const parsed=parseUid('spell',e.raw.split('|'),{spellQualifier:true});
@@ -62,7 +63,7 @@ function buildSpellRedirectEvidence(plan,manifest,snapshot,roots,items,typed,edg
   summary.structuredReferences++;
   const status=e.targetId===r.source.itemId&&['resolvedIdentity','defaultIdentityCandidate'].includes(e.status)?'redirectWitnessBound':'sourceReferencePending';
   bump(summary.byReferenceStatus,status);
-  const record={ownerId:e.fromId,path:e.path,rawFingerprint:digest(e.raw),context:e.context,sourceReferenceStatus:e.status,redirectFingerprint:digest(r),sourceId:r.source.itemId,targetId:r.target.itemId,status,...(parsed.qualifier?{qualifier:parsed.qualifier}:{}),effectiveRedirect:'notEstablished',runtimeEligible:false};
+  const record={ownerId:e.fromId,path:e.path,rawFingerprint:digest(e.raw),context:e.context,sourceReferenceStatus:e.status,redirectFingerprint:cachedRedirectFingerprint(r),sourceId:r.source.itemId,targetId:r.target.itemId,status,...(parsed.qualifier?{qualifier:parsed.qualifier}:{}),effectiveRedirect:'notEstablished',runtimeEligible:false};
   references.push(record);
   if(status==='redirectWitnessBound')push(byOwnerTarget,JSON.stringify([e.fromId,r.target.itemId]),record);
  }
