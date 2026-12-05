@@ -535,7 +535,7 @@ function main(args){
   const contractWorkQueue=require('./functional-contract-work-queue').buildContractWorkQueue(plan,manifest);
   assert(contractWorkQueue.summary.physicalRows===manifest.counts.partialReview+manifest.counts.mechanicalReferencePending&&contractWorkQueue.summary.semanticClosureEstablished===0,'functionalContractWorkRehearsalMismatch');
   const deckSession=verified.deckCardSession,deckPrepared=deckSession.prepared;
-  const rawDeckData=main.readJson('data/decks.json'),deckCardRehearsal={...deckPrepared.summary,matched:0,editionPending:0,declined:0,syntheticOnly:true};
+  const rawDeckData=main.readJson('data/decks.json'),deckCardRehearsal={...deckPrepared.summary,matched:0,editionPending:0,declined:0,compositionPending:0,compositionDeclined:0,syntheticOnly:true};
   for(const deck of deckPrepared.decks.filter(d=>d.status==='compositionVerified')){
    const rawDeck=rawDeckData.deck[JSON.parse(deck.coordinate)[3]];
    assert(rawDeck.cards.length===deck.slots.length,'functionalDeckCardRehearsalMismatch');
@@ -543,10 +543,22 @@ function main(args){
     const rawDeclaration=rawDeck.cards[slot.ordinal],uid=typeof rawDeclaration==='string'?rawDeclaration:rawDeclaration.uid;
     const multiplicity=typeof rawDeclaration==='string'?1:rawDeclaration.count??1;
     const rawCard=rawDeckData.card[JSON.parse(slot.cardCoordinate)[3]];
-    assert(uid.toLowerCase()===[rawCard.name,rawCard.set,rawCard.source].join('|').toLowerCase()&&multiplicity===slot.multiplicity,'functionalDeckCardRehearsalMismatch');
+    const parts=uid.split('|'),qualifiedUid=parts.length===2?uid+'|DMG':uid;
+    assert(qualifiedUid.toLowerCase()===[rawCard.name,rawCard.set,rawCard.source].join('|').toLowerCase()&&multiplicity===slot.multiplicity,'functionalDeckCardRehearsalMismatch');
+    if(rawDeck._copy){
+     const parent=rawDeckData.deck.find(d=>d.name===rawDeck._copy.name&&d.source===rawDeck._copy.source);
+     const normalize=x=>{const u=typeof x==='string'?x:x.uid;return (u.split('|').length===2?u+'|DMG':u).toLowerCase();};
+     assert(parent&&parent.cards.some(x=>normalize(x)===qualifiedUid.toLowerCase())&&deck.derivedComposition?.scope==='explicitChildMembershipOnly','functionalDeckCardRehearsalMismatch');
+    }
     const request={schemaVersion:'dnd-upstream-deck-card-request.v1',contextFingerprint:deckPrepared.fingerprint,coordinate:deck.coordinate,rulesEra:'2014',ordinal:slot.ordinal,copyIndex:multiplicity-1};
     const review={deckFingerprint:deck.fingerprint,rulesEra:'2014',compatible:true,reviewer:'disposable-ci-fixture',reason:'synthetic deck composition',ruleReference:'fixture-only'};
-    const matched=deckSession.evaluate({...request,editionReview:review});
+    const needsComposition=!!(deck.defaultPolicyFingerprint||deck.derivedComposition);
+    const composition={...review,scope:'explicitCompositionOnly'};
+    const matched=deckSession.evaluate({...request,editionReview:review,...(needsComposition?{compositionReview:composition}:{})});
+    if(needsComposition){
+     assert(deckSession.evaluate({...request,editionReview:review}).reason==='compositionReviewPending'&&deckSession.evaluate({...request,editionReview:review,compositionReview:{...composition,compatible:false}}).reason==='compositionDeclined','functionalDeckCardRehearsalMismatch');
+     deckCardRehearsal.compositionPending++;deckCardRehearsal.compositionDeclined++;
+    }
     assert(matched.status==='contextSatisfied'&&digest(matched.result.value)===digest(rawCard)&&matched.result.multiplicity===multiplicity&&matched.result.replacement===(typeof rawDeclaration==='string'?null:rawDeclaration.replacement??null)&&matched.writeAuthorized===false&&matched.mechanicalEffectAuthorized===false,'functionalDeckCardRehearsalMismatch');
     assert(deckSession.evaluate(request).reason==='editionReviewPending'&&deckSession.evaluate({...request,editionReview:{...review,compatible:false}}).reason==='editionDeclined','functionalDeckCardRehearsalMismatch');
     deckCardRehearsal.matched++;deckCardRehearsal.editionPending++;deckCardRehearsal.declined++;
