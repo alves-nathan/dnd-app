@@ -103,6 +103,9 @@ function buildOptionalFeatureOwnerEvidence(items,rows,referencePacks=[]){
 // Only invoked after reference pack validation in assembly/readback; also
 // rebind raw metadata and all selected target roots to the plan here.
 function createCrossFileOwnerLookup(items,rows,referencePacks){
+ // Local-only conversion calls have no private metadata; avoid scanning the
+ // entire plan and requalifying every optional feature for a disabled lane.
+ if(!referencePacks.some(p=>p.records.some(r=>r.provenance?.origin==='homebrew'&&r.provenance.kind==='_meta'&&r.usage==='auxiliaryPending')))return ()=>null;
  const metadata=new Map(),roots=new Map(),outputs=new Map(),mainCodes=new Set(),cache=new Map();
  const norm=v=>typeof v==='string'?v.trim().toLowerCase():'';
  for(const row of rows.values()){
