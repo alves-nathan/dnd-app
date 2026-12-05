@@ -38,4 +38,33 @@ test('requires every table witness and rejects a forged output binding',()=>{
  expect(()=>applyLinkedLootReview(plan,manifest,incomplete,{...decisionsTemplate,decisions:decisionsTemplate.decisions.map((d:any)=>({...d,disposition:'acceptLocalLookupWitness',reviewer:'fixture',reason:'fixture'}))})).toThrow('functionalLinkedLootReviewDispositionInvalid');
  expect(()=>prepareLinkedLootReview(plan,{...manifest,ledger:manifest.ledger.map(l=>l.coordinate==='template'?{...l,outputs:[]}:l)},report)).toThrow('functionalLinkedLootReviewWitnessMismatch');
 });
+test('lookup stays scoped to the exact declaration and table with independent edition review',()=>{
+ const {plan,manifest,report}=fixture();
+ manifest.ledger.push({coordinate:'decl',inputFingerprint:'decl-fp',sourceId:JSON.stringify(['main',null]),status:'sharedSupportPending',outputs:[]});
+ const {fingerprint,...body}=report;
+ const row=body.records[0],e=row.linkedLootEdges[0];
+ const exact={...e,name:'Exact Fixture',itemStatus:'reviewVariantOutputVerified',status:'endpointWitnessesVerified',endpointEvidenceStatus:'exactEndpointWitness',outputs:[{id:'fixture-item',packId:'pack',outputFingerprint:'out-fp',template:'template',base:'base'}]};
+ const full=seal({...body,summary:{linkedLootEdges:3,linkedLootByStatus:{endpointEvidencePending:2,endpointWitnessesVerified:1}},records:[{...row,linkedLootEdges:[...row.linkedLootEdges,exact]}]});
+ const {decisionsTemplate}=prepareLinkedLootReview(plan,manifest,full);
+ const doc={...decisionsTemplate,decisions:decisionsTemplate.decisions.map((d:any)=>({...d,disposition:'acceptLocalLookupWitness',reviewer:'fixture',reason:'fixture'}))};
+ const {createLinkedLootSession}=require('../../scripts/5etools/functional-linked-loot-context');
+ const pending=createLinkedLootSession(plan,manifest,full);
+ const session=createLinkedLootSession(plan,manifest,full,doc);
+ expect(session.prepared.summary).toEqual({edges:3,exact:1,reviewedLocalWitness:2,pending:0});
+ const request=(s:any,f:any)=>({schemaVersion:'dnd-upstream-linked-loot-request.v1',contextFingerprint:s.prepared.fingerprint,rulesEra:'2014',coordinate:f.coordinate,source:f.source,name:f.name,tableName:f.tableName});
+ for(const f of session.prepared.edges){
+  const q=request(session,f),editionReview={contextFingerprint:q.contextFingerprint,edgeFingerprint:f.fingerprint,rulesEra:'2014',compatible:true,reviewer:'fixture',reason:'fixture',ruleReference:'fixture'};
+  expect(session.evaluate(q).reason).toBe('editionReviewPending');
+  const matched=session.evaluate({...q,editionReview});
+  expect(matched).toMatchObject({status:'contextSatisfied',lookup:{mode:f.mode,output:{id:'fixture-item'},table:{coordinate:f.tableName}},aliasEstablished:false,writeAuthorized:false,mechanicalEffectAuthorized:false,runtimeEligible:false});
+  expect(session.evaluate({...q,editionReview:{...editionReview,compatible:false}}).reason).toBe('editionDeclined');
+  expect(()=>session.evaluate({...q,editionReview:{...editionReview,edgeFingerprint:'stale'}})).toThrow('functionalLinkedLootContextEditionMismatch');
+  expect(session.evaluate({...q,tableName:'missing'}).reason).toBe('declarationNotFound');
+  expect(session.evaluate({...q,name:f.name.toLowerCase()}).reason).toBe('declarationNotFound');
+  if(f.mode==='reviewedLocalWitness')expect(pending.evaluate(request(pending,f)).reason).toBe('lookupDecisionPending');
+ }
+ const declined=createLinkedLootSession(plan,manifest,full,{...doc,decisions:doc.decisions.map((d:any)=>({...d,disposition:'decline'}))});
+ expect(declined.evaluate(request(declined,declined.prepared.edges[0])).reason).toBe('lookupDeclined');
+ expect(()=>createLinkedLootSession(plan,{...manifest,ledger:manifest.ledger.filter(l=>l.coordinate!=='decl')},full,doc)).toThrow('functionalLinkedLootContextDeclarationMismatch');
+});
 export {};
