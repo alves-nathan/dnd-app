@@ -48,7 +48,23 @@ test('resolves only input-bound reference endpoints, with explicit defaults stil
  expect(r.summary).toMatchObject({referenceEndpoints:1,resolvedReferenceIdentity:1,defaultReferenceIdentityCandidate:1,resolvedIdentity:0});
  expect(r.edges[0]).toMatchObject({status:'resolvedReferenceIdentity',targetId:reference.id,targetUsage:'mechanicalReferencePending',targetEra:'unknown'});
  expect(r.edges[1]).toMatchObject({status:'defaultReferenceIdentityCandidate'});
- expect(buildRawDependencyReport(extended,sealed,packs,{main:snapshot}).summary.byStatus).toEqual({targetNotEmitted:2});
+ // The declared mechanical reference must exist in the supplied readback.
+ // Missing bytes for a ledger-declared reference are an integrity failure,
+ // not a legitimate outputless root.
+ expect(()=>buildRawDependencyReport(extended,sealed,packs,{main:snapshot})).toThrow('functionalReferenceRuleCoverageMismatch');
+ // An actually outputless root still has the original identity-preview
+ // behavior. Change the ledger coherently rather than dropping a reference
+ // that the sealed manifest says exists.
+ const outputlessLedger=ledger.map((l:any)=>{
+  if(l.coordinate!==JSON.stringify(['main',file,'action',0]))return l;
+  const {referenceOutput,...rest}=l;
+  return {...rest,status:'conversionPending'};
+ });
+ const outputless={...m,ledger:outputlessLedger};
+ const missing=buildRawDependencyReport(extended,{...outputless,fingerprint:digest(outputless)},packs,{main:snapshot});
+ expect(missing.summary.byStatus).toEqual({targetNotEmitted:2});
+ expect(missing.summary.referenceRuleContext).toMatchObject({rows:0,fields:0,runtimeEligible:false});
+ expect(r.summary.referenceRuleContext).toMatchObject({rows:1,supportedRows:1,fields:1,fieldPending:1,runtimeEligible:false});
  const tampered={...reference,content:{...value,name:'changed'}};
  expect(()=>buildRawDependencyReport(extended,sealed,packs,{main:snapshot},[{...rp,records:[tampered]}])).toThrow('functionalRawReferenceEndpointMismatch');
 });
