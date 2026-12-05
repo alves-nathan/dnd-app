@@ -165,10 +165,27 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
   if(n===outputs.get(k).length)codes.delete('homebrewDependencyMaterializationPending');
   codes.add('homebrewIncludeCollectionReviewPending');diags.set(k,codes);
  }
+ // Validate the converter's local evidence before enriching from the
+ // independently validated private metadata reference packs.
+ const ownerModule=require('./functional-homebrew-optional-owners');
+ const localItems=packs.flatMap(p=>p.items),optionalOwners=ownerModule.buildOptionalFeatureOwnerEvidence(localItems,rows);
+ for(const i of localItems)if(i.provenance.origin==='homebrew')assert(digest(i.metadata?.homebrewOptionalFeatureOwnerReview??null)===digest(optionalOwners.get(i.id)??null),'functionalHomebrewOptionalOwnerEvidenceMismatch');
+ const crossOwners=ownerModule.buildOptionalFeatureOwnerEvidence(localItems,rows,references);
+ for(const pack of packs)pack.items=pack.items.map(item=>{
+  const evidence=crossOwners.get(item.id);
+  if(!evidence?.links.some(l=>l.dependencyWitness))return item;
+  const p=item.provenance,k=coord('homebrew',p.path,'optionalfeature',p.index);
+  const oldCodes=['homebrewOptionalFeatureOwnerPending','homebrewOptionalFeatureOwnerContextReviewPending','homebrewOptionalFeatureSelectorCandidatePending'];
+  const code='homebrewOptionalFeatureOwnerContextReviewPending';
+  const updated={...item,metadata:{...item.metadata,homebrewOptionalFeatureOwnerReview:evidence,reviewCodes:sorted(new Set([...item.metadata.reviewCodes.filter(c=>!oldCodes.includes(c)),code]))}};
+  const out=outputs.get(k)?.find(o=>o.id===item.id);
+  assert(out&&outputs.get(k).length===1,'functionalHomebrewOptionalOwnerEvidenceMismatch');
+  out.fingerprint=digest(updated);
+  const codes=diags.get(k)||new Set();for(const c of oldCodes)codes.delete(c);codes.add(code);diags.set(k,codes);
+  return updated;
+ });
  const all=packs.flatMap(p=>p.items),validationCodes={};
  const emittedById=new Map(all.map(i=>[i.id,i]));
- const optionalOwners=require('./functional-homebrew-optional-owners').buildOptionalFeatureOwnerEvidence(all,rows);
- for(const i of all)if(i.provenance.origin==='homebrew')assert(digest(i.metadata?.homebrewOptionalFeatureOwnerReview??null)===digest(optionalOwners.get(i.id)??null),'functionalHomebrewOptionalOwnerEvidenceMismatch');
  for(const i of all)if(i.metadata?.homebrewOriginParent){
   const b=i.metadata.homebrewOriginParent,target=emittedById.get(b.endpointId),p=target?.provenance;
   assert(target?.kind==='species'&&target.source.rulesEra===i.source.rulesEra&&p&&originFor(p)===b.origin&&p.commit===b.commit&&p.path===b.path&&p.index===b.index&&p.blob===b.blob&&p.entityKey===b.key,'functionalHomebrewOriginEndpointMismatch');

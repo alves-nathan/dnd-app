@@ -828,3 +828,34 @@ test('variant base index distinguishes raw collection, namespace, versions and d
  expect(index.endpoints.get(JSON.stringify(['main',record.path,'baseitem',0]))).toBe(mainBase);
  expect(createVariantBaseIndex([record],[base,{...base}]).endpoints.get(coord)).toBeNull();
 });
+
+test('qualifies explicit cross-file optional feature owner only with exact preserved metadata and all endpoints',()=>{
+ const f=fixture(),base=f.body.rows[0],targetPath='feat/z-optional.json',code='TARGET';
+ const cls={name:'Cross File Owner',source:'FIX',hd:{number:1,faces:8},proficiency:['str','wis'],classFeatures:['First|Cross File Owner|FIX|1']};
+ const feat={name:'First',source:'FIX',className:cls.name,classSource:'FIX',level:1,entries:[{type:'refOptionalfeature',optionalfeature:'Remote|TARGET'},{type:'refOptionalfeature',optionalfeature:'Remote'}]};
+ const remote={name:'Remote',source:code,featureType:['LOCAL'],entries:['Fixture.']};
+ const meta={sources:[{json:'FIX',full:'Fixture'}],edition:'classic',dependencies:{optionalfeature:[code]}};
+ f.brewData[path]={_meta:meta,feat:f.brewData[path].feat.slice(0,3),class:[cls],classFeature:[feat]};
+ f.brewData['_generated/index-sources.json']={FIX:path,TARGET:targetPath};
+ f.brewData[targetPath]={_meta:{sources:[{json:code,full:'Target'}],edition:'classic'},optionalfeature:[remote]};
+ f.brew.files.set(targetPath,blob);
+ const binding={...base.homebrewReview,fileMetadataFingerprint:digest(meta)};
+ const targetBinding={...base.homebrewReview,sourceId:sourceId(code),path:targetPath};
+ const metaRow={...base,homebrewReview:binding,kind:'_meta',index:null,rootArray:false,lane:'supportMetadata',attribution:'uniqueIndexedFile',valueFingerprint:digest(meta)};
+ const rows=[...f.body.rows.slice(0,3).map(v=>({...v,homebrewReview:binding})),{...base,homebrewReview:binding,kind:'class',index:0,valueFingerprint:digest(cls)},{...base,homebrewReview:binding,kind:'classFeature',index:0,valueFingerprint:digest(feat)},{...base,path:targetPath,kind:'optionalfeature',index:0,sourceId:JSON.stringify(['homebrew',code]),homebrewReview:targetBinding,valueFingerprint:digest(remote)},metaRow];
+ const {buildReferencePacks}=require('../../scripts/5etools/functional-reference-pack');
+ const run=(rs:any[],preserve=true)=>{
+  const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)};
+  const r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);
+  const refs=buildReferencePacks(plan,rs.filter(v=>v.disposition==='included').map(descriptor=>({descriptor,value:descriptor.index===null?f.brewData[descriptor.path][descriptor.kind]:f.brewData[descriptor.path][descriptor.kind][descriptor.index]})));
+  return {r,plan,result:assembleReviewConversion(plan,[r],stageImportV3,preserve?refs:null)};
+ };
+ const find=(v:any)=>v.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name==='Remote');
+ const full=run(rows),target=find(full);
+ expect(target.metadata.homebrewOptionalFeatureOwnerReview).toMatchObject({status:'explicitOwnerContextReview',links:[{uid:'Remote|TARGET',context:'structuredReference',dependencyWitness:{scope:'explicitCrossFileDependency',targetPath,dependencySource:'TARGET',verifiedOccurrences:1,semanticClosure:'notEstablished',runtimeEligible:false}}]});
+ expect(target.payload).not.toHaveProperty('classId');
+ expect(full.result.manifest.ledger.find((l:any)=>JSON.parse(l.coordinate)[1]===targetPath).diagnostics).toContain('homebrewOptionalFeatureOwnerContextReviewPending');
+ expect(find(run(rows,false)).metadata.homebrewOptionalFeatureOwnerReview).toBeUndefined();
+ expect(find(run(rows.map(v=>v.kind==='_meta'?{...v,disposition:'sharedSupportPending'}:v))).metadata.homebrewOptionalFeatureOwnerReview).toBeUndefined();
+ expect(run([...rows].reverse()).result.manifest.counts).toEqual(full.result.manifest.counts);
+});

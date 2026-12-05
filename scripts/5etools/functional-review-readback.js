@@ -140,12 +140,23 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,includeVa
    assert(i.metadata.homebrewDependencyReview.materialization==='includeCollectionVerifiedReviewPending'&&i.metadata.reviewCodes.includes('homebrewIncludeCollectionReviewPending')&&l.diagnostics.includes('homebrewIncludeCollectionReviewPending'),'functionalReadbackIncludeCollectionEvidenceMismatch');
   }
  }
+ const ownerModule=require('./functional-homebrew-optional-owners'),ownerItems=canonicalPacks.flatMap(p=>p.items);
+ const optionalOwners=ownerModule.buildOptionalFeatureOwnerEvidence(ownerItems,rows,references);
+ for(const item of ownerItems)if(item.provenance?.origin==='homebrew'){
+  const expected=optionalOwners.get(item.id)??null;
+  assert(digest(item.metadata?.homebrewOptionalFeatureOwnerReview??null)===digest(expected),'functionalReadbackOptionalOwnerEvidenceMismatch');
+  if(expected?.links.some(l=>l.dependencyWitness)){
+   const l=expectedItems.get(item.id).l;
+   assert(item.metadata.reviewCodes.includes('homebrewOptionalFeatureOwnerContextReviewPending')&&l.diagnostics.includes('homebrewOptionalFeatureOwnerContextReviewPending'),'functionalReadbackOptionalOwnerEvidenceMismatch');
+  }
+ }
+ const crossFileOptionalOwners=ownerModule.summarizeCrossFileOwners(ownerItems);
  const report=buildPendingReport(m);
  const combined=snapshots?require('./functional-raw-dependencies').buildDependencyReadback(plan,m,canonicalPacks,snapshots,references):null;
  const dependencies=combined?combined.typed:require('./functional-typed-dependencies').buildTypedDependencyReport(m,canonicalPacks);
  const rawDependencies=combined?.raw;
  const variantOutputs=includeVariantOutputs?require('./functional-main-variant-output-evidence').buildVariantOutputIndex(plan,m,canonicalPacks):undefined;
- return {manifest:m,report,dependencies,...(variantOutputs?{variantOutputs}:{}),...(rawDependencies?{rawDependencies}:{}),summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,pending:report.summary,typedDependencies:dependencies.summary,...(rawDependencies?{rawDependencies:rawDependencies.summary}:{}),referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
+ return {manifest:m,report,dependencies,...(variantOutputs?{variantOutputs}:{}),...(rawDependencies?{rawDependencies}:{}),summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,crossFileOptionalOwners,pending:report.summary,typedDependencies:dependencies.summary,...(rawDependencies?{rawDependencies:rawDependencies.summary}:{}),referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
 }
 function run(args){
  assert(args.length===6||args.length===7||args.length===8||args.length===9&&['--scope-matrix','--grant-context','--edition-review','--direct-context','--alternative-spell-context','--alternative-spell-policy','--selector-context-groups'].includes(args[7]),'functionalReadbackUsageInvalid');

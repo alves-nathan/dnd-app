@@ -21,8 +21,9 @@ function qualified(item,kind,rows){
 function literalCategories(v){
  return Array.isArray(v)&&v.length>0&&v.every(c=>typeof c==='string'&&c.length>0&&c.trim()===c&&!/[{}#*|\r\n]/.test(c))&&new Set(v).size===v.length?v:null;
 }
-function buildOptionalFeatureOwnerEvidence(items,rows){
+function buildOptionalFeatureOwnerEvidence(items,rows,referencePacks=[]){
  const byId=new Map(items.map(i=>[i.id,i])),targets=new Map(),out=new Map(),selectors=new Map();
+ const crossFile=createCrossFileOwnerLookup(items,rows,referencePacks);
  for(const item of items){
   if(item.kind!=='feature'||!item.payload?.mechanics?.upstreamFeature)continue;
   const q=qualified(item,'optionalfeature',rows);if(!q)continue;
@@ -82,13 +83,14 @@ function buildOptionalFeatureOwnerEvidence(items,rows){
     if(v.type==='refOptionalfeature'&&Object.keys(v).every(k=>['type','optionalfeature'].includes(k))&&typeof v.optionalfeature==='string'){
      const parts=v.optionalfeature.split('|');
      if(parts.length!==2||!parts.every(x=>x&&x.trim()===x&&!/[{}#\r\n]/.test(x)))continue;
-     // Exact local source/file only. Cross-file, defaults and selector families
-     // require additional evidence and remain outside this owner projection.
+     // Local behavior is unchanged. Only exact, explicitly declared cross-file
+     // dependencies with a fully bound private metadata witness are added.
      const [name,source]=parts;
-     if(source!==q.raw.source)continue;
-     const target=targets.get(key(q.p,era,name,source));if(!target)continue;
+     const local=source===q.raw.source?targets.get(key(q.p,era,name,source)):null;
+     const cross=local?null:crossFile(item,q,name,source);
+     const target=local??cross?.target;if(!target)continue;
      const list=out.get(target.id)||[];
-     list.push({grantorId:item.id,classId:cls.id,...(sub?{subclassId:sub.id}:{}),level:item.payload.levelGained,path:at+'/optionalfeature',uid:v.optionalfeature,context:choice?'choiceReference':'structuredReference',inputFingerprint:q.row.valueFingerprint});
+     list.push({grantorId:item.id,classId:cls.id,...(sub?{subclassId:sub.id}:{}),level:item.payload.levelGained,path:at+'/optionalfeature',uid:v.optionalfeature,context:choice?'choiceReference':'structuredReference',inputFingerprint:q.row.valueFingerprint,...(cross?{dependencyWitness:cross.witness}:{})});
      out.set(target.id,list);
     }else if(['entries','options'].includes(v.type))walk(v.entries,at+'/entries',choice||v.type==='options',depth+1);
    }
@@ -98,4 +100,64 @@ function buildOptionalFeatureOwnerEvidence(items,rows){
  for(const [id,links] of out)out.set(id,{activation:'review-required',runtimeEligible:false,status:links.some(v=>v.context!=='selectorCandidate')?'explicitOwnerContextReview':'selectorCandidateReview',links:links.sort((a,b)=>cmp(a.grantorId,b.grantorId)||cmp(a.path,b.path))});
  return out;
 }
-module.exports={buildOptionalFeatureOwnerEvidence};
+// Only invoked after reference pack validation in assembly/readback; also
+// rebind raw metadata and all selected target roots to the plan here.
+function createCrossFileOwnerLookup(items,rows,referencePacks){
+ const metadata=new Map(),roots=new Map(),outputs=new Map(),mainCodes=new Set(),cache=new Map();
+ const norm=v=>typeof v==='string'?v.trim().toLowerCase():'';
+ for(const row of rows.values()){
+  const [origin,source]=JSON.parse(row.sourceId);
+  if(origin==='main'&&norm(source))mainCodes.add(norm(source));
+  if(origin==='main')for(const v of row.versions??[]){const [,s]=JSON.parse(v.sourceId);if(norm(s))mainCodes.add(norm(s));}
+  if(origin==='homebrew'&&row.kind==='optionalfeature'&&row.rootArray===true){
+   const k=norm(source),list=roots.get(k)||[];list.push(row);roots.set(k,list);
+  }
+ }
+ for(const pack of referencePacks)for(const ref of pack.records){
+  const p=ref.provenance;
+  if(p?.origin!=='homebrew'||p.kind!=='_meta'||p.index!==null||ref.usage!=='auxiliaryPending')continue;
+  const row=rows.get(coord(p,'_meta')),b=row?.homebrewReview;
+  if(!row||row.disposition!=='included'||!b||b.path!==p.path||b.blob!==p.blob||row.valueFingerprint!==p.inputFingerprint||b.fileMetadataFingerprint!==row.valueFingerprint||digest(ref.content)!==row.valueFingerprint||ref.sourceId!==row.sourceId)continue;
+  metadata.set(p.path,metadata.has(p.path)?null:{row,ref});
+ }
+ for(const item of items){
+  const q=qualified(item,'optionalfeature',rows);if(!q||item.kind!=='feature')continue;
+  const k=coord(q.p,'optionalfeature'),list=outputs.get(k)||[];list.push(item);outputs.set(k,list);
+ }
+ return (grantor,q,name,source)=>{
+  if(source===q.raw.source||mainCodes.has(norm(source)))return null;
+  const era=grantor.source.rulesEra,meta=metadata.get(q.p.path),review=grantor.metadata?.homebrewDependencyReview;
+  if(!meta||meta.row.sourceId!==q.row.sourceId||meta.row.blob!==q.row.blob||meta.row.homebrewReview.sourceId!==grantor.source.id||meta.row.homebrewReview.rulesEra!==era||review?.scopeStatus!=='scopeReady'||review.activation!=='review-required'||review.runtimeEligible!==false||!Array.isArray(review.edges))return null;
+  const ck=JSON.stringify([q.p.path,era,source,digest(review.edges)]);
+  let bound=cache.get(ck);
+  if(!cache.has(ck)){
+   bound=null;
+   const declarations=meta.ref.content?.dependencies?.optionalfeature;
+   const edges=review.edges.filter(e=>e.field==='dependencies'&&e.kind==='optionalfeature'&&e.source===source&&e.status==='homebrewSelectedScope'&&e.origin==='homebrew'&&e.targetPath!==q.p.path&&e.endpointEvidence?.status==='verifiedDirectOutputs');
+   const candidates=roots.get(norm(source))||[];
+   if(Array.isArray(declarations)&&declarations.filter(v=>v===source).length===1&&edges.length===1&&candidates.length>0){
+    const e=edges[0],targetByName=new Map(),witnesses=[];
+    let valid=e.selectedOccurrences===candidates.length;
+    for(const row of candidates){
+     const k=JSON.stringify(['homebrew',row.path,row.kind,row.index]),list=outputs.get(k)||[],target=list[0],t=target&&qualified(target,'optionalfeature',rows);
+     if(row.sourceId!==JSON.stringify(['homebrew',source])||row.path!==e.targetPath||row.disposition!=='included'||list.length!==1||!t||target.source.rulesEra!==era||targetByName.has(t.raw.name)){valid=false;break;}
+     targetByName.set(t.raw.name,target);
+     witnesses.push({coordinate:k,inputFingerprint:row.valueFingerprint,entityKey:t.p.entityKey,itemId:target.id});
+    }
+    if(valid)bound={targetByName,witness:{scope:'explicitCrossFileDependency',metadataReferenceId:meta.ref.id,metadataInputFingerprint:meta.row.valueFingerprint,dependencySource:source,targetPath:e.targetPath,rulesEra:era,verifiedOccurrences:witnesses.length,endpointFingerprint:digest(witnesses.sort((a,b)=>cmp(a.coordinate,b.coordinate))),semanticClosure:'notEstablished',runtimeEligible:false}};
+   }
+   cache.set(ck,bound);
+  }
+  const target=bound?.targetByName.get(name);
+  return target?{target,witness:bound.witness}:null;
+ };
+}
+function summarizeCrossFileOwners(items){
+ let targets=0,links=0;
+ for(const item of items){
+  const n=(item.metadata?.homebrewOptionalFeatureOwnerReview?.links||[]).filter(l=>l.dependencyWitness?.scope==='explicitCrossFileDependency').length;
+  if(n){targets++;links+=n;}
+ }
+ return {targets,links,semanticClosureEstablished:0,runtimeEligible:false};
+}
+module.exports={buildOptionalFeatureOwnerEvidence,summarizeCrossFileOwners};
