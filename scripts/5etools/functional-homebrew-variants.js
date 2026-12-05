@@ -32,18 +32,27 @@ function expandPair(template,base,era){
  if(expanded.source!==t.source||!norm(expanded.name))fail('homebrewVariantIdentityPending');
  return expanded;
 }
-function buildVariantCandidates({raw,template,row,records,rows,frequency,scope,items,commits}){
- const era=row.homebrewReview.rulesEra,t=prepareTemplate(template,era),node=scope.nodes.get(row.path);
+// Build once after direct equipment projection. The physical raw kind is
+// part of identity: an ordinary item at the same file/index is not a base.
+// Version and variant projections never masquerade as an original base.
+function createVariantBaseIndex(records,items){
  const endpoints=new Map();
  for(const item of items){
-  if(item.metadata?.variantTemplateKey||!['weapon','armor','equipment'].includes(item.kind))continue;
-  const p=item.provenance,origin=p.origin==='5etools'?'main':p.origin==='homebrew'?'homebrew':null;
+  if(item.metadata?.variantTemplateKey||item.metadata?.versionOrigin||!['weapon','armor','equipment'].includes(item.kind))continue;
+  const p=item.provenance,origin=p?.origin==='5etools'?'main':p?.origin==='homebrew'?'homebrew':null;
+  if(!origin||typeof p.entityKey!=='string')continue;
+  let identity;try{identity=JSON.parse(p.entityKey);}catch{continue;}
+  if(!Array.isArray(identity)||identity[0]!=='baseitem')continue;
   const k=coord({origin,path:p.path,kind:'baseitem',index:p.index});
   if(!endpoints.has(k))endpoints.set(k,item);else endpoints.set(k,null);
  }
+ return {endpoints,bases:records.filter(r=>r.kind==='baseitem')};
+}
+function buildVariantCandidates({raw,template,row,records,rows,frequency,scope,items,commits,baseIndex}){
+ const era=row.homebrewReview.rulesEra,t=prepareTemplate(template,era),node=scope.nodes.get(row.path);
+ const {endpoints,bases}=baseIndex??createVariantBaseIndex(records,items);
  const candidates=[],diagnostics=new Set();
- for(const r of records){
-  if(r.kind!=='baseitem')continue;
+ for(const r of bases){
   const b=r.entity,baseRow=rows.get(coord(r));
   if(baseRow?.disposition!=='included')continue;
   // Selector membership, not name matching. Unknown/cross-era endpoints
@@ -86,4 +95,4 @@ function verifyVariantOutput(row,item,rows,commits){
     item.name===expanded.name&&item.metadata.variantBase?.name===b.raw.name&&item.metadata.variantBase?.source===b.raw.source;
  }catch{return false;}
 }
-module.exports={buildVariantCandidates,verifyVariantOutput};
+module.exports={buildVariantCandidates,verifyVariantOutput,createVariantBaseIndex};

@@ -214,11 +214,16 @@ test('expands a selected qualified mundane or magical template per emitted base 
  f.main.readJson('data/items-base.json').itemType=[type];
  const bases=[{name:'Base One',source:'FIX',type:'M',rarity:'none',weapon:true,weaponCategory:'martial',dmg1:'1d8',dmgType:'S',value:100},{name:'Base Two',source:'FIX',type:'M',rarity:'none',weapon:true,weaponCategory:'martial',dmg1:'1d6',dmgType:'S',value:200}];
  const templates=[{name:'Template',type:'GV',requires:[{weapon:true}],inherits:{source:'FIX',rarity:'none',namePrefix:'Crafted ',valueExpression:'[[baseItem.value]] * 5',entries:['Fixture.']}},{name:'Magic Template',type:'GV',requires:[{weapon:true}],inherits:{source:'FIX',rarity:'rare',namePrefix:'Magic ',entries:['Fixture.']}}];
+ // The ordinary equipment item shares baseitem[0]'s physical file/index,
+ // but belongs to a different raw collection. It must not poison the base.
+ const ordinary={...bases[0],name:'Ordinary Equipment'};
+ f.brewData[path].item=[ordinary];
  f.brewData[path].baseitem=bases;f.brewData[path].magicvariant=templates;
  const typeRow={origin:'main',path:'data/items-base.json',blob,kind:'itemType',index:0,rootArray:true,lane:'resolverEntity',sourceId:JSON.stringify(['main','PHB']),attribution:'explicitRecord',disposition:'included',valueFingerprint:digest(type)};
- const rows=[...f.body.rows,typeRow,...bases.map((e,index)=>({...baseRow,kind:'baseitem',index,valueFingerprint:digest(e)})),...templates.map((e,index)=>({...baseRow,kind:'magicvariant',index,valueFingerprint:digest(e)}))];
+ const rows=[...f.body.rows,typeRow,{...baseRow,kind:'item',index:0,valueFingerprint:digest(ordinary)},...bases.map((e,index)=>({...baseRow,kind:'baseitem',index,valueFingerprint:digest(e)})),...templates.map((e,index)=>({...baseRow,kind:'magicvariant',index,valueFingerprint:digest(e)}))];
  const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)};const r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);return {r,plan};};
  const {r,plan}=run(rows),result=assembleReviewConversion(plan,[r],stageImportV3),items=result.packs.flatMap((p:any)=>p.items),variants=items.filter((i:any)=>i.metadata.homebrewVariantReview);
+ expect(items.some((i:any)=>i.name==='Ordinary Equipment'&&i.kind==='weapon')).toBe(true);
  expect(variants).toHaveLength(4);
  expect(new Set(variants.map((i:any)=>i.id)).size).toBe(4);
  expect(variants.find((i:any)=>i.name==='Crafted Base One')).toMatchObject({kind:'weapon',payload:{cost:{amount:5,unit:'GP'}}});
@@ -799,4 +804,17 @@ test('retains direct spells without observed class lists only in V3 review',()=>
  }
  expect(spells.slice(3).every(e=>!find(e.name))).toBe(true);
  expect(run.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'spell',index:4,code:'homebrewSpellAccessBlocked_classAccessQualifierPending'}),expect.objectContaining({kind:'spell',index:5,code:'homebrewSpellSchoolCustomCodePending'})]));
+});
+
+test('variant base index distinguishes raw collection, namespace, versions and duplicate physical endpoints',()=>{
+ const {createVariantBaseIndex}=require('../../scripts/5etools/functional-homebrew-variants');
+ const record={origin:'homebrew',path:'fixture.json',kind:'baseitem',index:0};
+ const item=(kind:string,origin='homebrew',metadata={})=>({kind:'weapon',provenance:{origin,path:record.path,index:0,entityKey:JSON.stringify([kind,'fixture','FIX'])},metadata});
+ const base=item('baseitem'),ordinary=item('item'),version=item('baseitem','homebrew',{versionOrigin:{index:0}}),variant=item('baseitem','homebrew',{variantTemplateKey:'template'}),mainBase=item('baseitem','5etools');
+ const index=createVariantBaseIndex([record,{...record,kind:'item'}],[ordinary,base,version,variant,mainBase]);
+ const coord=JSON.stringify(['homebrew',record.path,'baseitem',0]);
+ expect(index.bases).toEqual([record]);
+ expect(index.endpoints.get(coord)).toBe(base);
+ expect(index.endpoints.get(JSON.stringify(['main',record.path,'baseitem',0]))).toBe(mainBase);
+ expect(createVariantBaseIndex([record],[base,{...base}]).endpoints.get(coord)).toBeNull();
 });

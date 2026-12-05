@@ -8,7 +8,7 @@ const {readBrewManifest,physicalCandidateId}=require('./homebrew-policy');
 const {packFor,sourceProjection}=require('./homebrew-pilot');
 const {buildDependencyScope,createQualifiedReviewIndex,createDependencyMaterializationReview}=require('./functional-homebrew-dependencies');
 const {createApprovedCopyResolver}=require('./functional-homebrew-copy');
-const {buildVariantCandidates}=require('./functional-homebrew-variants');
+const {buildVariantCandidates,createVariantBaseIndex}=require('./functional-homebrew-variants');
 const {classKinds,buildHomebrewClassGraph,classGraphReview}=require('./functional-homebrew-classes');
 const {originKinds,originProjection,originReview}=require('./functional-homebrew-origins');
 const {creatureProjection,creatureReview}=require('./functional-homebrew-creatures');
@@ -260,13 +260,17 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
  const order=r=>r.kind==='magicvariant'?2:r.kind==='subrace'?1:0;
  // All direct race projections precede subraces; later subrace/variant
  // outputs cannot change a race-key lookup. Reuse the exact same index.
- let subraceParentIndex;
+ let subraceParentIndex,variantBaseIndex,lastInputPath,lastInputFile;
+ // The iteration is sorted by phase and coordinate. Retain only the last
+ // parsed file; raw input is read-only and its per-row digest is still checked.
  for(const row of eligible.filter(r=>!classKinds.has(r.kind)).sort((a,b)=>order(a)-order(b)||cmp(coord(a),coord(b)))){
   counts.attempted++;
   try{
    const raw=byCoordinate.get(coord(row)),binding=row.homebrewReview,source=JSON.parse(row.sourceId)[1],file=manifest.files.get(row.path);
    if(!raw||frequency.get(raw.id)!==1||mainKeys.has(raw.key))fail('homebrewIdentityPending');
-   if(raw.blob!==row.blob||raw.entity.source!==source||digest(brew.readJson(row.path)[row.kind][row.index])!==row.valueFingerprint)fail('homebrewInputMismatch');
+   if(lastInputPath!==row.path){lastInputFile=brew.readJson(row.path);lastInputPath=row.path;}
+   const inputValue=lastInputFile?.[row.kind]?.[row.index];
+   if(raw.blob!==row.blob||raw.entity.source!==source||inputValue===undefined||digest(inputValue)!==row.valueFingerprint)fail('homebrewInputMismatch');
    const declaration=file?.declarations.find(d=>d.index===binding.declarationIndex&&d.code===source);
    if(!declaration||file.blob!==row.blob||binding.path!==row.path||binding.blob!==row.blob||file.metaIssues.length)fail('homebrewSourceBindingPending');
    const dependency=dependencyScope.nodes.get(row.path);
@@ -282,8 +286,10 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
     precedenceScope:'homebrew-source:'+binding.sourceId,publication:{precision:'unknown',date:null,year:null,evidence:'publication-not-established'},review:{usagePolicy:'localReviewOnly'}};
    const index=createQualifiedReviewIndex(records,classEndpoints,dependencyScope,row.path,binding.rulesEra,classIndex);
    if(raw.kind==='magicvariant'){
-    const template=brew.readJson(row.path)[row.kind][row.index];
-    const variants=buildVariantCandidates({raw,template,row,records,rows,frequency,scope:dependencyScope,items:[...mainItems,...emitted.map(e=>e.item)],commits:plan.commits});
+    // Direct base items are all emitted before this phase; later variants
+    // cannot become base endpoints. Reuse the same exact qualified index.
+    if(!variantBaseIndex)variantBaseIndex=createVariantBaseIndex(records,[...mainItems,...emitted.map(e=>e.item)]);
+    const variants=buildVariantCandidates({raw,template:inputValue,row,records,rows,frequency,scope:dependencyScope,baseIndex:variantBaseIndex,commits:plan.commits});
     let n=0;const notes=new Set(variants.diagnostics);
     for(const candidate of variants.candidates){
      try{
