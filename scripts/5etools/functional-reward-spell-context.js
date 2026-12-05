@@ -3,7 +3,7 @@
 // the enclosing buildDependencyReadback before this function is called.
 // No grant, choice, resource, slot, casting or runtime authorization.
 const {digest}=require('./integrated-review');
-const {spellLists}=require('./tag-uid-preview');
+const {spellLists,resolveUid}=require('./tag-uid-preview');
 const assert=(ok,c)=>{if(!ok)throw Error(c);};
 const seal=b=>({...b,fingerprint:digest(b)});
 const clone=v=>JSON.parse(JSON.stringify(v));
@@ -31,7 +31,7 @@ function buildRewardSpellContext(plan,manifest,typed,alternative,items,index,ref
   if(redirectBySource.has(id)){redirectDuplicates.add(id);continue;}
   redirectBySource.set(id,{redirectFingerprint:digest(record),sourceId:id,targetId:target.id,targetFingerprint:record.target.itemFingerprint,sourceFingerprint:record.source.itemFingerprint,effectiveRedirect:'notEstablished'});
  }
- const summary={numericUsageDeclarations:0,literalModeDeclarations:0,usagePendingDeclarations:0,redirectCandidates:0,reverseMigrationCorroborated:0,rewards:0,mainRewards:0,unsupportedRewards:0,rewardsWithSpells:0,declarations:0,explicitDirect:0,defaultCandidates:0,selectorCandidates:0,pendingDeclarations:0,reverseRecords:0,reverseDirectCorroborated:0,reverseCandidateOnly:0,reversePending:0,semanticClosureEstablished:0,runtimeEligible:false};
+ const summary={numericQualifierCandidates:0,numericQualifierPending:0,numericUsageDeclarations:0,literalModeDeclarations:0,usagePendingDeclarations:0,redirectCandidates:0,reverseMigrationCorroborated:0,rewards:0,mainRewards:0,unsupportedRewards:0,rewardsWithSpells:0,declarations:0,explicitDirect:0,defaultCandidates:0,selectorCandidates:0,pendingDeclarations:0,reverseRecords:0,reverseDirectCorroborated:0,reverseCandidateOnly:0,reversePending:0,semanticClosureEstablished:0,runtimeEligible:false};
  for(const pack of referencePacks)for(const ref of pack.records){
   if(ref.kind!=='reward'||ref.usage!=='mechanicalReferencePending')continue;
   const k=coord(ref.provenance),r=roots.get(k),l=ledger.get(k),o=l?.referenceOutput;
@@ -48,21 +48,29 @@ function buildRewardSpellContext(plan,manifest,typed,alternative,items,index,ref
    // canonical item; this adapter is never returned or inserted into a pack.
    const adapter={id:ref.id,provenance:{origin:'5etools'},source:{rulesEra:'unknown'},payload:{mechanics:{upstreamFeature:{additionalSpells:raw}}}};
    for(const edge of spellLists(adapter,index)){
-    const context=edge.context||{},target=byItem.get(edge.targetId);
+    const context=edge.context||{};
+    // A numeric suffix is separate evidence, not an inferred cast level.
+    // Keep original declaration status pending even if the stripped UID has
+    // a unique endpoint; require its own local review for read-only lookup.
+    const numeric=edge.status==='specialQualifierPending'&&typeof edge.raw==='string'&&!context.choiceCandidate?/^([^#]+)#([1-9])$/.exec(edge.raw):null;
+    const resolved=numeric?resolveUid(adapter,index,'spell',numeric[1].split('|'),{spellQualifier:true}):edge;
+    const target=byItem.get(resolved.targetId);
     const literal=typeof edge.raw==='string'&&target?.kind==='spell'&&target.provenance?.origin==='5etools';
-    const status=literal&&edge.status==='resolvedIdentity'&&!context.choiceCandidate?'explicitDirect':literal&&edge.status==='defaultIdentityCandidate'?'defaultCandidates':literal&&context.choiceCandidate&&edge.status==='resolvedIdentity'?'selectorCandidates':'pendingDeclarations';
+    const status=numeric?'pendingDeclarations':literal&&edge.status==='resolvedIdentity'&&!context.choiceCandidate?'explicitDirect':literal&&edge.status==='defaultIdentityCandidate'?'defaultCandidates':literal&&context.choiceCandidate&&edge.status==='resolvedIdentity'?'selectorCandidates':'pendingDeclarations';
+    const numericQualifier=numeric?{literal:numeric[2],value:Number(numeric[2]),identityStatus:resolved.status,interpretation:'notEstablished',...(literal&&['resolvedIdentity','defaultIdentityCandidate'].includes(resolved.status)?{sourceBasis:resolved.status==='resolvedIdentity'?'explicitUid':'staticDefaultCandidate'}:{})}:null;
+    if(numericQualifier)summary[numericQualifier.sourceBasis?'numericQualifierCandidates':'numericQualifierPending']++;
     const path=edge.path.replace('/payload/mechanics/upstreamFeature','');
     const usage=usageDescriptor(context);
     summary[usage.status==='literalCount'?'numericUsageDeclarations':usage.status==='literalMode'?'literalModeDeclarations':'usagePendingDeclarations']++;
     let targetFingerprint;
-    if(literal&&['resolvedIdentity','defaultIdentityCandidate'].includes(edge.status)){
+    if(literal&&['resolvedIdentity','defaultIdentityCandidate'].includes(resolved.status)){
      if(!spellHashes.has(target.id))spellHashes.set(target.id,digest(target));
      targetFingerprint=spellHashes.get(target.id);
     }
     const candidate=targetFingerprint&&!context.choiceCandidate&&!redirectDuplicates.has(target.id)?redirectBySource.get(target.id):null;
     const redirect=candidate?.sourceFingerprint===targetFingerprint?candidate:null;
     if(redirect)summary.redirectCandidates++;
-    const d=seal({usage,...(redirect?{redirect}:{}),ownerId:ref.id,ownerInputFingerprint:r.valueFingerprint,path,rawFingerprint:digest(edge.raw),context:clone(context),identityStatus:edge.status,status,...(literal&&['resolvedIdentity','defaultIdentityCandidate'].includes(edge.status)?{spellId:target.id,spellFingerprint:targetFingerprint,spellEra:target.source?.rulesEra??'unknown'}:{}),...(Array.isArray(raw)&&Number.isInteger(context.block)&&raw[context.block]!==undefined?{blockFingerprint:digest(raw[context.block])}:{}),grantAuthorized:false,runtimeEligible:false});
+    const d=seal({usage,...(numericQualifier?{numericQualifier}:{}),...(redirect?{redirect}:{}),ownerId:ref.id,ownerInputFingerprint:r.valueFingerprint,path,rawFingerprint:digest(edge.raw),context:clone(context),identityStatus:edge.status,status,...(literal&&['resolvedIdentity','defaultIdentityCandidate'].includes(resolved.status)?{spellId:target.id,spellFingerprint:targetFingerprint,spellEra:target.source?.rulesEra??'unknown'}:{}),...(Array.isArray(raw)&&Number.isInteger(context.block)&&raw[context.block]!==undefined?{blockFingerprint:digest(raw[context.block])}:{}),grantAuthorized:false,runtimeEligible:false});
     const id=JSON.stringify([ref.id,path]);assert(!declarations.has(id),'functionalRewardSpellDuplicateDeclaration');declarations.set(id,d);owner.declarations.push(d);
     summary.declarations++;summary[status]++;
    }
@@ -115,6 +123,18 @@ function buildRewardSpellContext(plan,manifest,typed,alternative,items,index,ref
   }
   return seal({schemaVersion:'dnd-upstream-reward-usage-result.v1',contextFingerprint:prepared.fingerprint,requestFingerprint:digest(q),status,reason,...(result?{result}:{}),grantAuthorized:false,castAuthorized:false,resourceWriteAuthorized:false,runtimeEligible:false,executable:false});
  }
- return {prepared:clone(prepared),evaluate,evaluateUsage};
+ function evaluateQualifier(q){
+  assert(q?.schemaVersion==='dnd-upstream-reward-qualifier-request.v1'&&q.contextFingerprint===prepared.fingerprint&&typeof q.ownerId==='string'&&typeof q.path==='string'&&['2014','2024'].includes(q.rulesEra),'functionalRewardQualifierRequestInvalid');
+  const d=declarations.get(JSON.stringify([q.ownerId,q.path])),n=d?.numericQualifier,review=q.review;
+  if(review!==undefined)assert(n?.sourceBasis&&review.declarationFingerprint===d.fingerprint&&review.rulesEra===q.rulesEra&&review.scope==='literalNumericQualifierLookupOnly'&&review.literal===n.literal&&review.spellId===d.spellId&&review.sourceBasis===n.sourceBasis&&typeof review.compatible==='boolean'&&[review.reviewer,review.reason,review.ruleReference].every(v=>typeof v==='string'&&v.trim()),'functionalRewardQualifierReviewMismatch');
+  let status='contextPending',reason='qualifierEndpointPending',result;
+  if(n?.sourceBasis){
+   if(!review)reason='qualifierReviewPending';
+   else if(!review.compatible){status='contextNotSatisfied';reason='qualifierReviewDeclined';}
+   else{status='contextSatisfied';reason='reviewedLiteralQualifierMatched';result={literal:n.literal,value:n.value,spellId:d.spellId,spellFingerprint:d.spellFingerprint,sourceBasis:n.sourceBasis,interpretation:'notEstablished',effectiveRedirect:'notEstablished'};}
+  }
+  return seal({schemaVersion:'dnd-upstream-reward-qualifier-result.v1',contextFingerprint:prepared.fingerprint,requestFingerprint:digest(q),status,reason,...(result?{result}:{}),grantAuthorized:false,castAuthorized:false,resourceWriteAuthorized:false,runtimeEligible:false,executable:false});
+ }
+ return {prepared:clone(prepared),evaluate,evaluateUsage,evaluateQualifier};
 }
 module.exports={buildRewardSpellContext};

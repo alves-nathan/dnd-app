@@ -36,4 +36,22 @@ test('reference reward lookup binds direct spells and preserves defaults and cho
  expect(withRedirect.prepared.reverse.find((x:any)=>x.spellId==='migrated')).toMatchObject({status:'reverseMigrationCorroborated',grantAuthorized:false});
  expect(()=>buildRewardSpellContext(plan,manifest,typed,alternative,[spell],index,[],[])).toThrow('functionalRewardSpellCoverageMismatch');
 });
+
+
+test('numeric suffix is separate literal evidence and does not authorize casting or a default migration',()=>{
+ const raw={name:'Reward',source:'DMG',additionalSpells:[{innate:{_:{limited:{'1':['Light|PHB#3','Light#9','Light|PHB#10']}}}}]};
+ const row={origin:'main',path:'data/rewards.json',kind:'reward',index:0,disposition:'included',valueFingerprint:digest(raw)},coordinate=JSON.stringify(['main',row.path,row.kind,0]);
+ const ref={id:'reward',kind:'reward',usage:'mechanicalReferencePending',provenance:row,content:raw};
+ const plan={fingerprint:'plan',rows:[row]},manifest={fingerprint:'manifest',ledger:[{coordinate,status:'mechanicalReferencePending',referenceOutput:{id:ref.id,packId:'pack',fingerprint:digest(ref)}}]};
+ const spell={id:'spell',kind:'spell',provenance:{origin:'5etools'},source:{rulesEra:'2014'}};
+ const s=buildRewardSpellContext(plan,manifest,{fingerprint:'typed',mainAlternativeSpellLinks:{records:[]}},{records:[]},[spell],{lookup:()=>({status:'resolvedIdentity',targetId:'spell',targetEra:'2014'})},[{...row,id:ref.id}],[{id:'pack',records:[ref]}]);
+ expect(s.prepared.summary).toMatchObject({numericQualifierCandidates:2,explicitDirect:0,pendingDeclarations:3});
+ const d=s.prepared.owners[0].declarations.find((d:any)=>d.numericQualifier?.literal==='3');
+ const q={schemaVersion:'dnd-upstream-reward-qualifier-request.v1',contextFingerprint:s.prepared.fingerprint,ownerId:'reward',path:d.path,rulesEra:'2014'};
+ const review={declarationFingerprint:d.fingerprint,rulesEra:'2014',scope:'literalNumericQualifierLookupOnly',literal:'3',spellId:'spell',sourceBasis:'explicitUid',compatible:true,reviewer:'fixture',reason:'fixture',ruleReference:'fixture'};
+ expect(s.evaluateQualifier(q).reason).toBe('qualifierReviewPending');
+ expect(s.evaluateQualifier({...q,review})).toMatchObject({status:'contextSatisfied',result:{literal:'3',interpretation:'notEstablished'},castAuthorized:false});
+ expect(()=>s.evaluateQualifier({...q,review:{...review,literal:'4'}})).toThrow('functionalRewardQualifierReviewMismatch');
+ expect(s.evaluate({...q,schemaVersion:'dnd-upstream-reward-spell-request.v1'}).reason).toBe('identityOrSelectionPending');
+});
 export {};

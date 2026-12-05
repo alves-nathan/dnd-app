@@ -48,4 +48,25 @@ test('preserved canonical and isolated Homebrew fallbacks never become item grou
  expect(()=>createItemGroupSession(plan,seal({...body,canonicalFallback:undefined}),f.packs,refs,f.main)).toThrow('functionalItemGroupFallbackMismatch');
  expect(()=>createItemGroupSession(plan,seal(body),f.packs,f.refs,f.main)).toThrow('functionalItemGroupCoverageMismatch');
 });
+
+
+test('exact expanded-name witness is a locally reviewed candidate, not a direct or global alias',()=>{
+ const f=fixture(),{fingerprint:pf,...pb}=f.plan,{fingerprint:mf,...mb}=f.manifest;
+ const template={origin:'main',path:'data/magicvariants.json',kind:'magicvariant',index:0,disposition:'included',valueFingerprint:'template-hash'},base={origin:'main',path:'data/items-base.json',kind:'baseitem',index:0,disposition:'included',rootArray:true,blob:'base-blob',sourceId:JSON.stringify(['main','FIX']),valueFingerprint:digest({name:'Base',source:'FIX'})};
+ const key=(r:any)=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
+ const plan=seal({...pb,rows:[...pb.rows,template,base]});
+ const output={id:'expanded',packId:'variants',fingerprint:'expanded-hash'};
+ const manifest=seal({...mb,bindings:{inputPlan:plan.fingerprint},ledger:[...mb.ledger,{coordinate:key(template),inputFingerprint:template.valueFingerprint,status:'convertedReview',outputs:[output]},{coordinate:key(base),sourceId:base.sourceId,inputFingerprint:base.valueFingerprint,status:'convertedReview',outputs:[]}]});
+ const record={template:key(template),base:key(base),templateFingerprint:template.valueFingerprint,baseFingerprint:base.valueFingerprint,name:'Missing',source:'FIX',id:output.id,packId:output.packId,outputFingerprint:output.fingerprint,ledgerStatus:'convertedReview'};
+ const index=seal({bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint},records:[record],reviewOnly:true});
+ const main={...f.main,files:new Map([...f.main.files,[base.path,base.blob]]),readJson:(path:string)=>path===base.path?{baseitem:[{name:'Base',source:'FIX'}]}:f.data};
+ const s=createItemGroupSession(plan,manifest,f.packs,f.refs,main,index);
+ expect(s.prepared.summary).toMatchObject({variantCandidates:1,boundDeclarations:4,pendingDeclarations:1});
+ const g=s.prepared.groups[0],w=g.members[2].variantWitness,q={schemaVersion:'dnd-upstream-item-group-request.v1',contextFingerprint:s.prepared.fingerprint,coordinate:g.coordinate,ordinal:2,rulesEra:'2014'};
+ const review={groupFingerprint:g.fingerprint,rulesEra:'2014',scope:'declaredMemberLookupOnly',compatible:true,reviewer:'fixture',reason:'fixture',ruleReference:'fixture'};
+ const vr={...review,scope:'localGroupMemberCandidateOnly',witnessFingerprint:w.fingerprint};
+ expect(s.evaluate({...q,editionReview:review}).reason).toBe('memberEndpointPending');
+ expect(s.evaluate({...q,editionReview:review,variantReview:vr})).toMatchObject({status:'contextSatisfied',reason:'reviewedLocalVariantCandidate',selectionAuthorized:false});
+ expect(()=>s.evaluate({...q,editionReview:review,variantReview:{...vr,witnessFingerprint:'stale'}})).toThrow('functionalItemGroupVariantReviewMismatch');
+});
 export {};

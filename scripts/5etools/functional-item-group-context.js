@@ -11,7 +11,7 @@ const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const pinned='2512db75eb48ef06f6190b086a82430887906dca';
 const kinds=new Set(['item','baseitem','itemGroup']);
 const allowed=(r)=>r.origin==='main'&&r.rootArray===true&&(r.path==='data/items.json'&&['item','itemGroup'].includes(r.kind)||r.path==='data/items-base.json'&&r.kind==='baseitem');
-function createItemGroupSession(plan,manifest,packs,referencePacks,main){
+function createItemGroupSession(plan,manifest,packs,referencePacks,main,variantIndex){
  const {fingerprint:pf,...pb}=plan,{fingerprint:mf,...mb}=manifest;
  assert(digest(pb)===pf&&digest(mb)===mf&&manifest.bindings.inputPlan===pf&&digest(manifest.commits)===digest(plan.commits)&&manifest.runtimeEligible===false&&manifest.complete===false&&main?.commit===plan.commits.main,'functionalItemGroupBindingMismatch');
  const rows=new Map(plan.rows.filter(r=>kinds.has(r.kind)).map(r=>[coord(r),r])),ledger=new Map(manifest.ledger.filter(l=>rows.has(l.coordinate)).map(l=>[l.coordinate,l]));
@@ -59,7 +59,19 @@ function createItemGroupSession(plan,manifest,packs,referencePacks,main){
   refs.set(k,{type:'reference',id:ref.id,kind:ref.kind,fingerprint:o.fingerprint});
  }
  for(const [k,l] of ledger)if(l.referenceOutput?.usage==='mechanicalReferencePending')assert(refs.has(k)||fallbacks.has(k),'functionalItemGroupCoverageMismatch');
- const summary={preservedFallbacks: fallbacks.size,groups:0,readyGroups:0,pendingGroups:0,unsupportedGroups:0,declarations:0,boundDeclarations:0,pendingDeclarations:0,defaultDeclarations:0,canonicalEndpoints:0,referenceEndpoints:0,byStatus:{},semanticClosureEstablished:0,runtimeEligible:false};
+ const variantNames=new Map();
+ if(variantIndex){
+  const {fingerprint,...body}=variantIndex;
+  assert(variantIndex.bindings?.inputPlan===pf&&variantIndex.bindings?.manifest===mf&&variantIndex.reviewOnly===true&&digest(body)===fingerprint,'functionalItemGroupVariantIndexMismatch');
+  const variants=new Map(plan.rows.filter(r=>r.origin==='main'&&r.kind==='magicvariant').map(r=>[coord(r),r]));
+  const variantLedgers=new Map(manifest.ledger.filter(l=>variants.has(l.coordinate)).map(l=>[l.coordinate,l])),ids=new Set();
+  for(const v of variantIndex.records){
+   const t=variants.get(v.template),b=rows.get(v.base),l=variantLedgers.get(v.template),o=l?.outputs.find(x=>x.id===v.id);
+   assert(t&&b&&t.disposition==='included'&&b.disposition==='included'&&b.kind==='baseitem'&&t.path==='data/magicvariants.json'&&b.path==='data/items-base.json'&&t.valueFingerprint===v.templateFingerprint&&b.valueFingerprint===v.baseFingerprint&&l.inputFingerprint===v.templateFingerprint&&l.status===v.ledgerStatus&&o&&o.packId===v.packId&&o.fingerprint===v.outputFingerprint&&!ids.has(v.id),'functionalItemGroupVariantIndexMismatch');
+   ids.add(v.id);if(text(v.name)&&text(v.source))push(variantNames,JSON.stringify([norm(v.name),norm(v.source)]),v);
+  }
+ }
+ const summary={variantCandidates:0,ambiguousVariantCandidates:0,preservedFallbacks: fallbacks.size,groups:0,readyGroups:0,pendingGroups:0,unsupportedGroups:0,declarations:0,boundDeclarations:0,pendingDeclarations:0,defaultDeclarations:0,canonicalEndpoints:0,referenceEndpoints:0,byStatus:{},semanticClosureEstablished:0,runtimeEligible:false};
  for(const [k,r] of rows){
   if(r.kind!=='itemGroup'||ledger.get(k).status!=='mechanicalReferencePending')continue;
   const ref=refs.get(k);assert(ref,'functionalItemGroupCoverageMismatch');
@@ -81,6 +93,14 @@ function createItemGroupSession(plan,manifest,packs,referencePacks,main){
        m={...m,status:'endpointVerified',targetCoordinate:target,targetInputFingerprint:targetRow.valueFingerprint,endpoint:endpoints[0]};
        summary[endpoints[0].type==='canonical'?'canonicalEndpoints':'referenceEndpoints']++;
       }else if(endpoints.length>1)m.status='ambiguousEndpoint';
+     }else if(matches.length===0){
+      // Only an exact expanded name/source from the input-bound index,
+      // never a template alias or a claim of global identity uniqueness.
+      const candidates=variantNames.get(JSON.stringify([norm(parts[0]),norm(parts[1]??'DMG')]))||[];
+      if(candidates.length===1){
+       const v=candidates[0];
+       m={...m,status:'variantCandidatePending',variantWitness:seal({scope:'localGroupMemberCandidateOnly',indexFingerprint:variantIndex.fingerprint,output:v,aliasEstablished:false,semanticClosure:'notEstablished'})};summary.variantCandidates++;
+      }else if(candidates.length>1){m.status='ambiguousVariantCandidate';summary.ambiguousVariantCandidates++;}
      }
     }
    }
@@ -96,10 +116,17 @@ function createItemGroupSession(plan,manifest,packs,referencePacks,main){
   assert(request?.schemaVersion==='dnd-upstream-item-group-request.v1'&&request.contextFingerprint===prepared.fingerprint&&typeof request.coordinate==='string'&&Number.isSafeInteger(request.ordinal)&&request.ordinal>=0&&['2014','2024'].includes(request.rulesEra),'functionalItemGroupRequestInvalid');
   const g=groups.get(request.coordinate),m=g?.members[request.ordinal],review=request.editionReview;
   if(review!==undefined)assert(g&&review.groupFingerprint===g.fingerprint&&review.rulesEra===request.rulesEra&&review.scope==='declaredMemberLookupOnly'&&typeof review.compatible==='boolean'&&[review.reviewer,review.reason,review.ruleReference].every(v=>typeof v==='string'&&v.trim()),'functionalItemGroupEditionReviewMismatch');
+  const variantReview=request.variantReview,w=m?.variantWitness;
+  if(variantReview!==undefined)assert(w&&variantReview.witnessFingerprint===w.fingerprint&&variantReview.groupFingerprint===g.fingerprint&&variantReview.rulesEra===request.rulesEra&&variantReview.scope==='localGroupMemberCandidateOnly'&&typeof variantReview.compatible==='boolean'&&[variantReview.reviewer,variantReview.reason,variantReview.ruleReference].every(v=>typeof v==='string'&&v.trim()),'functionalItemGroupVariantReviewMismatch');
   let status='contextPending',reason='groupUnavailable',result;
   if(g){
    if(g.status==='unsupportedGroup')reason='groupUnsupported';
    else if(!m){status='contextNotSatisfied';reason='memberNotFound';}
+   else if(m.status==='variantCandidatePending'&&variantReview){
+    if(!review)reason='editionReviewPending';
+    else if(!review.compatible||!variantReview.compatible){status='contextNotSatisfied';reason='variantReviewDeclined';}
+    else{status='contextSatisfied';reason='reviewedLocalVariantCandidate';result=clone(m);}
+   }
    else if(m.status!=='endpointVerified')reason='memberEndpointPending';
    else if(!review)reason='editionReviewPending';
    else if(!review.compatible){status='contextNotSatisfied';reason='editionDeclined';}

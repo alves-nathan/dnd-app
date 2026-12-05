@@ -564,7 +564,7 @@ function main(args){
     deckCardRehearsal.matched++;deckCardRehearsal.editionPending++;deckCardRehearsal.declined++;
    }
   }
-  const itemGroupSession=verified.itemGroupSession,itemGroupPrepared=itemGroupSession.prepared,itemGroupRehearsal={...itemGroupPrepared.summary,matched:0,editionPending:0,declined:0,unresolved:0,syntheticOnly:true};
+  const itemGroupSession=verified.itemGroupSession,itemGroupPrepared=itemGroupSession.prepared,itemGroupRehearsal={...itemGroupPrepared.summary,matched:0,editionPending:0,declined:0,unresolved:0,variantReviewed:0,variantDeclined:0,syntheticOnly:true};
   const groupData=main.readJson('data/items.json'),baseData=main.readJson('data/items-base.json');
   for(const group of itemGroupPrepared.groups.filter(g=>g.status!=='unsupportedGroup')){
    const rawGroup=groupData.itemGroup[JSON.parse(group.coordinate)[3]];
@@ -573,7 +573,18 @@ function main(args){
     const request={schemaVersion:'dnd-upstream-item-group-request.v1',contextFingerprint:itemGroupPrepared.fingerprint,coordinate:group.coordinate,rulesEra:'2014',ordinal:member.ordinal};
     const review={groupFingerprint:group.fingerprint,rulesEra:'2014',scope:'declaredMemberLookupOnly',compatible:true,reviewer:'disposable-ci-fixture',reason:'synthetic membership',ruleReference:'fixture-only'};
     const result=itemGroupSession.evaluate({...request,editionReview:review});
-    if(member.status!=='endpointVerified'){assert(result.reason==='memberEndpointPending','functionalItemGroupRehearsalMismatch');itemGroupRehearsal.unresolved++;continue;}
+    if(member.status!=='endpointVerified'){
+     assert(result.reason==='memberEndpointPending','functionalItemGroupRehearsalMismatch');itemGroupRehearsal.unresolved++;
+     if(member.variantWitness){
+      const w=member.variantWitness,v=w.output,uid=rawGroup.items[member.ordinal].split('|').map(s=>s.trim());
+      assert(uid[0].toLowerCase()===v.name.toLowerCase()&&(uid[1]??'DMG').toLowerCase()===v.source.toLowerCase()&&verified.variantOutputs.records.some(x=>x.id===v.id&&digest(x)===digest(v)),'functionalItemGroupVariantRehearsalMismatch');
+      const vr={...review,witnessFingerprint:w.fingerprint,scope:'localGroupMemberCandidateOnly'};
+      const accepted=itemGroupSession.evaluate({...request,editionReview:review,variantReview:vr});
+      assert(accepted.reason==='reviewedLocalVariantCandidate'&&accepted.selectionAuthorized===false&&accepted.inventoryWriteAuthorized===false&&itemGroupSession.evaluate({...request,editionReview:review,variantReview:{...vr,compatible:false}}).reason==='variantReviewDeclined','functionalItemGroupVariantRehearsalMismatch');
+      itemGroupRehearsal.variantReviewed++;itemGroupRehearsal.variantDeclined++;
+     }
+     continue;
+    }
     const [,path,kind,index]=JSON.parse(member.targetCoordinate),rawTarget=(path==='data/items-base.json'?baseData:groupData)[kind][index],uid=rawGroup.items[member.ordinal].split('|').map(s=>s.trim());
     assert(uid[0].toLowerCase()===rawTarget.name.toLowerCase()&&(uid[1]??'DMG').toLowerCase()===rawTarget.source.toLowerCase()&&result.status==='contextSatisfied'&&result.result.endpoint.id===member.endpoint.id&&result.selectionAuthorized===false&&result.inventoryWriteAuthorized===false,'functionalItemGroupRehearsalMismatch');
     assert(itemGroupSession.evaluate(request).reason==='editionReviewPending'&&itemGroupSession.evaluate({...request,editionReview:{...review,compatible:false}}).reason==='editionDeclined','functionalItemGroupRehearsalMismatch');
@@ -581,7 +592,7 @@ function main(args){
    }
   }
   assert(itemGroupRehearsal.matched===itemGroupPrepared.summary.boundDeclarations&&itemGroupRehearsal.unresolved===itemGroupPrepared.summary.pendingDeclarations,'functionalItemGroupRehearsalMismatch');
-  const rewardSession=verified.rewardSpellSession,rewardPrepared=rewardSession.prepared,rewardSpellRehearsal={...rewardPrepared.summary,matched:0,pending:0,declined:0,usageMatched:0,usageExceeded:0,usageReviewPending:0,usageReviewDeclined:0,syntheticOnly:true};
+  const rewardSession=verified.rewardSpellSession,rewardPrepared=rewardSession.prepared,rewardSpellRehearsal={...rewardPrepared.summary,qualifierReviewed:0,qualifierDeclined:0,matched:0,pending:0,declined:0,usageMatched:0,usageExceeded:0,usageReviewPending:0,usageReviewDeclined:0,syntheticOnly:true};
   const rewardData=main.readJson('data/rewards.json');
   for(const owner of rewardPrepared.owners.filter(o=>o.status==='declarationsObserved')){
    const raw=rewardData.reward[JSON.parse(owner.coordinate)[3]];
@@ -591,6 +602,16 @@ function main(args){
     assert(digest(value)===d.rawFingerprint,'functionalRewardSpellRehearsalMismatch');
     const request={schemaVersion:'dnd-upstream-reward-spell-request.v1',contextFingerprint:rewardPrepared.fingerprint,ownerId:owner.referenceId,path:d.path,rulesEra:'2014'};
     const review={declarationFingerprint:d.fingerprint,rulesEra:'2014',scope:'explicitDeclarationLookupOnly',compatible:true,reviewer:'disposable-ci-fixture',reason:'synthetic declaration lookup',ruleReference:'fixture-only'};
+    if(d.numericQualifier){
+     const n=d.numericQualifier,match=/^([^#]+)#([1-9])$/.exec(value);
+     assert(match&&match[2]===n.literal&&Number(match[2])===n.value,'functionalRewardQualifierRehearsalMismatch');
+     if(n.sourceBasis){
+      const q={...request,schemaVersion:'dnd-upstream-reward-qualifier-request.v1'},qr={...review,scope:'literalNumericQualifierLookupOnly',literal:n.literal,spellId:d.spellId,sourceBasis:n.sourceBasis};
+      const result=rewardSession.evaluateQualifier({...q,review:qr});
+      assert(result.status==='contextSatisfied'&&result.result.interpretation==='notEstablished'&&result.castAuthorized===false&&rewardSession.evaluateQualifier(q).reason==='qualifierReviewPending'&&rewardSession.evaluateQualifier({...q,review:{...qr,compatible:false}}).reason==='qualifierReviewDeclined','functionalRewardQualifierRehearsalMismatch');
+      rewardSpellRehearsal.qualifierReviewed++;rewardSpellRehearsal.qualifierDeclined++;
+     }
+    }
     if(d.usage.status==='literalCount'){
      const parent=d.path.split('/').slice(1,-1).map(k=>k.replace(/~1/g,'/').replace(/~0/g,'~'));
      const rawKey=parent[parent.length-1],match=/^([1-9]\d{0,2})(e?)$/.exec(rawKey);

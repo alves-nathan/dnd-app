@@ -152,13 +152,15 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,includeVa
  }
  const crossFileOptionalOwners=ownerModule.summarizeCrossFileOwners(ownerItems);
  const deckCardSession=require('./functional-deck-card-context').createDeckCardSession(plan,m,references);
- const itemGroupSession=snapshots?require('./functional-item-group-context').createItemGroupSession(plan,m,canonicalPacks,references,snapshots.main):undefined;
+ // Construct once and share the independently bound variant index with
+ // item-group lookup and the specialist rehearsal; no duplicate scan.
+ const variantOutputs=(includeVariantOutputs||snapshots)?require('./functional-main-variant-output-evidence').buildVariantOutputIndex(plan,m,canonicalPacks):undefined;
+ const itemGroupSession=snapshots?require('./functional-item-group-context').createItemGroupSession(plan,m,canonicalPacks,references,snapshots.main,variantOutputs):undefined;
  const report=buildPendingReport(m);
  const combined=snapshots?require('./functional-raw-dependencies').buildDependencyReadback(plan,m,canonicalPacks,snapshots,references):null;
  const dependencies=combined?combined.typed:require('./functional-typed-dependencies').buildTypedDependencyReport(m,canonicalPacks);
  const rawDependencies=combined?.raw;
- const variantOutputs=includeVariantOutputs?require('./functional-main-variant-output-evidence').buildVariantOutputIndex(plan,m,canonicalPacks):undefined;
- return {manifest:m,report,dependencies,deckCardSession,...(combined?{rewardSpellSession:combined.rewardSpellSession}:{}),...(itemGroupSession?{itemGroupSession}:{}),...(variantOutputs?{variantOutputs}:{}),...(rawDependencies?{rawDependencies}:{}),summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,crossFileOptionalOwners,deckCardContext:deckCardSession.prepared.summary,...(itemGroupSession?{itemGroupContext:itemGroupSession.prepared.summary}:{}),pending:report.summary,typedDependencies:dependencies.summary,...(rawDependencies?{rawDependencies:rawDependencies.summary}:{}),referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
+ return {manifest:m,report,dependencies,deckCardSession,...(combined?{rewardSpellSession:combined.rewardSpellSession}:{}),...(itemGroupSession?{itemGroupSession}:{}),...(includeVariantOutputs&&variantOutputs?{variantOutputs}:{}),...(rawDependencies?{rawDependencies}:{}),summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,crossFileOptionalOwners,deckCardContext:deckCardSession.prepared.summary,...(itemGroupSession?{itemGroupContext:itemGroupSession.prepared.summary}:{}),pending:report.summary,typedDependencies:dependencies.summary,...(rawDependencies?{rawDependencies:rawDependencies.summary}:{}),referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
 }
 function run(args){
  assert(args.length===6||args.length===7||args.length===8||args.length===9&&['--scope-matrix','--grant-context','--edition-review','--direct-context','--alternative-spell-context','--alternative-spell-policy','--selector-context-groups'].includes(args[7]),'functionalReadbackUsageInvalid');
