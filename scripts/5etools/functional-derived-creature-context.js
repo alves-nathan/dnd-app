@@ -37,9 +37,9 @@ function projectCreatureFields(raw){
  for(const k of ['cr','save','skill','resist','immune','conditionImmune','vulnerable','trait','action','bonus','reaction','legendary','mythic','spellcasting','legendaryGroup','senses','languages','size','type'])if(Object.hasOwn(raw,k))add(k,raw[k],null);
  return fields;
 }
-function buildDerivedCreatureContext(plan,manifest,packs,snapshots,rows=new Map(plan.rows.map(r=>[coord(r),r]))){
+function buildDerivedCreatureContext(plan,manifest,packs,snapshots,rows=new Map(plan.rows.map(r=>[coord(r),r])),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l]))){
  const target=manifest.ledger.filter(l=>l.status==='partialReview'&&l.diagnostics.some(d=>Object.hasOwn(actions,d)));
- const ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),all=new Map();
+ const all=new Map();
  for(const pack of packs)for(const item of pack.items){assert(!all.has(item.id));all.set(item.id,{item,packId:pack.id});}
  const owners=[],ownerIndex=new Map(),fields=new Map(),summary={physicalRows:target.length,outputRecords:0,byAction:{},byStatus:{},fields:0,literalVerified:0,fieldPending:0,semanticClosureEstablished:0,runtimeEligible:false};
  let lastKey,lastDoc;

@@ -60,6 +60,7 @@ const nextChecks={
  publicationRelationship:['qualifyPublicationIdentity','verifyRelationshipConsumer'],
  itemIdentityMigration:['preserveLegacyIdentity','reviewMapping','verifyMigrationReadback']
 };
+function partialAction(code){return Object.hasOwn(actions,code)?actions[code]:'conversionDiagnostic';}
 function checks(action){return nextChecks[action]||['defineTypedRuleAndEditionContract','implementProjectionOrConsumer','verifyIndependentOracle'];}
 function buildContractWorkQueue(plan,manifest){
  const {fingerprint:pf,...pb}=plan,{fingerprint:mf,...mb}=manifest;
@@ -80,7 +81,7 @@ function buildContractWorkQueue(plan,manifest){
   for(const w of l.pendingWork){
    assert(typeof w.code==='string'&&w.code.length&&owners.has(w.owner)&&!codes.has(w.code),'functionalContractWorkRowMismatch');
    codes.add(w.code);
-   const action=l.status==='mechanicalReferencePending'?referenceActions.get(r.kind)||'referenceUnclassified':Object.hasOwn(actions,w.code)?actions[w.code]:'conversionDiagnostic';
+   const action=l.status==='mechanicalReferencePending'?referenceActions.get(r.kind)||'referenceUnclassified':partialAction(w.code);
    const groupKey=key(r.origin,f,l.status,action,w.owner,w.code),g=groups.get(groupKey)||{origin:r.origin,family:f,status:l.status,action,owner:w.owner,diagnostic:w.code,checks:checks(action),rows:[]};
    const groupId=g.groupId??('contract-work:'+digest(groupKey));g.groupId=groupId;
    g.rows.push({coordinate:l.coordinate,inputFingerprint:l.inputFingerprint,ledgerFingerprint});groups.set(groupKey,g);
@@ -107,4 +108,4 @@ function compareContractWorkQueues(before,after){
  }
  return seal({schemaVersion:'dnd-upstream-functional-contract-work-comparison.v1',bindings:{before:before.fingerprint,after:after.fingerprint},summary:{...counts,semanticClosureEstablished:0},records,complete:false,runtimeEligible:false,executable:false});
 }
-module.exports={buildContractWorkQueue,compareContractWorkQueues};
+module.exports={buildContractWorkQueue,compareContractWorkQueues,partialAction};
