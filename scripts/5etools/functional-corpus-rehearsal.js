@@ -646,67 +646,7 @@ function main(args){
     if(offset){
      const entry=resolvePointer(offset[1]),start=Number(offset[2]);
      // Independent balanced-brace scan of the literal tag; no renderer.
-     if(entry.slice(start,start+2)==='<
-    }else value=resolvePointer(f.path)??null;
-    assert(digest(value)===f.rawFingerprint,'functionalReferenceRuleRehearsalMismatch');
-    const request={schemaVersion:'dnd-upstream-reference-rule-request.v1',contextFingerprint:rulePrepared.fingerprint,ownerId:owner.referenceId,path:f.path,rulesEra:'2024'};
-    const review={fieldFingerprint:f.fingerprint,rulesEra:'2024',scope:'literalFieldLookupOnly',compatible:true,reviewer:'disposable-ci-fixture',reason:'synthetic literal lookup',ruleReference:'fixture-only'};
-    const result=referenceRuleSession.evaluate({...request,review});
-    if(['literalVerified','identityVerified'].includes(f.status)){
-     assert(result.status==='contextSatisfied'&&result.writeAuthorized===false&&result.grantAuthorized===false&&result.eligibilityAuthorized===false&&referenceRuleSession.evaluate(request).reason==='editionReviewPending'&&referenceRuleSession.evaluate({...request,review:{...review,compatible:false}}).reason==='editionDeclined','functionalReferenceRuleRehearsalMismatch');
-     if(f.status==='literalVerified')assert(digest(result.result.projection.value)===digest(value),'functionalReferenceRuleRehearsalMismatch');
-     if(f.projection?.intervals){
-      const sides=f.projection.intervals.sides;
-      if(kind==='encounter'){const table=resolvePointer(f.path.slice(0,-6));assert(Number(table.diceExpression.replace(/^(?:1)?d/,''))===sides,'functionalReferenceRuleIntervalMismatch');}
-      else assert(sides===100&&f.projection.intervals.scope==='percentileDeclarationOnly','functionalReferenceRuleIntervalMismatch');
-      assert(f.projection.intervals.randomRollAuthorized===false,'functionalReferenceRuleIntervalMismatch');
-      const intervalRequest={...request,schemaVersion:'dnd-upstream-reference-interval-request.v1',review};
-      for(let n=1;n<=sides;n++){
-       const expected=value.map((row,ordinal)=>({row,ordinal})).filter(x=>x.row.min<=n&&x.row.max>=n);
-       const actual=referenceRuleSession.evaluateInterval({...intervalRequest,roll:n});
-       assert(expected.length===1&&actual.status==='contextSatisfied'&&actual.result.ordinal===expected[0].ordinal&&digest(actual.result.row)===digest(expected[0].row)&&actual.randomRollAuthorized===false&&actual.inventoryWriteAuthorized===false,'functionalReferenceRuleIntervalMismatch');
-       referenceRuleRehearsal.intervalQueries++;
-      }
-      for(const roll of [0,sides+1]){assert(referenceRuleSession.evaluateInterval({...intervalRequest,roll}).reason==='rollOutOfRange','functionalReferenceRuleIntervalMismatch');referenceRuleRehearsal.intervalBoundaryRejected++;}
-     }
-     referenceRuleRehearsal.matched++;referenceRuleRehearsal.declined++;
-    }else{assert(result.reason==='fieldEvidencePending','functionalReferenceRuleRehearsalMismatch');referenceRuleRehearsal.pending++;}
-   }
-  }
-  assert(referenceRuleRehearsal.matched===rulePrepared.summary.literalVerified+rulePrepared.summary.identityVerified&&referenceRuleRehearsal.pending===rulePrepared.summary.defaultCandidate+rulePrepared.summary.fieldPending,'functionalReferenceRuleRehearsalMismatch');
-  const referenceContractReconciliation=require('./functional-reference-contract-reconciliation').buildReferenceContractReconciliation(contractWorkQueue,verified);
-  assert(referenceContractReconciliation.summary.referenceRows===manifest.counts.mechanicalReferencePending&&referenceContractReconciliation.summary.semanticClosureEstablished===0,'functionalReferenceContractReconciliationRehearsalMismatch');
-  assert(referenceContractReconciliation.summary.contractRows===deckPrepared.summary.rows+itemGroupPrepared.summary.groups+rewardPrepared.summary.rewards+rulePrepared.summary.rows,'functionalReferenceContractReconciliationRehearsalMismatch');
-  observe('initialCatalogContract');
-  const {buildInitialCatalogContract,publicInitialCatalogSummary}=require('./functional-initial-catalog-contract');
-  const candidate=buildInitialCatalogContract(plan,manifest,auxiliary,verified.dependencies,pendingConsultation,unattributedEvidence);
-  assert(candidate.inventory.observedEvidence.verifiedUnattributedEvidenceRows===unattributedEvidence.summary.rows&&candidate.inventory.observedEvidence.privatelyAccountedRows+candidate.inventory.observedEvidence.excludedRows+candidate.inventory.observedEvidence.namedSourcePendingRows===manifest.ledger.length,'functionalInitialCatalogObservedCoverageMismatch');
-  assert(candidate.inventory.consultation.verifiedPendingConsultationRows===pendingMaterialization.rows&&candidate.inventory.consultation.remainingSelectedRows===0,'functionalInitialCatalogConsultationCoverageMismatch');
-  assert(candidate.readiness.status==='blocked'&&candidate.runtimeEligible===false&&candidate.inventory.canonicalItems===readback.items&&candidate.inventory.referenceRecords===readback.references,'functionalRehearsalInitialCatalogMismatch');
-  const {buildReviewReadiness,publicReviewReadinessSummary}=require('./functional-review-readiness');
-  const readiness=buildReviewReadiness(brew,inventory,draft,selection,plan,manifest,candidate);
-  assert(readiness.summary.homebrew.approvedSources===approved.reviewSummary.approved&&readiness.summary.homebrew.identityPendingSources===approved.reviewSummary.identityPending&&readiness.summary.syntheticDecisions===approved.reviewSummary.approved,'functionalRehearsalReviewReadinessMismatch');
-  const {buildClosurePlan,publicClosurePlanSummary}=require('./functional-closure-plan');
-  const closurePlan=buildClosurePlan(plan,manifest,{contract:candidate,readiness,scopeQueue,attribution:attributionUnapproved,obligations:specialistObligations});
-  assert(closurePlan.summary.physicalRows.pending===scopeQueue.summary.pending&&closurePlan.summary.attribution.pending===attributionUnapproved.summary.pendingAttributionWork&&closurePlan.transition.gate19A==='blocked'&&closurePlan.runtimeEligible===false,'functionalRehearsalClosurePlanMismatch');
-  console.log(JSON.stringify({phase:'completed',scope:'disposableMainAndBrewCreatureOriginClassFeatureItemSpellSourcesReviewOnly',ownerScope:{target:owner.ownerScope.target,sourceCounts:owner.scope.counts,brewReview:approved.reviewSummary,privateComposition,batch:batch.summary,mainDependencyBatch:dependentBatch.summary,multiSourceBatch:multiBatch.summary,dependencyClosureBatch:closureBatch.summary,partialIndexBatch:partialBatch.summary,classScaleBatch:classScaleBatch.summary,creatureScaleBatch:creatureScaleBatch.summary,itemScaleBatch:itemScaleBatch.summary,featureSpellScaleBatch:featureSpellScaleBatch.summary,classExpansionBatch:classExpansionBatch.summary,reviewQueue:reviewQueue.summary,dependencyProposal:dependencyProposal.summary,multiSourceProposal:multiSourceProposal.summary,standaloneWaves:standaloneWaves.summary,standaloneWaveResult,physicalRecovery:{candidates:recovered.length,multiDeclarationCandidates:recovered.filter(c=>c.fileDeclarationCount>1).length,isolatedCandidates:isolatedPhysical.length,isolatedSyntheticReviewSources:isolatedPhysical.length,syntheticReviewSources:physicalBatch.length,rootRows:physicalBudget}},summary,readback,directContextRehearsal,conditionalSourceRehearsal,directDeclarationShapes,directOptionShapes,alternativeSpellContextRehearsal,alternativeSpellPolicyRehearsal,selectorContextRehearsal,editionReview:{...editionSession.prepared.worksheet.summary,disposition:editionSynthetic.summary,syntheticOnly:true},identityReconciliation:identityReconciliation.summary,sourceIdentityEvidence:sourceIdentityEvidence.summary,identityReferenceReview:{...identityDisposition.summary,syntheticOnly:true},scopeDecisionMatrix:{...matrixSynthetic.summary,syntheticOnly:true},pendingMaterialization,pendingConsultation:require('./functional-pending-consultation').publicPendingConsultationSummary(pendingConsultation),persistedConsultation:persistedConsultation??null,auxiliary:{inventory:auxiliaryWorksheet.counts,syntheticDisposition:auxiliary.summary},initialCatalog:publicInitialCatalogSummary(candidate),reviewReadiness:publicReviewReadinessSummary(readiness),residual:residual.summary,scopeQueue:scopeQueue.summary,attribution:attribution.summary,neutralSupport:neutralSupport.summary,neutralDisposition:neutralDisposition.summary,neutralBatchEvidence,neutralReviewGuide:neutralReviewGuide.summary,unattributedEvidence:unattributedEvidence.summary,residualReview:residualReview.summary,residualDisposition:{...residualDisposition.summary,syntheticOnly:true},attributionDisposition:{unapproved:{summary:attributionUnapproved.summary,gate:attributionUnapproved.gate},synthetic:{summary:attributionSynthetic.summary,gate:attributionSynthetic.gate,syntheticOnly:true}},attributionWorkQueue:{unapproved:workUnapproved.queue.summary,synthetic:{...workSynthetic.queue.summary,syntheticOnly:true}},attributionSpecialistInputs:{unapproved:specialistUnapproved.specialistInputs.summary,synthetic:{...specialistSynthetic.specialistInputs.summary,syntheticOnly:true}},mainFileIndexEvidence:{...mainFileIndexEvidence.summary,syntheticOnly:true},mainMetadataEvidence:{...mainMetadataEvidence.summary,syntheticOnly:true},brewIndexEvidence:{...brewIndexEvidence.summary,syntheticOnly:true},brewSharedDeclarationEvidence:{...brewSharedDeclarationEvidence.summary,syntheticOnly:true},mainLookupEvidence:{...mainLookupEvidence.summary,syntheticOnly:true},mainNavigationEvidence:{...mainNavigationEvidence.summary,syntheticOnly:true},brewMetadataEvidence:{...brewMetadataEvidence.summary,syntheticOnly:true},mechanicalSupportEvidence:{...mechanicalSupportEvidence.summary,syntheticOnly:true},mechanicalTableRehearsal,creatureFeatureRehearsal,creatureCompositionRehearsal,crRehearsal,creatureEstimateRehearsal,linkedLootReview:{...lootSynthetic.summary,syntheticOnly:true},linkedLootContextRehearsal,mechanicalContractRehearsal,contractWorkQueue:contractWorkQueue.summary,crossFileOptionalOwners:readback.crossFileOptionalOwners,deckCardRehearsal,itemGroupRehearsal,rewardSpellRehearsal,referenceRuleRehearsal,referenceContractReconciliation:referenceContractReconciliation.summary,specialistCoverage:{...specialistCoverage.summary,syntheticOnly:true},specialistObligations:{...specialistObligations.summary,syntheticOnly:true},closurePlan:{...publicClosurePlanSummary(closurePlan),syntheticOnly:true},executionPackages:{...executionPackages.summary,syntheticPriorOnly:true},reproduction:reproduction?{files:reproduction.files,bytes:reproduction.bytes,identicalBytes:reproduction.identicalBytes,rawReportVerified:!!reproduction.rawDependencies,fingerprint:reproduction.fingerprint}:null,complete:false,runtimeEligible:false}));
-  // Staging failures must be visible to CI, but known coverage gaps are
-  // reported rather than asserting a false completion gate.
-  assert(manifest.validation.status==='stagingValid'&&readback.items>0&&readback.references>0,'functionalRehearsalStagingBlocked');
-  assert((summary.byOrigin.homebrew.convertedReview||0)>0&&(summary.coverage.byFamily.homebrew.metadata?.referenceOutputs||0)>0,'functionalRehearsalBrewCoverageMissing');
- }catch(e){
-  console.error(JSON.stringify({phase,error:typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalRehearsalUnexpectedError',complete:false,runtimeEligible:false}));
-  process.exitCode=1;
- }finally{
-  timing('cleanup');
-  fs.rmSync(temp,{recursive:true,force:true});
-  const cpu=process.cpuUsage(totalCpu);
-  console.log(JSON.stringify({metric:'functionalTotalTiming',elapsedMs:Number((process.hrtime.bigint()-totalStart)/1000000n),cpuMs:Math.round((cpu.user+cpu.system)/1000),maxRssKiB:process.resourceUsage().maxRSS}));
- }
-}
-module.exports={summarizeRuns,summarizeLedger,verifyPrivateReadback};
-if(require.main===module)main(process.argv.slice(2));
-){
+     if(entry.slice(start,start+2)==='<$'){
       const end=entry.indexOf('$>',start+2);assert(end>start,'functionalReferenceRuleRehearsalMismatch');value=entry.slice(start,end+2);
      }else{
       let depth=0,end=start;
