@@ -71,8 +71,9 @@ function spellProjection(raw,s,meta,index,commit,copyEvidence,row){
  }
  const alternatives=Object.keys(access??{}).filter(k=>k!=='fromClassList').sort(cmp);
  const otherAccess=['races','backgrounds','optionalfeatures','feats','subclasses','classList','additionalSpells'].filter(k=>Object.hasOwn(e,k));
+ const missingComponents=!copyEvidence&&row?.homebrewReview&&digest(e)===row.valueFingerprint&&!Object.hasOwn(e,'components');
  let item;
- try{item=convertSpell(raw,{entity:e,lineage:[]},{},source,{classSources:[]},commit,{classes:[...new Set(direct.map(c=>c.name))].sort(cmp),direct,all:access??{}});}
+ try{item=convertSpell(raw,{entity:e,lineage:[]},{},source,{classSources:[]},commit,{classes:[...new Set(direct.map(c=>c.name))].sort(cmp),direct,all:access??{}},{reviewMissingComponents:missingComponents===true});}
  catch(err){
   if(err.code==='unknownSchool'){
    const standard=['Abjuration','Conjuration','Divination','Enchantment','Evocation','Illusion','Necromancy','Transmutation'];
@@ -88,12 +89,14 @@ function spellProjection(raw,s,meta,index,commit,copyEvidence,row){
  item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked'])].sort(cmp),
   homebrewPolicy:{sourceId:s.id,sourceFingerprint:s.fingerprint,classification:s.classification,classificationProvisional:false,distribution:'blocked',activation:'review-required'},
   ...(publication?{homebrewSpellPublicationReview:publication}:{}),
+  ...(missingComponents?{homebrewSpellComponentsReview:{observation:'componentsNotDeclared',inputFingerprint:row.valueFingerprint,activation:'review-required',runtimeEligible:false}}:{}),
   homebrewSpellAccess:{direct:observations,alternativeFields:alternatives,otherAccessFields:otherAccess,activation:'review-required',runtimeEligible:false,...(classlessCopy?{policy:'copyClassAccessNotObserved'}:missingClassReview?{policy:'explicitClassIdentityMissing'}:absentClassReview?{policy:'directClassListNotObserved',listObservation:access===undefined?'classesAbsent':access.fromClassList===undefined?'directListAbsent':'directListEmpty'}:{})}};
  return item;
 }
 function spellReview(item,edges){
  const access=item.metadata.homebrewSpellAccess,codes=new Set();
  if(item.metadata.homebrewSpellPublicationReview)codes.add('homebrewSpellPublicationRelationshipPending');
+ if(item.metadata.homebrewSpellComponentsReview)codes.add('homebrewSpellComponentsReviewPending');
  if(access.policy==='copyClassAccessNotObserved'||access.policy==='explicitClassIdentityMissing'||access.policy==='directClassListNotObserved'||access.direct.some(v=>v.status!=='resolvedIdentity')||access.alternativeFields.length||access.otherAccessFields.length)codes.add('homebrewSpellAccessReviewPending');
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,
   ...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.status==='resolvedIdentity'&&e.targetId?{targetId:e.targetId}:{}),activation:'review-required'}));
@@ -377,4 +380,12 @@ function verifyDirectPublicationOutput(row,item){
   item.metadata.reviewCodes?.includes(code)&&
   item.precedence.relation==='unresolved'&&item.precedence.supersedes.length===0&&item.precedence.reprints.length===0&&item.precedence.coexistsWith.length===0;
 }
-module.exports={collectFunctionalHomebrew,verifyDirectPublicationOutput,verifyOptionalFeaturePublicationOutput:verifyDirectPublicationOutput};
+function verifySpellComponentsOutput(row,item){
+ const raw=item.payload?.mechanics?.upstreamSpellRecord,upstream=item.payload?.mechanics?.upstreamSpell,e=item.metadata?.homebrewSpellComponentsReview;
+ const marked=item.metadata?.reviewCodes?.includes('homebrewSpellComponentsReviewPending')===true;
+ if(!rec(raw)||Object.hasOwn(raw,'components'))return e===undefined&&!marked;
+ return row.kind==='spell'&&item.kind==='spell'&&row.homebrewReview&&item.provenance.lineage?.length===0&&!item.metadata?.homebrewCopyReview&&
+  digest(raw)===row.valueFingerprint&&rec(upstream)&&!Object.hasOwn(upstream,'components')&&!Object.hasOwn(item.payload,'components')&&marked&&
+  digest(e??null)===digest({observation:'componentsNotDeclared',inputFingerprint:row.valueFingerprint,activation:'review-required',runtimeEligible:false});
+}
+module.exports={collectFunctionalHomebrew,verifyDirectPublicationOutput,verifyOptionalFeaturePublicationOutput:verifyDirectPublicationOutput,verifySpellComponentsOutput};

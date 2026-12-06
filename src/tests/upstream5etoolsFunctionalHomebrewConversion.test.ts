@@ -938,3 +938,34 @@ test('retains a selected variant with an absent base price and verifies the pend
  const conflict={...fixed,inherits:{...fixed.inherits,value:10}};
  expect(run(base,conflict).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unsupportedVariantTransform'})]));
 });
+
+test('retains an independently declared spell without components in V3 only',()=>{
+ const f=fixture(),baseRow=f.body.rows[0];
+ const spell={name:'Fixture Undeclared Components',source:'FIX',level:1,school:'V',time:[{number:1,unit:'action'}],range:{type:'point',distance:{type:'feet',amount:30}},duration:[{type:'instant'}],entries:['Fixture.']};
+ const run=(raw:any)=>{
+  f.brewData[path].spell=[raw];
+  const body={...f.body,rows:[...f.body.rows,{...baseRow,kind:'spell',index:0,valueFingerprint:digest(raw)}]},plan={...body,fingerprint:digest(body)};
+  return {plan,r:collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3)};
+ };
+ const {plan,r}=run(spell),result=assembleReviewConversion(plan,[r],stageImportV3);
+ const pack=result.packs.find((p:any)=>p.items.some((i:any)=>i.name===spell.name)),item=pack.items.find((i:any)=>i.name===spell.name);
+ expect(item.payload.components).toBeUndefined();
+ expect(item.payload.mechanics.upstreamSpell.components).toBeUndefined();
+ expect(item.payload.mechanics.upstreamSpellRecord).toEqual(spell);
+ expect(item.metadata.homebrewSpellComponentsReview).toMatchObject({observation:'componentsNotDeclared',inputFingerprint:digest(spell),runtimeEligible:false});
+ expect(result.manifest.ledger.find((l:any)=>JSON.parse(l.coordinate)[2]==='spell')).toMatchObject({status:'partialReview',diagnostics:expect.arrayContaining(['homebrewSpellComponentsReviewPending','homebrewSpellAccessReviewPending'])});
+ const staged=stageImportV3({...pack,items:[item]});
+ expect(staged).toMatchObject({ok:true,projectionExcludedIds:[item.id],issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_COMPONENTS_REVIEW_REQUIRED'}),expect.objectContaining({code:'V3_HOMEBREW_UNLISTED_CLASS_REVIEW_REQUIRED'})])});
+ const fake=JSON.parse(JSON.stringify({...pack,items:[item]}));
+ fake.items[0].payload.components={verbal:false,somatic:false,material:false};
+ expect(stageImportV3(fake)).toMatchObject({ok:false,issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_COMPONENTS_EVIDENCE_REQUIRED'})])});
+ const stale=JSON.parse(JSON.stringify(r));
+ stale.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===spell.name).metadata.homebrewSpellComponentsReview.inputFingerprint='f'.repeat(64);
+ expect(()=>assembleReviewConversion(plan,[stale],stageImportV3)).toThrow('functionalHomebrewSpellComponentsEvidenceMismatch');
+ for(const components of [null,[],false,'none']){
+  expect(run({...spell,components}).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'invalidComponents'})]));
+ }
+ const explicit=run({...spell,components:{}}).r.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===spell.name);
+ expect(explicit.id).toBe(item.id);expect(explicit.payload.components).toEqual({verbal:false,somatic:false,material:false});
+ expect(explicit.metadata.homebrewSpellComponentsReview).toBeUndefined();
+});

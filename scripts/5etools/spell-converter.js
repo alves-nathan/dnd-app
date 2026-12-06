@@ -119,7 +119,7 @@ function makeSource(code,book,policy) {
     rulesEra:policy.era,contentType:'official',precedenceScope:'official-dnd',
     publication:{precision:'day',date,year:Number(date.slice(0,4)),evidence:'5etools:data/books.json'}};
 }
-function convertSpell(record,resolved,lookup,source,policy,commit,explicitAccess) {
+function convertSpell(record,resolved,lookup,source,policy,commit,explicitAccess,options={}) {
   const e=resolved.entity;
   const notes=new Set(['effectSemanticsPending','precedencePending']);
   if(source.rulesEra==='unknown') notes.add('rulesEraPending');
@@ -127,6 +127,8 @@ function convertSpell(record,resolved,lookup,source,policy,commit,explicitAccess
   if(!own(schools,e.school)) fail('unknownSchool');
   if(!Array.isArray(e.entries)) fail('invalidEntries');
   const access=explicitAccess??classAccess(e,lookup,policy,notes);
+  const missingComponents=options.reviewMissingComponents===true&&!own(e,'components');
+  if(missingComponents)notes.add('homebrewSpellComponentsReviewPending');
   const damage=inspectDamage(e,notes);
   const saves=array(e.savingThrow);
   const attacks=array(e.spellAttack);
@@ -134,13 +136,13 @@ function convertSpell(record,resolved,lookup,source,policy,commit,explicitAccess
   if(attacks.some(a=>!['M','R'].includes(a))||attacks.length>1) notes.add('multipleOrUnknownAttackModes');
   const payload={
     level:e.level,school:schools[e.school],classes:access.classes,castingTime:castingTime(e,notes),
-    ...rangeOf(e,notes),...durationOf(e,notes),components:componentsOf(e,notes),ritual:e.meta?.ritual===true,
+    ...rangeOf(e,notes),...durationOf(e,notes),...(missingComponents?{}:{components:componentsOf(e,notes)}),ritual:e.meta?.ritual===true,
     ...(saves.length===1&&own(abilities,saves[0])?{saveAbility:abilities[saves[0]]}:{}),
     ...(attacks.length===1&&['M','R'].includes(attacks[0])?{requiresAttackRoll:true}:{}),
     ...damage.output,
     mechanics:{upstreamSpell:{
       access:access.all,selectedClassAccess:access.direct,time:clone(e.time),range:clone(e.range),duration:clone(e.duration),
-      components:clone(e.components),entries:clone(e.entries),entriesHigherLevel:clone(e.entriesHigherLevel??[]),
+      ...(missingComponents?{}:{components:clone(e.components)}),entries:clone(e.entries),entriesHigherLevel:clone(e.entriesHigherLevel??[]),
       scalingLevelDice:clone(e.scalingLevelDice??null),damageTags:damage.tags,damageTypes:damage.types,
       savingThrow:saves,spellAttack:attacks,conditionInflict:array(e.conditionInflict),miscTags:array(e.miscTags),
       damageResist:array(e.damageResist),damageImmune:array(e.damageImmune),damageVulnerable:array(e.damageVulnerable),
