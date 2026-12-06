@@ -892,5 +892,29 @@ test('retains a selected variant with an absent base price and verifies the pend
   expect(run(b,template).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unsupportedVariantTransform'})]));
  }
  const unsupported={...template,inherits:{...template.inherits,valueExpression:'[[baseItem.value]] / 2'}};
- expect(run(base,unsupported).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unsupportedVariantTransform'})]));
+ const blocked=run(base,unsupported).r.result;
+ expect(blocked.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unsupportedVariantTransform'})]));
+ expect(blocked.variantTransformDiagnostics).toEqual({valueExpressionUnsupported:1});
+ const both={...template,inherits:{...template.inherits,weightExpression:'[[baseItem.weight]] * 1.5'}};
+ const dual=run(base,both),dualResult=assembleReviewConversion(dual.plan,[dual.r],stageImportV3);
+ const dualItem=dualResult.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===item.name);
+ expect(dualItem.id).toBe(item.id);
+ expect(dualItem.payload.cost).toBeUndefined();expect(dualItem.payload.weight).toBeUndefined();
+ expect(dualItem.metadata.homebrewVariantReview.pendingExpressions).toEqual([
+  {field:'value',expression:template.inherits.valueExpression,missingOperand:'baseItem.value',status:'review-required'},
+  {field:'weight',expression:both.inherits.weightExpression,missingOperand:'baseItem.weight',status:'review-required'}
+ ]);
+ expect(dualResult.manifest.ledger.find((l:any)=>JSON.parse(l.coordinate)[2]==='magicvariant').diagnostics).toEqual(expect.arrayContaining(['homebrewVariantBaseValueMissingPending','homebrewVariantBaseWeightMissingPending']));
+ const mixed=run({...base,value:100},both).r.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===item.name);
+ expect(mixed.payload.cost).toEqual({amount:5,unit:'GP'});expect(mixed.payload.weight).toBeUndefined();
+ expect(mixed.metadata.homebrewVariantReview.pendingExpressions).toHaveLength(1);
+ const complete=run({...base,value:100,weight:2},both).r.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===item.name);
+ expect(complete.id).toBe(item.id);expect(complete.payload.weight).toBe(3);
+ expect(complete.metadata.homebrewVariantReview.pendingExpressions).toBeUndefined();
+ const invalidWeight=run({...base,value:100,weight:null},both).r.result;
+ expect(invalidWeight.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unsupportedVariantTransform'})]));
+ expect(invalidWeight.variantTransformDiagnostics).toEqual({weightOperandInvalid:1});
+ const fake=JSON.parse(JSON.stringify(dual.r));
+ fake.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===item.name).payload.weight=0;
+ expect(()=>assembleReviewConversion(dual.plan,[fake],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
 });

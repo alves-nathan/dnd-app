@@ -29,7 +29,7 @@ function summarizeRuns(runs){
    bump(byKind,safeKind(item.kind));
    for(const code of item.metadata?.reviewCodes??[])bump(reviewCodes,safeCode(code));
   }
-  result[stage]={packs:r.packs.length,items:Object.values(byKind).reduce((a,b)=>a+b,0),byKind,diagnostics,reviewCodes,modifierDiagnostics,textDiagnostics,projectionDiagnostics};
+  result[stage]={packs:r.packs.length,items:Object.values(byKind).reduce((a,b)=>a+b,0),byKind,diagnostics,reviewCodes,modifierDiagnostics,textDiagnostics,projectionDiagnostics,...(r.variantTransformDiagnostics?{variantTransformDiagnostics:require('./functional-homebrew-variants').publicTransformCounts(r.variantTransformDiagnostics)}:{})};
  }
  return result;
 }

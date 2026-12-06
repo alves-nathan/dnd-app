@@ -2,7 +2,7 @@
 // Review-only derived item and creature facts. Reuse existing bounded
 // expansion/lineage verifiers, then corroborate literals independently.
 const {digest}=require('./integrated-review');
-const {verifyVariantOutput,verifyVariantBaseEndpoint}=require('./functional-homebrew-variants');
+const {verifyVariantOutput,verifyVariantBaseEndpoint,pendingCodes,payloadFields}=require('./functional-homebrew-variants');
 const {verifyCopyOutput}=require('./functional-homebrew-copy');
 const {projectItemFields}=require('./functional-item-mechanical-context');
 const assert=(ok,c='functionalDerivedCreatureBindingMismatch')=>{if(!ok)throw Error(c);};
@@ -66,9 +66,10 @@ function buildDerivedCreatureContext(plan,manifest,packs,snapshots,rows=new Map(
     const output=bl?.outputs.find(x=>x.id===b.endpointId);
     assert(endpoint&&output&&output.packId===target.packId&&digest(endpoint)===output.fingerprint&&['weapon','armor','equipment'].includes(endpoint.kind)&&!endpoint.metadata?.variantTemplateKey&&endpoint.source.rulesEra===i.source.rulesEra&&endpoint.provenance.entityKey===b.key&&endpoint.provenance.path===br.path&&endpoint.provenance.index===br.index&&endpoint.provenance.blob===br.blob&&digest(baseRaw)===digest(b.raw));
     assert(verifyVariantBaseEndpoint(baseRaw,endpoint,e));
-    if(e.pendingExpressions?.length){
-     assert(l.diagnostics.includes('homebrewVariantBaseValueMissingPending')&&!Object.hasOwn(baseRaw,'value')&&!Object.hasOwn(i.payload,'cost')&&e.pendingExpressions.length===1&&e.pendingExpressions[0].expression===raw.inherits.valueExpression);
-     add({path:'/valueExpression',rawFingerprint:digest(raw.inherits.valueExpression),status:'fieldPending',mechanicalEffectAuthorized:false},r,'/inherits/valueExpression');
+    for(const p of e.pendingExpressions??[]){
+     const field=p.field,property=field+'Expression';
+     assert(Object.hasOwn(pendingCodes,field)&&l.diagnostics.includes(pendingCodes[field])&&!Object.hasOwn(baseRaw,field)&&!Object.hasOwn(i.payload,payloadFields[field])&&p.expression===raw.inherits[property]);
+     add({path:'/'+property,rawFingerprint:digest(raw.inherits[property]),status:'fieldPending',mechanicalEffectAuthorized:false},r,'/inherits/'+property);
     }
     witnesses.push({kind:'variantBase',coordinate:coord(br),inputFingerprint:br.valueFingerprint,endpointId:b.endpointId,outputFingerprint:output.fingerprint});
     const h=raw.inherits,expanded=i.payload.mechanics.upstreamItem;

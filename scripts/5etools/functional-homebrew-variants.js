@@ -36,17 +36,46 @@ function verifyNewBaseEndpoint(base,endpoint,basis){
  const kind=base.weapon===true?'weapon':base.armor===true?'armor':'equipment';
  return !!endpoint&&endpoint.kind===kind&&p?.lineage?.length===0&&!m?.homebrewCopyReview&&!m?.variantTemplateKey&&!m?.versionOrigin&&digest(endpoint.payload?.mechanics?.upstreamItem??null)===digest(base);
 }
-// Preserve an absent CP operand, not a guessed zero or computed price.
-// Restrict the exception to the same arithmetic grammar already accepted
-// by magic.expand, with a positive safe integer literal and no conflicting
-// inheritance. Unknown weight, invalid numeric operands and other transforms
-// still fail normally.
-function pendingBaseValue(base,t){
- const h=t.inherits,expression=h.valueExpression;
- if(Object.hasOwn(base,'value')||Object.hasOwn(h,'value')||Object.hasOwn(h,'valueMult')||typeof expression!=='string')return null;
- const m=/^\[\[baseItem\.value\]\]\s*([+*])\s*([1-9]\d*)$/.exec(expression);
- if(!m||!Number.isSafeInteger(Number(m[2])))return null;
- return {field:'value',expression,missingOperand:'baseItem.value',status:'review-required'};
+// Missing operands are not zero. Keep the exact template and independently
+// reconstruct each deferred field. Values are CP integers; weight may use
+// the bounded decimal arithmetic supported by magic.expand.
+const pendingCodes={value:'homebrewVariantBaseValueMissingPending',weight:'homebrewVariantBaseWeightMissingPending'};
+const payloadFields={value:'cost',weight:'weight'};
+function pendingBaseExpressions(base,t){
+ const h=t.inherits,pending=[];
+ for(const field of ['value','weight']){
+  const expression=h[field+'Expression'];
+  if(Object.hasOwn(base,field)||Object.hasOwn(h,field)||Object.hasOwn(h,field+'Mult')||typeof expression!=='string')continue;
+  const m=/^\[\[baseItem\.(value|weight)\]\]\s*([+*])\s*(\d+(?:\.\d+)?)$/.exec(expression);
+  if(!m||m[1]!==field)continue;
+  const n=Number(m[3]);
+  if(!Number.isFinite(n)||n<=0||n>Number.MAX_SAFE_INTEGER||field==='value'&&!/^[1-9]\d*$/.test(m[3]))continue;
+  pending.push({field,expression,missingOperand:'baseItem.'+field,status:'review-required'});
+ }
+ return pending;
+}
+// Fixed vocabulary only; no source data, expressions, names or IDs.
+const transformCategories=new Set(['valueOperandMissing','weightOperandMissing','valueOperandInvalid','weightOperandInvalid','valueExpressionUnsupported','weightExpressionUnsupported','valueInheritanceConflict','weightInheritanceConflict','legacyMultiplier','damageMerge','conditionMerge','other']);
+function transformShape(base,t){
+ const h=t.inherits,shapes=[];
+ for(const field of ['value','weight']){
+  const expression=h[field+'Expression'];
+  if(Object.hasOwn(h,field+'Mult'))shapes.push('legacyMultiplier');
+  if(!Object.hasOwn(h,field+'Expression'))continue;
+  if(Object.hasOwn(h,field))shapes.push(field+'InheritanceConflict');
+  const m=typeof expression==='string'&&/^\[\[baseItem\.(value|weight)\]\]\s*([+*])\s*(\d+(?:\.\d+)?)$/.exec(expression);
+  if(!m||m[1]!==field)shapes.push(field+'ExpressionUnsupported');
+  else if(!Object.hasOwn(base,field))shapes.push(field+'OperandMissing');
+  else if(typeof base[field]!=='number'||!Number.isFinite(base[field])||base[field]<0)shapes.push(field+'OperandInvalid');
+ }
+ if(['resist','immune','vulnerable'].some(k=>Object.hasOwn(h,k)))shapes.push('damageMerge');
+ if(Object.hasOwn(h,'conditionImmune'))shapes.push('conditionMerge');
+ return [...new Set(shapes.length?shapes:['other'])];
+}
+function publicTransformCounts(counts){
+ const out={};
+ for(const [k,n] of Object.entries(counts??{}))if(transformCategories.has(k)&&Number.isSafeInteger(n)&&n>0)out[k]=n;
+ return out;
 }
 function verifyVariantBaseEndpoint(base,endpoint,evidence){
  return verifyNewBaseEndpoint(base,endpoint,evidence.pendingExpressions?.length?'missingValueDirectBase':evidence.base.classificationEvidence??'explicitNone');
@@ -59,14 +88,12 @@ function expandPair(template,base,era){
     base.edition!==undefined&&base.edition!==edition)fail('homebrewVariantBasePending');
  const b={...base,edition};
  if(!magic.matches(b,t))fail('homebrewVariantSelectorMismatch');
- const pending=pendingBaseValue(base,t);
- // Only omit the arithmetic operation from the temporary expansion input.
- // The original template and exact expression remain bound in evidence.
- const expansionTemplate=pending?{...t,inherits:{...t.inherits}}:t;
- if(pending)delete expansionTemplate.inherits.valueExpression;
+ const pendingExpressions=pendingBaseExpressions(base,t);
+ const expansionTemplate=pendingExpressions.length?{...t,inherits:{...t.inherits}}:t;
+ for(const p of pendingExpressions)delete expansionTemplate.inherits[p.field+'Expression'];
  const expanded=magic.expand(b,expansionTemplate,{functional:true,functionalUnknownBase:basis==='typedUnknownMundane'});
- if(expanded.source!==t.source||!norm(expanded.name)||pending&&Object.hasOwn(expanded,'value'))fail('homebrewVariantIdentityPending');
- return {expanded,pendingExpressions:pending?[pending]:[]};
+ if(expanded.source!==t.source||!norm(expanded.name)||pendingExpressions.some(p=>Object.hasOwn(expanded,p.field)))fail('homebrewVariantIdentityPending');
+ return {expanded,pendingExpressions};
 }
 // Build once after direct equipment projection. The physical raw kind is
 // part of identity: an ordinary item at the same file/index is not a base.
@@ -87,7 +114,7 @@ function createVariantBaseIndex(records,items){
 function buildVariantCandidates({raw,template,row,records,rows,frequency,scope,items,commits,baseIndex}){
  const era=row.homebrewReview.rulesEra,t=prepareTemplate(template,era),node=scope.nodes.get(row.path);
  const {endpoints,bases}=baseIndex??createVariantBaseIndex(records,items);
- const candidates=[],diagnostics=new Set();
+ const candidates=[],diagnostics=new Set(),transformDiagnostics={};
  for(const r of bases){
   const b=r.entity,baseRow=rows.get(coord(r));
   if(baseRow?.disposition!=='included')continue;
@@ -114,9 +141,9 @@ function buildVariantCandidates({raw,template,row,records,rows,frequency,scope,i
    candidates.push({expanded,id:variantId(raw.key,r.origin,r.key),evidence:{activation:'review-required',runtimeEligible:false,template:clone(template),
     base:{origin:r.origin,commit:commits[r.origin],path:r.path,kind:r.kind,index:r.index,blob:r.blob,key:r.key,sourceId:baseRow.sourceId,
      inputFingerprint:baseRow.valueFingerprint,endpointId:endpoint.id,raw:clone(b),...(basis!=='explicitNone'?{classificationEvidence:basis}:{})},expandedFingerprint:digest(expanded),...(pendingExpressions.length?{pendingExpressions}:{})}});
-  }catch(e){diagnostics.add(e.code||'homebrewVariantExpansionPending');}
+  }catch(e){diagnostics.add(e.code||'homebrewVariantExpansionPending');if(e.code==='unsupportedVariantTransform')for(const k of transformShape(b,t))transformDiagnostics[k]=(transformDiagnostics[k]||0)+1;}
  }
- return {candidates:candidates.sort((a,b)=>cmp(a.id,b.id)),diagnostics:[...diagnostics].sort(cmp)};
+ return {candidates:candidates.sort((a,b)=>cmp(a.id,b.id)),diagnostics:[...diagnostics].sort(cmp),transformDiagnostics:publicTransformCounts(transformDiagnostics)};
 }
 function verifyVariantOutput(row,item,rows,commits){
  const e=item.metadata?.homebrewVariantReview,b=e?.base;
@@ -131,12 +158,14 @@ function verifyVariantOutput(row,item,rows,commits){
   const basis=classifyBase(b.raw,prepareTemplate(e.template,row.homebrewReview.rulesEra));
   if(!basis||(basis==='explicitNone'?b.classificationEvidence!==undefined:b.classificationEvidence!==basis))return false;
   const {expanded,pendingExpressions}=expandPair(e.template,b.raw,row.homebrewReview.rulesEra);
-  if(pendingExpressions.length){
-   if(digest(e.pendingExpressions??null)!==digest(pendingExpressions)||Object.hasOwn(item.payload,'cost')||!item.metadata.reviewCodes?.includes('homebrewVariantBaseValueMissingPending'))return false;
-  }else if(e.pendingExpressions!==undefined||item.metadata.reviewCodes?.includes('homebrewVariantBaseValueMissingPending'))return false;
+  if(pendingExpressions.length?digest(e.pendingExpressions??null)!==digest(pendingExpressions):e.pendingExpressions!==undefined)return false;
+  for(const field of ['value','weight']){
+   const pending=pendingExpressions.some(p=>p.field===field),marked=!!item.metadata.reviewCodes?.includes(pendingCodes[field]);
+   if(pending!==marked||pending&&Object.hasOwn(item.payload,payloadFields[field]))return false;
+  }
   return identity('magicvariant',e.template)===item.provenance.entityKey&&identity('baseitem',b.raw)===b.key&&
     digest(expanded)===e.expandedFingerprint&&digest(item.payload.mechanics?.upstreamItem)===e.expandedFingerprint&&
     item.name===expanded.name&&item.metadata.variantBase?.name===b.raw.name&&item.metadata.variantBase?.source===b.raw.source;
  }catch{return false;}
 }
-module.exports={buildVariantCandidates,verifyVariantOutput,createVariantBaseIndex,verifyNewBaseEndpoint,verifyVariantBaseEndpoint};
+module.exports={buildVariantCandidates,verifyVariantOutput,createVariantBaseIndex,verifyNewBaseEndpoint,verifyVariantBaseEndpoint,pendingCodes,payloadFields,publicTransformCounts};
