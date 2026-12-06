@@ -754,6 +754,7 @@ function main(args){
     else if(v.kind==='literalBonus')assert(v.value===Number(value),'functionalDerivedCreatureRehearsalMismatch');
     else if(v.kind==='boundedDiceDeclaration'){const parts=value.split('d'),tail=parts[1].split('+');assert(v.count===Number(parts[0])&&v.sides===Number(tail[0])&&v.add===Number(tail[1]??0),'functionalDerivedCreatureRehearsalMismatch');}
     else if(v.kind==='verifiedLineage')assert(v.chainLength===owner.witnesses.filter(w=>w.kind==='copyParent').length&&v.modificationsAuthorized===false,'functionalDerivedCreatureRehearsalMismatch');
+    else if(v.kind==='constantVariantExpression')assert(['value','weight'].includes(v.field)&&f.path==='/'+v.field+'Expression'&&typeof value==='string'&&/^\d+(?:\.\d+)?$/.test(value)&&v.value===Number(value)&&v.value>=0&&v.value<=Number.MAX_SAFE_INTEGER&&(v.field!=='value'||/^\d+$/.test(value)&&Number.isSafeInteger(v.value)),'functionalDerivedCreatureRehearsalMismatch');
     else assert(digest(v.value)===digest(value),'functionalDerivedCreatureRehearsalMismatch');
     derivedCreatureRehearsal.matched++;derivedCreatureRehearsal.declined++;
    }

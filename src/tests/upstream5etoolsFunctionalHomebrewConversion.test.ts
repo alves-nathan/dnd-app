@@ -917,4 +917,24 @@ test('retains a selected variant with an absent base price and verifies the pend
  const fake=JSON.parse(JSON.stringify(dual.r));
  fake.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===item.name).payload.weight=0;
  expect(()=>assembleReviewConversion(dual.plan,[fake],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
+ // Constants do not require the absent base operand.
+ const fixed={...template,inherits:{...template.inherits,valueExpression:'125',weightExpression:'1.5'}};
+ const fixedRun=run(base,fixed),fixedResult=assembleReviewConversion(fixedRun.plan,[fixedRun.r],stageImportV3);
+ const fixedItem=fixedResult.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===item.name);
+ expect(fixedItem.id).toBe(item.id);
+ expect(fixedItem.payload.cost).toEqual({amount:125,unit:'CP'});
+ expect(fixedItem.payload.weight).toBe(1.5);
+ expect(fixedItem.metadata.homebrewVariantReview.pendingExpressions).toBeUndefined();
+ const fixedKnown=run({...base,value:400,weight:12},fixed).r.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===item.name);
+ expect(fixedKnown.payload.cost).toEqual(fixedItem.payload.cost);
+ expect(fixedKnown.payload.weight).toBe(fixedItem.payload.weight);
+ const forged=JSON.parse(JSON.stringify(fixedRun.r));
+ forged.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===item.name).payload.cost={amount:0,unit:'GP'};
+ expect(()=>assembleReviewConversion(fixedRun.plan,[forged],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
+ for(const valueExpression of ['-1','1d6','1+2','1e3','1.5','9007199254740992']){
+  const bad={...template,inherits:{...template.inherits,valueExpression}};
+  expect(run(base,bad).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unsupportedVariantTransform'})]));
+ }
+ const conflict={...fixed,inherits:{...fixed.inherits,value:10}};
+ expect(run(base,conflict).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unsupportedVariantTransform'})]));
 });

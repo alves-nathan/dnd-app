@@ -48,7 +48,20 @@ function matches(base,t){
 // Deterministic subset of the upstream variant merge. No arbitrary
 // expressions, random dice, structured conditional damage or execution.
 const damageTypes=new Set('acid bludgeoning cold fire force lightning necrotic piercing poison psychic radiant slashing thunder'.split(' '));
-function literalVariantExpression(base,field,expression){
+// Constant literals need no base operand. The pinned renderer passes these
+// through substitution unchanged to its dice expression evaluator. Keep the
+// functional Homebrew lane deterministic and never invoke that evaluator.
+function constantVariantExpression(field,expression){
+ if(!['value','weight'].includes(field)||typeof expression!=='string'||!/^\d+(?:\.\d+)?$/.test(expression))return undefined;
+ const n=Number(expression);
+ if(!Number.isFinite(n)||n<0||n>Number.MAX_SAFE_INTEGER||field==='value'&&(!/^\d+$/.test(expression)||!Number.isSafeInteger(n)))return undefined;
+ return n;
+}
+function literalVariantExpression(base,field,expression,options={}){
+  if(options.functional===true&&options.functionalConstantExpression===true){
+    const n=constantVariantExpression(field,expression);
+    if(n!==undefined)return n;
+  }
   if(typeof expression!=='string')fail('unsupportedVariantTransform');
   const m=/^\[\[baseItem\.(value|weight)\]\]\s*([+*])\s*(\d+(?:\.\d+)?)$/.exec(expression);
   if(!m||m[1]!==field||typeof base[field]!=='number'||!Number.isFinite(base[field])||base[field]<0)fail('unsupportedVariantTransform');
@@ -126,7 +139,7 @@ function expand(base,t,options={}){
   if(options.functional){
     for(const field of ['value','weight'])if(own(h,field+'Expression')){
       const expression=h[field+'Expression'];
-      if(!missingVariantValueEvidence(base,t,field,expression,options))out[field]=literalVariantExpression(base,field,expression);
+      if(!missingVariantValueEvidence(base,t,field,expression,options))out[field]=literalVariantExpression(base,field,expression,options);
     }
     if(barding)out.bardingType=base.type;
     mergeFlatDamageTypes(base,h,out);
@@ -249,7 +262,7 @@ function buildPilot(snapshot,codes=Object.keys(pilot)){
   }
   return {commit:snapshot.commit,counts,packs,diagnostics,activation:'review-required'};
 }
-module.exports={buildPilot,matches,expand,pilot,convert,validateSelector,isBardingTemplate};
+module.exports={buildPilot,matches,expand,pilot,convert,validateSelector,isBardingTemplate,constantVariantExpression};
 if(require.main===module){
   try{
     const [root,out,ref]=process.argv.slice(2);if(!root||!out)fail('usage');

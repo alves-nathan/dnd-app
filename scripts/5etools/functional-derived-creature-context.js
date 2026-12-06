@@ -73,6 +73,12 @@ function buildDerivedCreatureContext(plan,manifest,packs,snapshots,rows=new Map(
     }
     witnesses.push({kind:'variantBase',coordinate:coord(br),inputFingerprint:br.valueFingerprint,endpointId:b.endpointId,outputFingerprint:output.fingerprint});
     const h=raw.inherits,expanded=i.payload.mechanics.upstreamItem;
+    for(const field of ['value','weight']){
+     const property=field+'Expression',n=require('./magic-item-converter').constantVariantExpression(field,h[property]);
+     if(n===undefined)continue;
+     assert(expanded[field]===n);
+     add({path:'/'+property,rawFingerprint:digest(h[property]),status:'literalVerified',projection:{kind:'constantVariantExpression',field,value:n},mechanicalEffectAuthorized:false},r,'/inherits/'+property);
+    }
     for(const f of projectItemFields(expanded)){
      const k=f.path.slice(1);
      // Do not interpret a transformation. Only literals identical to

@@ -64,6 +64,7 @@ function transformShape(base,t){
   if(!Object.hasOwn(h,field+'Expression'))continue;
   if(Object.hasOwn(h,field))shapes.push(field+'InheritanceConflict');
   const m=typeof expression==='string'&&/^\[\[baseItem\.(value|weight)\]\]\s*([+*])\s*(\d+(?:\.\d+)?)$/.exec(expression);
+  if(magic.constantVariantExpression(field,expression)!==undefined)continue;
   if(!m||m[1]!==field)shapes.push(field+'ExpressionUnsupported');
   else if(!Object.hasOwn(base,field))shapes.push(field+'OperandMissing');
   else if(typeof base[field]!=='number'||!Number.isFinite(base[field])||base[field]<0)shapes.push(field+'OperandInvalid');
@@ -91,7 +92,7 @@ function expandPair(template,base,era){
  const pendingExpressions=pendingBaseExpressions(base,t);
  const expansionTemplate=pendingExpressions.length?{...t,inherits:{...t.inherits}}:t;
  for(const p of pendingExpressions)delete expansionTemplate.inherits[p.field+'Expression'];
- const expanded=magic.expand(b,expansionTemplate,{functional:true,functionalUnknownBase:basis==='typedUnknownMundane'});
+ const expanded=magic.expand(b,expansionTemplate,{functional:true,functionalUnknownBase:basis==='typedUnknownMundane',functionalConstantExpression:true});
  if(expanded.source!==t.source||!norm(expanded.name)||pendingExpressions.some(p=>Object.hasOwn(expanded,p.field)))fail('homebrewVariantIdentityPending');
  return {expanded,pendingExpressions};
 }
@@ -162,6 +163,13 @@ function verifyVariantOutput(row,item,rows,commits){
   for(const field of ['value','weight']){
    const pending=pendingExpressions.some(p=>p.field===field),marked=!!item.metadata.reviewCodes?.includes(pendingCodes[field]);
    if(pending!==marked||pending&&Object.hasOwn(item.payload,payloadFields[field]))return false;
+   const constant=magic.constantVariantExpression(field,e.template.inherits[field+'Expression']);
+   if(constant!==undefined){
+    if(expanded[field]!==constant)return false;
+    // Exact denomination, including explicit zero, rather than a default.
+    const expected=field==='weight'?constant:constant%100===0?{amount:constant/100,unit:'GP'}:constant%10===0?{amount:constant/10,unit:'SP'}:{amount:constant,unit:'CP'};
+    if(digest(item.payload[payloadFields[field]]??null)!==digest(expected))return false;
+   }
   }
   return identity('magicvariant',e.template)===item.provenance.entityKey&&identity('baseitem',b.raw)===b.key&&
     digest(expanded)===e.expandedFingerprint&&digest(item.payload.mechanics?.upstreamItem)===e.expandedFingerprint&&
