@@ -6,7 +6,7 @@ const assert=(ok,c='functionalReferenceContractReconciliationMismatch')=>{if(!ok
 const seal=b=>({...b,fingerprint:digest(b)});
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const bump=(o,k)=>o[k]=(o[k]||0)+1;
-const ruleKinds=new Set(['cult','boon','facility','action','status','disease','trap','hazard','vehicle','vehicleUpgrade','object','psionic','charoption','encounter','itemEntry','itemTypeAdditionalEntries']);
+const ruleKinds=new Set(['cult','boon','facility','action','status','disease','trap','hazard','vehicle','vehicleUpgrade','object','psionic','charoption','encounter','itemEntry','itemTypeAdditionalEntries','makebrewCreatureTrait','makebrewCreatureAction','monsterTemplate','legendaryGroupTemplate','individual','hoard','dragon','gems','artObjects','magicItems','dragonMundaneItems']);
 const contractFor=k=>['deck','card'].includes(k)?'deckCard':k==='itemGroup'?'itemGroup':k==='reward'?'rewardSpell':ruleKinds.has(k)?'referenceRule':null;
 function buildReferenceContractReconciliation(queue,sessions){
  const {fingerprint:qf,...qb}=queue;

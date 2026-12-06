@@ -59,4 +59,22 @@ test('remaining reference families retain literal facts and never evaluate expre
  expect(template[1].projection.interpolationAuthorized).toBe(false);
  expect(projectFields('object',{objectType:'GEN',hp:{special:'variable'},ac:12},()=>({})).map((x:any)=>x.status)).toEqual(['literalVerified','literalVerified','fieldPending']);
 });
+
+
+test('creature construction retains unexecuted placeholders and mod operations',()=>{
+ const trait=projectFields('makebrewCreatureTrait',{entries:['<$short_name$> has <$damage_avg__5+str$> and <$custom$>']},()=>({}));
+ expect(trait.map((x:any)=>x.status)).toEqual(['fieldPending','literalVerified','literalVerified','fieldPending']);
+ expect(trait[1].projection.interpolationAuthorized).toBe(false);
+ const template=projectFields('monsterTemplate',{apply:{_root:{size:['M'],speed:{fly:50},type:{type:'humanoid'}},_mod:{trait:{mode:'appendArr',items:['text']}}}},()=>({}));
+ expect(template.find((x:any)=>x.path==='/apply/_mod/trait').status).toBe('fieldPending');
+ expect(template.find((x:any)=>x.path==='/apply/_mod/trait/mode').projection.value).toBe('appendArr');
+});
+test('percentile loot requires complete coverage, coin expressions remain nonexecutable',()=>{
+ const table=[{min:1,max:50,coins:{gp:'2d6*100'}},{min:51,max:100,coins:{gp:'2d6+1'}}];
+ const rows=projectFields('individual',{crMin:0,crMax:4,table},()=>({}));
+ expect(rows.find((x:any)=>x.path==='/table').projection.intervals.sides).toBe(100);
+ expect(rows.find((x:any)=>x.path==='/table/0/coins/gp').projection.dice).toEqual({count:2,sides:6,multiplier:100});
+ expect(rows.find((x:any)=>x.path==='/table/1/coins/gp').status).toBe('fieldPending');
+ expect(projectFields('individual',{table:[{min:1,max:99}]},()=>({}))[0].status).toBe('fieldPending');
+});
 export {};

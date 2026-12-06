@@ -4,7 +4,7 @@ const seal=(b:any)=>({...b,fingerprint:digest(b)});
 function fixture(){
  const bindings={inputPlan:'plan',manifest:'manifest'};
  const row=(kind:string,i:number,action:string)=>({coordinate:JSON.stringify(['main','fixture.json',kind,i]),kind,origin:'main',status:'mechanicalReferencePending',inputFingerprint:'input-'+i,ledgerFingerprint:'ledger-'+i,referenceOutput:{id:'ref-'+i,usage:'mechanicalReferencePending'},work:[{action,diagnostic:'mechanicalReferencePending'}]});
- const rows=[row('card',0,'deckCardContract'),row('itemGroup',1,'itemGroupSelection'),row('reward',2,'rewardGrant'),row('facility',3,'facilityContract'),row('monsterTemplate',4,'creatureConstruction')];
+ const rows=[row('card',0,'deckCardContract'),row('itemGroup',1,'itemGroupSelection'),row('reward',2,'rewardGrant'),row('facility',3,'facilityContract'),row('unclassifiedFixture',4,'creatureConstruction')];
  const queue=seal({schemaVersion:'dnd-upstream-functional-contract-work-queue.v1',bindings,rows,summary:{byStatus:{mechanicalReferencePending:5},semanticClosureEstablished:0},complete:false,runtimeEligible:false,executable:false});
  const evidence=(i:number,status:string,extra={})=>({coordinate:rows[i].coordinate,inputFingerprint:rows[i].inputFingerprint,referenceId:rows[i].referenceOutput.id,status,...extra});
  const report=(schemaVersion:string,summary:any,fields:any)=>({prepared:seal({schemaVersion,bindings,summary:{...summary,semanticClosureEstablished:0},...fields,semanticClosure:'notEstablished',runtimeEligible:false,executable:false})});

@@ -12,8 +12,8 @@ const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const rec=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const text=v=>typeof v==='string'&&v.trim().length>0;
 const integer=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000;
-const paths={cult:'data/cultsboons.json',boon:'data/cultsboons.json',facility:'data/bastions.json',action:'data/actions.json',status:'data/conditionsdiseases.json',disease:'data/conditionsdiseases.json',trap:'data/trapshazards.json',hazard:'data/trapshazards.json',vehicle:'data/vehicles.json',vehicleUpgrade:'data/vehicles.json',object:'data/objects.json',psionic:'data/psionics.json',charoption:'data/charcreationoptions.json',encounter:'data/encounters.json',itemEntry:'data/items-base.json',itemTypeAdditionalEntries:'data/items-base.json'};
-const physicalCollections=new Set(['vehicleUpgrade','encounter','itemEntry','itemTypeAdditionalEntries']);
+const paths={cult:'data/cultsboons.json',boon:'data/cultsboons.json',facility:'data/bastions.json',action:'data/actions.json',status:'data/conditionsdiseases.json',disease:'data/conditionsdiseases.json',trap:'data/trapshazards.json',hazard:'data/trapshazards.json',vehicle:'data/vehicles.json',vehicleUpgrade:'data/vehicles.json',object:'data/objects.json',psionic:'data/psionics.json',charoption:'data/charcreationoptions.json',encounter:'data/encounters.json',itemEntry:'data/items-base.json',itemTypeAdditionalEntries:'data/items-base.json',makebrewCreatureTrait:'data/makebrew-creature.json',makebrewCreatureAction:'data/makebrew-creature.json',monsterTemplate:'data/bestiary/template.json',legendaryGroupTemplate:'data/bestiary/template.json',individual:'data/loot.json',hoard:'data/loot.json',dragon:'data/loot.json',gems:'data/loot.json',artObjects:'data/loot.json',magicItems:'data/loot.json',dragonMundaneItems:'data/loot.json'};
+const physicalCollections=new Set(['vehicleUpgrade','encounter','itemEntry','itemTypeAdditionalEntries','makebrewCreatureTrait','makebrewCreatureAction','monsterTemplate','legendaryGroupTemplate','individual','hoard','dragon','gems','artObjects','magicItems','dragonMundaneItems']);
 const spaces=['cramped','roomy','vast'],orders=['empower','craft','research','trade','recruit','harvest'];
 function projectFields(kind,v,resolve){
  const fields=[];
@@ -164,6 +164,83 @@ function projectFields(kind,v,resolve){
    }
    walk(v.entriesTemplate,'/entriesTemplate',0);
   }
+ }else if(['makebrewCreatureTrait','makebrewCreatureAction'].includes(kind)){
+  if(v.entries!==undefined){
+   add('/entries',v.entries,'fieldPending');
+   if(Array.isArray(v.entries))v.entries.forEach((entry,i)=>{
+    if(typeof entry!=='string')return;
+    for(const m of entry.matchAll(/<\$([^$<>]+)\$>/g)){
+     const token=m[1],known=/^(?:short_name|title_short_name|(?:dc|to_hit|damage_mod)__(?:str|dex|con|int|wis|cha)|damage_avg__\d+(?:\.\d+)?\+(?:str|dex|con|int|wis|cha))$/.test(token);
+     add('/entries/'+i+'@'+m.index,m[0],known?'literalVerified':'fieldPending',known?{value:m[0],templateToken:token,interpolationAuthorized:false}:undefined);
+    }
+   });
+  }
+ }else if(['monsterTemplate','legendaryGroupTemplate'].includes(kind)){
+  if(v.crMin!==undefined)literal('/crMin',v.crMin,typeof v.crMin==='string'&&/^(?:[0-9]|[12][0-9]|30)$/.test(v.crMin));
+  for(const k of ['prerequisite','ref','alias'])if(v[k]!==undefined)add('/'+k,v[k],'fieldPending');
+  if(v.apply!==undefined){
+   if(!rec(v.apply)){add('/apply',v.apply,'fieldPending');}
+   else for(const [k,x] of Object.entries(v.apply)){
+    if(k==='_root'&&rec(x)){
+     for(const [field,y] of Object.entries(x)){
+      const ok=field==='size'&&Array.isArray(y)&&y.length>0&&y.every(size)||field==='speed'&&flatNumbers(y,['walk','fly','swim','climb','burrow'])||field==='int'&&integer(y)&&y<=30;
+      literal('/apply/_root/'+ptr(field),y,ok);
+     }
+    }else if(k==='_mod'&&rec(x)){
+     const modes=['appendIfNotExistsArr','appendArr','addSenses','replaceTxt','removeArr','addSkills','maxSize','scalarMultXp','scalarMultProp','prefixSuffixStringProp','scalarAddProp','scalarAddHit','scalarAddDc','prependArr'];
+     for(const [field,y] of Object.entries(x)){
+      const path='/apply/_mod/'+ptr(field);
+      const operations=Array.isArray(y)?y:[y];
+      operations.forEach((op,i)=>{
+       const at=path+(Array.isArray(y)?'/'+i:'');
+       add(at,op,'fieldPending');
+       if(rec(op)&&Object.hasOwn(op,'mode'))literal(at+'/mode',op.mode,modes.includes(op.mode));
+      });
+     }
+    }else add('/apply/'+ptr(k),x,'fieldPending');
+   }
+  }
+ }else if(['individual','hoard','dragon','gems','artObjects','magicItems','dragonMundaneItems'].includes(kind)){
+  function coins(path,value){
+   if(!rec(value)){add(path,value,'fieldPending');return;}
+   for(const [k,x] of Object.entries(value)){
+    const m=typeof x==='string'?/^([1-9]\d?)d([1-9]\d?)(?:\*([1-9]\d{0,4}))?$/.exec(x):null;
+    const ok=['cp','sp','ep','gp','pp'].includes(k)&&m&&Number(m[1])<=20&&[4,6,8,10,12,20,100].includes(Number(m[2]));
+    add(path+'/'+ptr(k),x,ok?'literalVerified':'fieldPending',ok?{value:x,dice:{count:Number(m[1]),sides:Number(m[2]),multiplier:Number(m[3]??1)},randomRollAuthorized:false}:undefined);
+   }
+  }
+  function intervals(path,rows){
+   if(!Array.isArray(rows)||!rows.length){add(path,rows,'fieldPending');return;}
+   const seen=new Set();let valid=true;
+   for(const row of rows){
+    if(!rec(row)||!Number.isSafeInteger(row.min)||!Number.isSafeInteger(row.max)||row.min<1||row.max<row.min||row.max>100){valid=false;continue;}
+    for(let n=row.min;n<=row.max;n++){if(seen.has(n))valid=false;seen.add(n);}
+   }
+   valid=valid&&seen.size===100;
+   add(path,rows,valid?'literalVerified':'fieldPending',valid?{value:clone(rows),intervals:{sides:100,coverage:'completeDisjoint',randomRollAuthorized:false,scope:'percentileDeclarationOnly'}}:undefined);
+  }
+  for(const k of ['crMin','crMax'])if(v[k]!==undefined)literal('/'+k,v[k],integer(v[k])&&v[k]<=30);
+  if(v.type!==undefined)literal('/type',v.type,number(v.type)||text(v.type));
+  if(v.coins!==undefined)coins('/coins',v.coins);
+  if(['individual','hoard','magicItems'].includes(kind)&&v.table!==undefined){
+   intervals('/table',v.table);
+   if(Array.isArray(v.table))v.table.forEach((row,i)=>{
+    if(!rec(row))return;
+    if(row.coins!==undefined)coins('/table/'+i+'/coins',row.coins);
+    for(const k of ['choose','gems','artObjects','magicItems','table'])if(row[k]!==undefined)add('/table/'+i+'/'+k,row[k],'fieldPending');
+   });
+  }else if(['gems','artObjects'].includes(kind)&&v.table!==undefined)list('/table',v.table,text);
+  else if(kind==='dragon'){
+   for(const k of ['dragonMundaneItems','gems','artObjects','magicItems'])if(v[k]!==undefined){
+    add('/'+k,v[k],'fieldPending');
+    const values=Array.isArray(v[k])?v[k]:[v[k]];
+    values.forEach((entry,i)=>{if(rec(entry)&&entry.typeTable!==undefined)intervals('/'+k+(Array.isArray(v[k])?'/'+i:'')+'/typeTable',entry.typeTable);});
+   }
+  }else if(kind==='dragonMundaneItems'){
+   for(const k of ['min','max'])if(v[k]!==undefined)literal('/'+k,v[k],integer(v[k])&&v[k]>=1&&v[k]<=100);
+   if(v.item!==undefined)literal('/item',v.item,text(v.item));
+  }
+  if(v.reprintedAs!==undefined)add('/reprintedAs',v.reprintedAs,'fieldPending');
  }else if(kind==='itemTypeAdditionalEntries'){
   if(v.appliesTo!==undefined)literal('/appliesTo',v.appliesTo,typeof v.appliesTo==='string'&&/^[A-Z][A-Z0-9:]*\|[A-Za-z0-9]+$/.test(v.appliesTo));
   if(v.entries!==undefined)add('/entries',v.entries,'fieldPending');
@@ -229,6 +306,22 @@ function buildReferenceRuleContext(plan,manifest,index,referenceEndpoints,refere
   }
   return seal({schemaVersion:'dnd-upstream-reference-rule-result.v1',contextFingerprint:prepared.fingerprint,requestFingerprint:digest(q),status,reason,...(result?{result}:{}),eligibilityAuthorized:false,grantAuthorized:false,mechanicalEffectAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false});
  }
- return {prepared:clone(prepared),evaluate};
+ function evaluateInterval(q){
+  assert(q?.schemaVersion==='dnd-upstream-reference-interval-request.v1'&&Number.isSafeInteger(q.roll),'functionalReferenceIntervalRequestInvalid');
+  const lookup=evaluate({...q,schemaVersion:'dnd-upstream-reference-rule-request.v1'});
+  const f=fields.get(JSON.stringify([q.ownerId,q.path])),interval=f?.projection?.intervals;
+  let status=lookup.status,reason=lookup.reason,result;
+  if(status==='contextSatisfied'){
+   if(!interval){status='contextPending';reason='intervalUnavailable';}
+   else if(q.roll<1||q.roll>interval.sides){status='contextNotSatisfied';reason='rollOutOfRange';}
+   else{
+    const matches=f.projection.value.map((row,ordinal)=>({row,ordinal})).filter(x=>x.row.min<=q.roll&&x.row.max>=q.roll);
+    assert(matches.length===1,'functionalReferenceIntervalMismatch');
+    status='contextSatisfied';reason='reviewedIntervalMatched';result={...clone(matches[0]),roll:q.roll,fieldFingerprint:f.fingerprint};
+   }
+  }
+  return seal({schemaVersion:'dnd-upstream-reference-interval-result.v1',contextFingerprint:prepared.fingerprint,requestFingerprint:digest(q),status,reason,...(result?{result}:{}),randomRollAuthorized:false,grantAuthorized:false,inventoryWriteAuthorized:false,mechanicalEffectAuthorized:false,runtimeEligible:false,executable:false});
+ }
+ return {prepared:clone(prepared),evaluate,evaluateInterval};
 }
 module.exports={buildReferenceRuleContext,projectFields};
