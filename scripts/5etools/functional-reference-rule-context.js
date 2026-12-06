@@ -293,7 +293,7 @@ function buildReferenceRuleContext(plan,manifest,index,referenceEndpoints,refere
  for(const [k,l] of ledger)if(l.status==='mechanicalReferencePending')assert(owners.has(l.referenceOutput?.id),'functionalReferenceRuleCoverageMismatch');
  assert(summary.rows===summary.supportedRows+summary.unsupportedRows&&summary.fields===summary.literalVerified+summary.identityVerified+summary.defaultCandidate+summary.fieldPending,'functionalReferenceRuleCoverageMismatch');
  const prepared=seal({schemaVersion:'dnd-upstream-reference-rule-context.v1',bindings:{inputPlan:plan.fingerprint,manifest:manifest.fingerprint},summary,owners:[...owners.values()].sort((a,b)=>cmp(a.coordinate,b.coordinate)),semanticClosure:'notEstablished',runtimeEligible:false,executable:false});
- function evaluate(q){
+ function decide(q){
   assert(q?.schemaVersion==='dnd-upstream-reference-rule-request.v1'&&q.contextFingerprint===prepared.fingerprint&&typeof q.ownerId==='string'&&typeof q.path==='string'&&['2014','2024'].includes(q.rulesEra),'functionalReferenceRuleRequestInvalid');
   const f=fields.get(JSON.stringify([q.ownerId,q.path])),review=q.review;
   if(review!==undefined)assert(f&&review.fieldFingerprint===f.fingerprint&&review.rulesEra===q.rulesEra&&review.scope==='literalFieldLookupOnly'&&typeof review.compatible==='boolean'&&[review.reviewer,review.reason,review.ruleReference].every(text),'functionalReferenceRuleReviewMismatch');
@@ -302,13 +302,18 @@ function buildReferenceRuleContext(plan,manifest,index,referenceEndpoints,refere
    if(!['literalVerified','identityVerified'].includes(f.status))reason='fieldEvidencePending';
    else if(!review)reason='editionReviewPending';
    else if(!review.compatible){status='contextNotSatisfied';reason='editionDeclined';}
-   else{status='contextSatisfied';reason='reviewedFieldMatched';result=clone(f);}
+   else{status='contextSatisfied';reason='reviewedFieldMatched';result=f;}
   }
-  return seal({schemaVersion:'dnd-upstream-reference-rule-result.v1',contextFingerprint:prepared.fingerprint,requestFingerprint:digest(q),status,reason,...(result?{result}:{}),eligibilityAuthorized:false,grantAuthorized:false,mechanicalEffectAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false});
+  return {status,reason,result};
+ }
+ function evaluate(q){
+  const {status,reason,result}=decide(q);
+  return seal({schemaVersion:'dnd-upstream-reference-rule-result.v1',contextFingerprint:prepared.fingerprint,requestFingerprint:digest(q),status,reason,...(result?{result:clone(result)}:{}),eligibilityAuthorized:false,grantAuthorized:false,mechanicalEffectAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false});
  }
  function evaluateInterval(q){
   assert(q?.schemaVersion==='dnd-upstream-reference-interval-request.v1'&&Number.isSafeInteger(q.roll),'functionalReferenceIntervalRequestInvalid');
-  const lookup=evaluate({...q,schemaVersion:'dnd-upstream-reference-rule-request.v1'});
+  // Reuse the exact review gate without cloning/hashing the entire table per face.
+  const lookup=decide({...q,schemaVersion:'dnd-upstream-reference-rule-request.v1'});
   const f=fields.get(JSON.stringify([q.ownerId,q.path])),interval=f?.projection?.intervals;
   let status=lookup.status,reason=lookup.reason,result;
   if(status==='contextSatisfied'){

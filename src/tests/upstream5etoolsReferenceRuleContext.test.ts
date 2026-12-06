@@ -77,4 +77,25 @@ test('percentile loot requires complete coverage, coin expressions remain nonexe
  expect(rows.find((x:any)=>x.path==='/table/1/coins/gp').status).toBe('fieldPending');
  expect(projectFields('individual',{table:[{min:1,max:99}]},()=>({}))[0].status).toBe('fieldPending');
 });
+test('interval lookup uses the same edition review gate for encounter and percentile loot',()=>{
+ const bindings={inputPlan:'plan',manifest:'manifest'};
+ const fixtures=[
+  {kind:'encounter',path:'data/encounters.json',raw:{tables:[{diceExpression:'d6',table:[{min:1,max:3,result:'A'},{min:4,max:6,result:'B'}]}]},field:'/tables/0/table',sides:6},
+  {kind:'individual',path:'data/loot.json',raw:{table:[{min:1,max:50,coins:{gp:'2d6'}},{min:51,max:100,coins:{sp:'1d6'}}]},field:'/table',sides:100}
+ ];
+ for(const f of fixtures){
+  const row={origin:'main',path:f.path,kind:f.kind,index:0,disposition:'included',valueFingerprint:digest(f.raw)},coordinate=JSON.stringify(['main',row.path,row.kind,0]);
+  const ref={id:'ref',kind:f.kind,usage:'mechanicalReferencePending',provenance:row,content:f.raw};
+  const plan={fingerprint:bindings.inputPlan,rows:[row]},manifest={fingerprint:bindings.manifest,ledger:[{coordinate,status:'mechanicalReferencePending',referenceOutput:{id:ref.id,packId:'pack',fingerprint:digest(ref)}}]};
+  const session=buildReferenceRuleContext(plan,manifest,{},[{...row,id:ref.id}],[{id:'pack',records:[ref]}]);
+  const field=session.prepared.owners[0].fields.find((x:any)=>x.path===f.field);
+  const request={schemaVersion:'dnd-upstream-reference-interval-request.v1',contextFingerprint:session.prepared.fingerprint,ownerId:ref.id,path:f.field,rulesEra:'2014',roll:f.sides};
+  const review={fieldFingerprint:field.fingerprint,rulesEra:'2014',scope:'literalFieldLookupOnly',compatible:true,reviewer:'fixture',reason:'fixture',ruleReference:'fixture'};
+  expect(session.evaluateInterval(request).reason).toBe('editionReviewPending');
+  expect(session.evaluateInterval({...request,review:{...review,compatible:false}}).reason).toBe('editionDeclined');
+  expect(session.evaluateInterval({...request,review})).toMatchObject({status:'contextSatisfied',result:{ordinal:1,roll:f.sides},randomRollAuthorized:false,inventoryWriteAuthorized:false});
+  expect(session.evaluateInterval({...request,review,roll:f.sides+1}).reason).toBe('rollOutOfRange');
+  expect(()=>session.evaluateInterval({...request,review:{...review,fieldFingerprint:'stale'}})).toThrow('functionalReferenceRuleReviewMismatch');
+ }
+});
 export {};

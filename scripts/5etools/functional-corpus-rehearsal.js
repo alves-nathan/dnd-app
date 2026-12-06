@@ -634,6 +634,7 @@ function main(args){
    }
   }
   assert(rewardSpellRehearsal.matched===rewardPrepared.summary.explicitDirect&&rewardSpellRehearsal.pending+rewardSpellRehearsal.matched===rewardPrepared.summary.declarations,'functionalRewardSpellRehearsalMismatch');
+  observe('referenceRuleContracts');
   const referenceRuleSession=verified.referenceRuleSession,rulePrepared=referenceRuleSession.prepared,referenceRuleRehearsal={...rulePrepared.summary,matched:0,pending:0,declined:0,intervalQueries:0,intervalBoundaryRejected:0,syntheticOnly:true};
   const ruleData={'data/cultsboons.json':main.readJson('data/cultsboons.json'),'data/bastions.json':main.readJson('data/bastions.json'),'data/actions.json':main.readJson('data/actions.json'),'data/conditionsdiseases.json':main.readJson('data/conditionsdiseases.json'),'data/trapshazards.json':main.readJson('data/trapshazards.json'),'data/vehicles.json':main.readJson('data/vehicles.json'),'data/objects.json':main.readJson('data/objects.json'),'data/psionics.json':main.readJson('data/psionics.json'),'data/charcreationoptions.json':main.readJson('data/charcreationoptions.json'),'data/encounters.json':main.readJson('data/encounters.json'),'data/items-base.json':main.readJson('data/items-base.json'),'data/makebrew-creature.json':main.readJson('data/makebrew-creature.json'),'data/bestiary/template.json':main.readJson('data/bestiary/template.json'),'data/loot.json':main.readJson('data/loot.json')};
   for(const owner of rulePrepared.owners.filter(o=>o.status==='fieldsObserved')){
@@ -663,15 +664,31 @@ function main(args){
      assert(result.status==='contextSatisfied'&&result.writeAuthorized===false&&result.grantAuthorized===false&&result.eligibilityAuthorized===false&&referenceRuleSession.evaluate(request).reason==='editionReviewPending'&&referenceRuleSession.evaluate({...request,review:{...review,compatible:false}}).reason==='editionDeclined','functionalReferenceRuleRehearsalMismatch');
      if(f.status==='literalVerified')assert(digest(result.result.projection.value)===digest(value),'functionalReferenceRuleRehearsalMismatch');
      if(f.projection?.intervals){
-      const sides=f.projection.intervals.sides,table=resolvePointer(f.path.slice(0,-6));
-      assert(Number(table.diceExpression.replace(/^(?:1)?d/,''))===sides&&f.projection.intervals.randomRollAuthorized===false,'functionalReferenceRuleIntervalMismatch');
-      for(let n=1;n<=sides;n++)assert(value.filter(row=>row.min<=n&&row.max>=n).length===1,'functionalReferenceRuleIntervalMismatch');
+      const sides=f.projection.intervals.sides;
+      if(kind==='encounter'){
+       const table=resolvePointer(f.path.slice(0,-6));
+       assert(typeof table?.diceExpression==='string'&&Number(table.diceExpression.replace(/^(?:1)?d/,''))===sides,'functionalReferenceRuleIntervalMismatch');
+      }else assert(['individual','hoard','magicItems','dragon'].includes(kind)&&sides===100&&f.projection.intervals.scope==='percentileDeclarationOnly','functionalReferenceRuleIntervalMismatch');
+      assert(f.projection.intervals.randomRollAuthorized===false,'functionalReferenceRuleIntervalMismatch');
+      const intervalRequest={...request,schemaVersion:'dnd-upstream-reference-interval-request.v1',review};
+      for(let n=1;n<=sides;n++){
+       const expected=value.map((row,ordinal)=>({row,ordinal})).filter(x=>x.row.min<=n&&x.row.max>=n);
+       const actual=referenceRuleSession.evaluateInterval({...intervalRequest,roll:n});
+       assert(expected.length===1&&actual.status==='contextSatisfied'&&actual.result.ordinal===expected[0].ordinal&&digest(actual.result.row)===digest(expected[0].row)&&actual.randomRollAuthorized===false&&actual.inventoryWriteAuthorized===false,'functionalReferenceRuleIntervalMismatch');
+       referenceRuleRehearsal.intervalQueries++;
+      }
+      for(const roll of [0,sides+1]){
+       assert(referenceRuleSession.evaluateInterval({...intervalRequest,roll}).reason==='rollOutOfRange','functionalReferenceRuleIntervalMismatch');
+       referenceRuleRehearsal.intervalBoundaryRejected++;
+      }
+      assert(referenceRuleSession.evaluateInterval({...intervalRequest,roll:1,review:undefined}).reason==='editionReviewPending'&&referenceRuleSession.evaluateInterval({...intervalRequest,roll:1,review:{...review,compatible:false}}).reason==='editionDeclined','functionalReferenceRuleIntervalMismatch');
      }
      referenceRuleRehearsal.matched++;referenceRuleRehearsal.declined++;
     }else{assert(result.reason==='fieldEvidencePending','functionalReferenceRuleRehearsalMismatch');referenceRuleRehearsal.pending++;}
    }
   }
   assert(referenceRuleRehearsal.matched===rulePrepared.summary.literalVerified+rulePrepared.summary.identityVerified&&referenceRuleRehearsal.pending===rulePrepared.summary.defaultCandidate+rulePrepared.summary.fieldPending,'functionalReferenceRuleRehearsalMismatch');
+  observe('referenceContractReconciliation');
   const referenceContractReconciliation=require('./functional-reference-contract-reconciliation').buildReferenceContractReconciliation(contractWorkQueue,verified);
   assert(referenceContractReconciliation.summary.referenceRows===manifest.counts.mechanicalReferencePending&&referenceContractReconciliation.summary.semanticClosureEstablished===0,'functionalReferenceContractReconciliationRehearsalMismatch');
   assert(referenceContractReconciliation.summary.contractRows===deckPrepared.summary.rows+itemGroupPrepared.summary.groups+rewardPrepared.summary.rewards+rulePrepared.summary.rows,'functionalReferenceContractReconciliationRehearsalMismatch');
