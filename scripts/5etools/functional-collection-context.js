@@ -12,8 +12,8 @@ const actions=[
  {code:'homebrewDependencyDefinitionReviewPending',action:'qualifiedDefinition',field:'dependencies',metadata:'homebrewDependencyDefinitionReview',status:'definitionEndpointsVerifiedReviewPending',list:'edges',count:'verifiedDefinitions',edgeStatus:'referenceEndpointsReviewPending',witnessStatus:'definitionEvidence'},
  {code:'homebrewIncludeCollectionReviewPending',action:'includeCollection',field:'includes',metadata:'homebrewIncludeCollectionReview',status:'includeCollectionVerifiedReviewPending',list:'collections',count:'verifiedOccurrences',edgeStatus:'includeSemanticsPending',witnessStatus:'directOutput'}
 ];
-function buildCollectionContext(plan,manifest,items,fileDependencies){
- const rows=new Map(plan.rows.map(r=>[coord(r),r])),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),byId=new Map(items.map(i=>[i.id,i])),groups=new Map(fileDependencies.groups.map(g=>[JSON.stringify([g.path,g.era]),g]));
+function buildCollectionContext(plan,manifest,items,fileDependencies,rows=new Map(plan.rows.map(r=>[coord(r),r])),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l]))){
+ const byId=new Map(items.map(i=>[i.id,i])),groups=new Map(fileDependencies.groups.map(g=>[JSON.stringify([g.path,g.era]),g]));
  assert(rows.size===plan.rows.length&&ledger.size===manifest.ledger.length&&byId.size===items.length&&groups.size===fileDependencies.groups.length);
  const contexts=new Map(),records=[],lookups=new Map(),summary={physicalRows:0,obligations:0,outputRecords:0,collections:0,witnesses:0,byAction:{qualifiedDefinition:0,includeCollection:0},byStatus:{collectionLookupReady:0,contextPending:0},semanticClosureEstablished:0,runtimeEligible:false};
  function collection(a,e,g){
