@@ -3,6 +3,7 @@
 const {identity,normalizeIdentity}=require('./resolver');
 const {digest}=require('./integrated-review');
 const magic=require('./magic-item-converter');
+const {unknownMundaneBase}=require('./functional-item-base-classification');
 const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
 const norm=v=>typeof v==='string'?v.trim().toLowerCase():'';
 const rec=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -21,14 +22,29 @@ function prepareTemplate(raw,era){
  if(t.excludes!==undefined)magic.validateSelector(t.excludes);
  return {...t,edition};
 }
+// Existing rarity-none lane is unchanged. New lanes require an exact
+// physical, non-derived emitted mundane endpoint, checked separately below.
+function classifyBase(base,t){
+ if(base.rarity==='none')return 'explicitNone';
+ if(base.rarity===undefined&&base.mundane===true)return 'explicitMundane';
+ if(unknownMundaneBase({kind:'baseitem'},base)&&['none','common','uncommon','rare','very rare','legendary','artifact','varies','unknown (magic)'].includes(t.inherits.rarity))return 'typedUnknownMundane';
+ return null;
+}
+function verifyNewBaseEndpoint(base,endpoint,basis){
+ if(basis==='explicitNone')return true;
+ const p=endpoint?.provenance,m=endpoint?.metadata;
+ const kind=base.weapon===true?'weapon':base.armor===true?'armor':'equipment';
+ return !!endpoint&&endpoint.kind===kind&&p?.lineage?.length===0&&!m?.homebrewCopyReview&&!m?.variantTemplateKey&&!m?.versionOrigin&&digest(endpoint.payload?.mechanics?.upstreamItem??null)===digest(base);
+}
 function expandPair(template,base,era){
  const t=prepareTemplate(template,era),edition=era==='2014'?'classic':'one';
- if(!clean(base)||base.rarity!=='none'||base.magic===true||base.wondrous===true||
+ const basis=clean(base)?classifyBase(base,t):null;
+ if(!basis||base.magic===true||base.wondrous===true||base.weapon===true&&base.armor===true||
     base.mundane===false||base.reqAttune!==undefined&&base.reqAttune!==false||
     base.edition!==undefined&&base.edition!==edition)fail('homebrewVariantBasePending');
  const b={...base,edition};
  if(!magic.matches(b,t))fail('homebrewVariantSelectorMismatch');
- const expanded=magic.expand(b,t,{functional:true});
+ const expanded=magic.expand(b,t,{functional:true,functionalUnknownBase:basis==='typedUnknownMundane'});
  if(expanded.source!==t.source||!norm(expanded.name))fail('homebrewVariantIdentityPending');
  return expanded;
 }
@@ -71,10 +87,12 @@ function buildVariantCandidates({raw,template,row,records,rows,frequency,scope,i
       endpoint.provenance.commit!==commits[r.origin]||digest(b)!==baseRow.valueFingerprint||baseRow.blob!==r.blob||
       baseRow.sourceId!==JSON.stringify([r.origin,b.source])||
       scope.mainCodes.has(norm(b.source))&&scope.brewCodes.has(norm(b.source)))fail('homebrewVariantBaseEndpointPending');
+   const basis=classifyBase(b,t);
+   if(basis&&basis!=='explicitNone'&&!verifyNewBaseEndpoint(b,endpoint,basis))fail('homebrewVariantBaseEndpointPending');
    const expanded=expandPair(template,b,era);
    candidates.push({expanded,id:variantId(raw.key,r.origin,r.key),evidence:{activation:'review-required',runtimeEligible:false,template:clone(template),
     base:{origin:r.origin,commit:commits[r.origin],path:r.path,kind:r.kind,index:r.index,blob:r.blob,key:r.key,sourceId:baseRow.sourceId,
-     inputFingerprint:baseRow.valueFingerprint,endpointId:endpoint.id,raw:clone(b)},expandedFingerprint:digest(expanded)}});
+     inputFingerprint:baseRow.valueFingerprint,endpointId:endpoint.id,raw:clone(b),...(basis!=='explicitNone'?{classificationEvidence:basis}:{})},expandedFingerprint:digest(expanded)}});
   }catch(e){diagnostics.add(e.code||'homebrewVariantExpansionPending');}
  }
  return {candidates:candidates.sort((a,b)=>cmp(a.id,b.id)),diagnostics:[...diagnostics].sort(cmp)};
@@ -89,10 +107,12 @@ function verifyVariantOutput(row,item,rows,commits){
     digest(b.raw)!==b.inputFingerprint||b.origin==='homebrew'&&r.homebrewReview?.rulesEra!==row.homebrewReview?.rulesEra||
     typeof b.endpointId!=='string'||!b.endpointId)return false;
  try{
+  const basis=classifyBase(b.raw,prepareTemplate(e.template,row.homebrewReview.rulesEra));
+  if(!basis||(basis==='explicitNone'?b.classificationEvidence!==undefined:b.classificationEvidence!==basis))return false;
   const expanded=expandPair(e.template,b.raw,row.homebrewReview.rulesEra);
   return identity('magicvariant',e.template)===item.provenance.entityKey&&identity('baseitem',b.raw)===b.key&&
     digest(expanded)===e.expandedFingerprint&&digest(item.payload.mechanics?.upstreamItem)===e.expandedFingerprint&&
     item.name===expanded.name&&item.metadata.variantBase?.name===b.raw.name&&item.metadata.variantBase?.source===b.raw.source;
  }catch{return false;}
 }
-module.exports={buildVariantCandidates,verifyVariantOutput,createVariantBaseIndex};
+module.exports={buildVariantCandidates,verifyVariantOutput,createVariantBaseIndex,verifyNewBaseEndpoint};

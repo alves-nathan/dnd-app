@@ -16,10 +16,7 @@ const mundane=e=>e.rarity==='none'||e.mundane===true&&e.rarity===undefined;
 // Pinned Renderer.item.isMundane treats exact "unknown" as mundane,
 // distinct from "unknown (magic)". Start with typed base records only:
 // already emitted concrete items and variant identities need separate review.
-const unknownMundaneBase=(r,e)=>r.kind==='baseitem'&&e.rarity==='unknown'&&
- e.wondrous!==true&&e.magic!==true&&e.mundane!==false&&e.reqAttune===undefined&&
- (e.weapon===true&&e.armor!==true&&['M','R'].includes(e.type?.split?.('|')[0])||
-  e.armor===true&&e.weapon!==true&&['LA','MA','HA','S'].includes(e.type?.split?.('|')[0]));
+const {unknownMundaneBase}=require('./functional-item-base-classification');
 const magical=e=>rarities.has(norm(e.rarity))||e.wondrous===true&&e.rarity!=='none';
 const knownEra=e=>e==='2014'||e==='2024';
 const edition=e=>e==='2014'?'classic':e==='2024'?'one':undefined;
