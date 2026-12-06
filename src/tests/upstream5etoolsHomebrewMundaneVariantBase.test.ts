@@ -21,7 +21,7 @@ test.each([{...weapon,mundane:true},{...weapon,rarity:'unknown'}])('recovers a d
  expect(r.candidates).toHaveLength(1);
  const c=r.candidates[0];
  expect(c.expanded).toMatchObject({name:'Magic Fixture Base',rarity:'rare'});
- expect(c.evidence.base.classificationEvidence).toBe(base.rarity==='unknown'?'typedUnknownMundane':'explicitMundane');
+ expect(c.evidence.base.classificationEvidence).toBe('rarity' in base&&base.rarity==='unknown'?'typedUnknownMundane':'explicitMundane');
  const item={id:c.id,name:c.expanded.name,provenance:{entityKey:f.raw.key},metadata:{homebrewVariantReview:c.evidence,variantTemplateKey:f.raw.key,variantBase:{name:base.name,source:base.source}},payload:{mechanics:{upstreamItem:c.expanded}}};
  expect(verifyVariantOutput(f.tr,item,f.rows,{homebrew:f.commit})).toBe(true);
  const forged=JSON.parse(JSON.stringify(item));forged.metadata.homebrewVariantReview.base.classificationEvidence='explicitNone';
