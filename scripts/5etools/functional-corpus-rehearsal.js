@@ -857,7 +857,11 @@ function main(args){
   observe('qualifiedReferenceContracts');
   const qualifiedReferenceSession=verified.qualifiedReferenceSession,qualifiedPrepared=qualifiedReferenceSession.prepared,qualifiedReferenceRehearsal={...qualifiedPrepared.summary,matched:0,pending:0,declined:0,syntheticOnly:true};
   assert(qualifiedPrepared.summary.obligations===(contractWorkQueue.summary.byAction.qualifiedReference||0),'functionalQualifiedReferenceRehearsalMismatch');
-  const qualifiedOutputs=new Map(manifest.ledger.flatMap(l=>l.outputs.map(o=>[o.id,{coordinate:l.coordinate,inputFingerprint:l.inputFingerprint,outputFingerprint:o.fingerprint}])));
+  const qualifiedOutputs=new Map(),collectionLedger=new Map();
+  for(const l of manifest.ledger){
+   collectionLedger.set(l.coordinate,l);
+   for(const o of l.outputs)qualifiedOutputs.set(o.id,{coordinate:l.coordinate,inputFingerprint:l.inputFingerprint,outputFingerprint:o.fingerprint});
+  }
   for(const owner of qualifiedPrepared.owners){
    const source=qualifiedOutputs.get(owner.ownerId);
    assert(source&&source.coordinate===owner.coordinate&&source.inputFingerprint===owner.inputFingerprint&&source.outputFingerprint===owner.outputFingerprint,'functionalQualifiedReferenceRehearsalMismatch');
@@ -879,7 +883,6 @@ function main(args){
   const collectionSession=verified.collectionSession,collectionPrepared=collectionSession.prepared,collectionRehearsal={...collectionPrepared.summary,matched:0,pending:0,declined:0,syntheticOnly:true};
   for(const action of ['qualifiedDefinition','includeCollection'])assert(collectionPrepared.summary.byAction[action]===(contractWorkQueue.summary.byAction[action]||0),'functionalCollectionRehearsalMismatch');
   const collectionRecords=new Map(collectionPrepared.collections.map(c=>[c.fingerprint,c]));
-  const collectionLedger=new Map(manifest.ledger.map(l=>[l.coordinate,l]));
   for(const record of collectionPrepared.records){
    const owner=qualifiedOutputs.get(record.ownerId);
    assert(owner&&owner.coordinate===record.coordinate&&owner.outputFingerprint===record.ownerOutputFingerprint&&owner.inputFingerprint===record.inputFingerprint,'functionalCollectionRehearsalMismatch');

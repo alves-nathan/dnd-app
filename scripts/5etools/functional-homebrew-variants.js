@@ -36,6 +36,21 @@ function verifyNewBaseEndpoint(base,endpoint,basis){
  const kind=base.weapon===true?'weapon':base.armor===true?'armor':'equipment';
  return !!endpoint&&endpoint.kind===kind&&p?.lineage?.length===0&&!m?.homebrewCopyReview&&!m?.variantTemplateKey&&!m?.versionOrigin&&digest(endpoint.payload?.mechanics?.upstreamItem??null)===digest(base);
 }
+// Preserve an absent CP operand, not a guessed zero or computed price.
+// Restrict the exception to the same arithmetic grammar already accepted
+// by magic.expand, with a positive safe integer literal and no conflicting
+// inheritance. Unknown weight, invalid numeric operands and other transforms
+// still fail normally.
+function pendingBaseValue(base,t){
+ const h=t.inherits,expression=h.valueExpression;
+ if(Object.hasOwn(base,'value')||Object.hasOwn(h,'value')||Object.hasOwn(h,'valueMult')||typeof expression!=='string')return null;
+ const m=/^\[\[baseItem\.value\]\]\s*([+*])\s*([1-9]\d*)$/.exec(expression);
+ if(!m||!Number.isSafeInteger(Number(m[2])))return null;
+ return {field:'value',expression,missingOperand:'baseItem.value',status:'review-required'};
+}
+function verifyVariantBaseEndpoint(base,endpoint,evidence){
+ return verifyNewBaseEndpoint(base,endpoint,evidence.pendingExpressions?.length?'missingValueDirectBase':evidence.base.classificationEvidence??'explicitNone');
+}
 function expandPair(template,base,era){
  const t=prepareTemplate(template,era),edition=era==='2014'?'classic':'one';
  const basis=clean(base)?classifyBase(base,t):null;
@@ -44,9 +59,14 @@ function expandPair(template,base,era){
     base.edition!==undefined&&base.edition!==edition)fail('homebrewVariantBasePending');
  const b={...base,edition};
  if(!magic.matches(b,t))fail('homebrewVariantSelectorMismatch');
- const expanded=magic.expand(b,t,{functional:true,functionalUnknownBase:basis==='typedUnknownMundane'});
- if(expanded.source!==t.source||!norm(expanded.name))fail('homebrewVariantIdentityPending');
- return expanded;
+ const pending=pendingBaseValue(base,t);
+ // Only omit the arithmetic operation from the temporary expansion input.
+ // The original template and exact expression remain bound in evidence.
+ const expansionTemplate=pending?{...t,inherits:{...t.inherits}}:t;
+ if(pending)delete expansionTemplate.inherits.valueExpression;
+ const expanded=magic.expand(b,expansionTemplate,{functional:true,functionalUnknownBase:basis==='typedUnknownMundane'});
+ if(expanded.source!==t.source||!norm(expanded.name)||pending&&Object.hasOwn(expanded,'value'))fail('homebrewVariantIdentityPending');
+ return {expanded,pendingExpressions:pending?[pending]:[]};
 }
 // Build once after direct equipment projection. The physical raw kind is
 // part of identity: an ordinary item at the same file/index is not a base.
@@ -89,10 +109,11 @@ function buildVariantCandidates({raw,template,row,records,rows,frequency,scope,i
       scope.mainCodes.has(norm(b.source))&&scope.brewCodes.has(norm(b.source)))fail('homebrewVariantBaseEndpointPending');
    const basis=classifyBase(b,t);
    if(basis&&basis!=='explicitNone'&&!verifyNewBaseEndpoint(b,endpoint,basis))fail('homebrewVariantBaseEndpointPending');
-   const expanded=expandPair(template,b,era);
+   const {expanded,pendingExpressions}=expandPair(template,b,era);
+   if(pendingExpressions.length&&!verifyNewBaseEndpoint(b,endpoint,'missingValueDirectBase'))fail('homebrewVariantBaseEndpointPending');
    candidates.push({expanded,id:variantId(raw.key,r.origin,r.key),evidence:{activation:'review-required',runtimeEligible:false,template:clone(template),
     base:{origin:r.origin,commit:commits[r.origin],path:r.path,kind:r.kind,index:r.index,blob:r.blob,key:r.key,sourceId:baseRow.sourceId,
-     inputFingerprint:baseRow.valueFingerprint,endpointId:endpoint.id,raw:clone(b),...(basis!=='explicitNone'?{classificationEvidence:basis}:{})},expandedFingerprint:digest(expanded)}});
+     inputFingerprint:baseRow.valueFingerprint,endpointId:endpoint.id,raw:clone(b),...(basis!=='explicitNone'?{classificationEvidence:basis}:{})},expandedFingerprint:digest(expanded),...(pendingExpressions.length?{pendingExpressions}:{})}});
   }catch(e){diagnostics.add(e.code||'homebrewVariantExpansionPending');}
  }
  return {candidates:candidates.sort((a,b)=>cmp(a.id,b.id)),diagnostics:[...diagnostics].sort(cmp)};
@@ -109,10 +130,13 @@ function verifyVariantOutput(row,item,rows,commits){
  try{
   const basis=classifyBase(b.raw,prepareTemplate(e.template,row.homebrewReview.rulesEra));
   if(!basis||(basis==='explicitNone'?b.classificationEvidence!==undefined:b.classificationEvidence!==basis))return false;
-  const expanded=expandPair(e.template,b.raw,row.homebrewReview.rulesEra);
+  const {expanded,pendingExpressions}=expandPair(e.template,b.raw,row.homebrewReview.rulesEra);
+  if(pendingExpressions.length){
+   if(digest(e.pendingExpressions??null)!==digest(pendingExpressions)||Object.hasOwn(item.payload,'cost')||!item.metadata.reviewCodes?.includes('homebrewVariantBaseValueMissingPending'))return false;
+  }else if(e.pendingExpressions!==undefined||item.metadata.reviewCodes?.includes('homebrewVariantBaseValueMissingPending'))return false;
   return identity('magicvariant',e.template)===item.provenance.entityKey&&identity('baseitem',b.raw)===b.key&&
     digest(expanded)===e.expandedFingerprint&&digest(item.payload.mechanics?.upstreamItem)===e.expandedFingerprint&&
     item.name===expanded.name&&item.metadata.variantBase?.name===b.raw.name&&item.metadata.variantBase?.source===b.raw.source;
  }catch{return false;}
 }
-module.exports={buildVariantCandidates,verifyVariantOutput,createVariantBaseIndex,verifyNewBaseEndpoint};
+module.exports={buildVariantCandidates,verifyVariantOutput,createVariantBaseIndex,verifyNewBaseEndpoint,verifyVariantBaseEndpoint};

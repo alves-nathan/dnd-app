@@ -192,7 +192,7 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
  }
  for(const i of all)if(i.metadata?.homebrewVariantReview){
   const b=i.metadata.homebrewVariantReview.base,target=emittedById.get(b.endpointId),p=target?.provenance;
-  assert(target&&['weapon','armor','equipment'].includes(target.kind)&&!target.metadata?.variantTemplateKey&&target.source.rulesEra===i.source.rulesEra&&p&&originFor(p)===b.origin&&p.commit===b.commit&&p.path===b.path&&p.index===b.index&&p.blob===b.blob&&p.entityKey===b.key,'functionalHomebrewVariantEndpointMismatch');
+  assert(target&&['weapon','armor','equipment'].includes(target.kind)&&!target.metadata?.variantTemplateKey&&target.source.rulesEra===i.source.rulesEra&&p&&originFor(p)===b.origin&&p.commit===b.commit&&p.path===b.path&&p.index===b.index&&p.blob===b.blob&&p.entityKey===b.key&&require('./functional-homebrew-variants').verifyVariantBaseEndpoint(b.raw,target,i.metadata.homebrewVariantReview),'functionalHomebrewVariantEndpointMismatch');
  }
  let valid=false;
  if(all.length){

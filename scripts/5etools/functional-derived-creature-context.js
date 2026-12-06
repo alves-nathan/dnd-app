@@ -2,7 +2,7 @@
 // Review-only derived item and creature facts. Reuse existing bounded
 // expansion/lineage verifiers, then corroborate literals independently.
 const {digest}=require('./integrated-review');
-const {verifyVariantOutput,verifyNewBaseEndpoint}=require('./functional-homebrew-variants');
+const {verifyVariantOutput,verifyVariantBaseEndpoint}=require('./functional-homebrew-variants');
 const {verifyCopyOutput}=require('./functional-homebrew-copy');
 const {projectItemFields}=require('./functional-item-mechanical-context');
 const assert=(ok,c='functionalDerivedCreatureBindingMismatch')=>{if(!ok)throw Error(c);};
@@ -65,7 +65,11 @@ function buildDerivedCreatureContext(plan,manifest,packs,snapshots,rows=new Map(
     const e=i.metadata.homebrewVariantReview,b=e.base,br=rows.get(coord(b)),baseRaw=physical(br),target=all.get(b.endpointId),endpoint=target?.item,bl=ledger.get(coord(b));
     const output=bl?.outputs.find(x=>x.id===b.endpointId);
     assert(endpoint&&output&&output.packId===target.packId&&digest(endpoint)===output.fingerprint&&['weapon','armor','equipment'].includes(endpoint.kind)&&!endpoint.metadata?.variantTemplateKey&&endpoint.source.rulesEra===i.source.rulesEra&&endpoint.provenance.entityKey===b.key&&endpoint.provenance.path===br.path&&endpoint.provenance.index===br.index&&endpoint.provenance.blob===br.blob&&digest(baseRaw)===digest(b.raw));
-    assert(verifyNewBaseEndpoint(baseRaw,endpoint,b.classificationEvidence??'explicitNone'));
+    assert(verifyVariantBaseEndpoint(baseRaw,endpoint,e));
+    if(e.pendingExpressions?.length){
+     assert(l.diagnostics.includes('homebrewVariantBaseValueMissingPending')&&!Object.hasOwn(baseRaw,'value')&&!Object.hasOwn(i.payload,'cost')&&e.pendingExpressions.length===1&&e.pendingExpressions[0].expression===raw.inherits.valueExpression);
+     add({path:'/valueExpression',rawFingerprint:digest(raw.inherits.valueExpression),status:'fieldPending',mechanicalEffectAuthorized:false},r,'/inherits/valueExpression');
+    }
     witnesses.push({kind:'variantBase',coordinate:coord(br),inputFingerprint:br.valueFingerprint,endpointId:b.endpointId,outputFingerprint:output.fingerprint});
     const h=raw.inherits,expanded=i.payload.mechanics.upstreamItem;
     for(const f of projectItemFields(expanded)){

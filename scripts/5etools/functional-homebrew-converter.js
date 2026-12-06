@@ -296,12 +296,15 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
       const item=itemProjection({...raw,kind:'item',entity:candidate.expanded},s,declaration.metadata,defs,brew.commit);
       item.id=candidate.id;item.provenance.resolverVersion='19A.3c.6';item.metadata.homebrewReview=binding;
       item.metadata.homebrewVariantReview=candidate.evidence;item.metadata.variantTemplateKey=raw.key;
+      const pricePending=!!candidate.evidence.pendingExpressions?.length;
+      if(pricePending)item.metadata.reviewCodes=[...new Set([...item.metadata.reviewCodes,'homebrewVariantBaseValueMissingPending'])].sort(cmp);
       const b=candidate.evidence.base;
       item.metadata.variantBase={name:b.raw.name,source:b.raw.source,path:b.path,index:b.index,blob:b.blob};
       if(used.has(item.id))fail('homebrewDuplicatePhysicalId');
       if(validate(packFor(item)).ok!==true)fail('homebrewCandidateStagingPending');
       const group=groups.get(item.source.id)||{...packFor(item),id:item.source.id+':functional',metadata:{stage:'19A.3b',activation:'review-required',distribution:'blocked',localOnly:true},items:[]};
       group.items.push(item);groups.set(item.source.id,group);used.add(item.id);n++;
+      if(pricePending)notes.add('homebrewVariantBaseValueMissingPending');
       emitted.push({row,item,isFeature:false,isItem:true,dependency});
      }catch(e){notes.add(e.code||'homebrewVariantProjectionPending');if(e.code==='homebrewItemTypePending'&&e.typeDiagnostic)notes.add(e.typeDiagnostic);}
     }

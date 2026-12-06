@@ -859,3 +859,38 @@ test('qualifies explicit cross-file optional feature owner only with exact prese
  expect(find(run(rows.map(v=>v.kind==='_meta'?{...v,disposition:'sharedSupportPending'}:v))).metadata.homebrewOptionalFeatureOwnerReview).toBeUndefined();
  expect(run([...rows].reverse()).result.manifest.counts).toEqual(full.result.manifest.counts);
 });
+
+
+// Missing value is a retained unresolved operand, never a free item.
+test('retains a selected variant with an absent base price and verifies the pending expression',()=>{
+ const f=fixture(),baseRow=f.body.rows[0],type={abbreviation:'M',source:'PHB',name:'Melee Weapon'};
+ f.main.readJson('data/items-base.json').itemType=[type];
+ const base={name:'Priceless Base',source:'FIX',type:'M',rarity:'none',weapon:true,weaponCategory:'martial',dmg1:'1d8',dmgType:'S'};
+ const template={name:'Price Template',type:'GV',requires:[{weapon:true}],inherits:{source:'FIX',rarity:'none',namePrefix:'Crafted ',valueExpression:'[[baseItem.value]] * 5',entries:['Fixture.']}};
+ const typeRow={origin:'main',path:'data/items-base.json',blob,kind:'itemType',index:0,rootArray:true,lane:'resolverEntity',sourceId:JSON.stringify(['main','PHB']),attribution:'explicitRecord',disposition:'included',valueFingerprint:digest(type)};
+ const run=(b:any,t:any)=>{
+  f.brewData[path].baseitem=[b];f.brewData[path].magicvariant=[t];
+  const rows=[...f.body.rows,typeRow,{...baseRow,kind:'baseitem',index:0,valueFingerprint:digest(b)},{...baseRow,kind:'magicvariant',index:0,valueFingerprint:digest(t)}];
+  const body={...f.body,rows},plan={...body,fingerprint:digest(body)};
+  const r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);return {r,plan};
+ };
+ const {r,plan}=run(base,template),result=assembleReviewConversion(plan,[r],stageImportV3);
+ const item=result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name==='Crafted Priceless Base');
+ expect(item).toBeDefined();
+ expect(item.payload.cost).toBeUndefined();
+ expect(item.payload.mechanics.upstreamItem.value).toBeUndefined();
+ expect(item.metadata.homebrewVariantReview.pendingExpressions).toEqual([{field:'value',expression:template.inherits.valueExpression,missingOperand:'baseItem.value',status:'review-required'}]);
+ expect(item.metadata.reviewCodes).toContain('homebrewVariantBaseValueMissingPending');
+ expect(result.manifest.ledger.find((l:any)=>JSON.parse(l.coordinate)[2]==='magicvariant')).toMatchObject({status:'partialReview',diagnostics:expect.arrayContaining(['homebrewVariantBaseValueMissingPending'])});
+ const tampered=JSON.parse(JSON.stringify(r));
+ delete tampered.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===item.name).metadata.homebrewVariantReview.pendingExpressions;
+ expect(()=>assembleReviewConversion(plan,[tampered],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
+ const known=run({...base,value:100},template).r.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===item.name);
+ expect(known.id).toBe(item.id);expect(known.payload.cost).toEqual({amount:5,unit:'GP'});
+ expect(known.metadata.homebrewVariantReview.pendingExpressions).toBeUndefined();
+ for(const b of [{...base,value:null},{...base,value:'varies'}]){
+  expect(run(b,template).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unsupportedVariantTransform'})]));
+ }
+ const unsupported={...template,inherits:{...template.inherits,valueExpression:'[[baseItem.value]] / 2'}};
+ expect(run(base,unsupported).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unsupportedVariantTransform'})]));
+});
