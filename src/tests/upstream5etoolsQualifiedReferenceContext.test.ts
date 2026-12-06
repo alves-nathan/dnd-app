@@ -1,0 +1,35 @@
+const {classifyReference,buildQualifiedReferenceContext}=require('../../scripts/5etools/functional-qualified-reference-context');
+const {digest}=require('../../scripts/5etools/integrated-review');
+test('identity alone never bypasses namespace, edition or declared dependency checks',()=>{
+ const owner={path:'a.json',rulesEra:'2014',derived:false};
+ const e={status:'resolvedIdentity',basis:'explicitUid'};
+ const target={id:'target',type:'canonical',origin:'homebrew',path:'b.json',kind:'spell',coordinate:'b',inputFingerprint:'input',rulesEra:'2014',derived:false};
+ expect(classifyReference(owner,e,target,null).status).toBe('namespacePending');
+ expect(classifyReference(owner,e,{...target,path:'a.json'},null).reason).toBe('sameFileSameEra');
+ expect(classifyReference(owner,e,{...target,rulesEra:'2024'},null).status).toBe('editionPending');
+ expect(classifyReference(owner,{...e,defaulted:true},target,null).status).toBe('declarationPending');
+ const group={edges:[{field:'dependencies',origin:'homebrew',targetPath:'b.json',kind:'spell',status:'directEndpointsReviewPending',witnesses:[{coordinate:'b',itemId:'target',status:'directOutput',inputFingerprint:'input'}]}]};
+ expect(classifyReference(owner,e,target,group).reason).toBe('declaredCrossFileDependency');
+ expect(classifyReference(owner,e,target,{edges:[{...group.edges[0],field:'includes'}]}).status).toBe('namespacePending');
+ expect(classifyReference(owner,e,{...target,origin:'main'},null).status).toBe('namespacePending');
+ expect(classifyReference(owner,{...e,namespaceBasis:'explicitMainOnlySource'},{...target,origin:'main'},null).status).toBe('identityLookupReady');
+});
+test('literal lookup is output-bound and review gated',()=>{
+ const raw='{@spell Example|BREW}',path='fixture.json',blob='blob',commit='commit';
+ const row=(kind:string,index:number)=>({origin:'homebrew',path,kind,index,blob,disposition:'included',valueFingerprint:'input'+index});
+ const rows=[row('feat',0),row('spell',1)];
+ const make=(id:string,kind:string,index:number,payload:any)=>({id,kind,source:{rulesEra:'2014'},provenance:{origin:'homebrew',path,index,blob,commit,lineage:[]},payload,metadata:{}});
+ const items=[make('owner','feat',0,{mechanics:{upstreamFeature:{entries:[raw]}}}),make('target','spell',1,{mechanics:{}})];
+ const ledger=rows.map((r,i)=>({coordinate:JSON.stringify([r.origin,r.path,r.kind,r.index]),inputFingerprint:r.valueFingerprint,status:i?'convertedReview':'partialReview',diagnostics:i?[]:['homebrewFeatureReferencePending'],outputs:[{id:items[i].id,fingerprint:digest(items[i])}]}));
+ const e={fromId:'owner',family:'inline',path:'/payload/mechanics/upstreamFeature/entries/0',start:0,end:raw.length,raw,status:'resolvedIdentity',targetId:'target',basis:'explicitUid'};
+ const plan={fingerprint:'plan',commits:{homebrew:commit},rows},manifest={fingerprint:'manifest',ledger};
+ const s=buildQualifiedReferenceContext(plan,manifest,items,[],{byId:new Map(items.map(i=>[i.id,i])),lookup:()=>({status:'missingUpstreamIdentity'})},[e],{fingerprint:'file',groups:[]});
+ const f=s.prepared.owners[0].edges.find((x:any)=>x.family==='inline');
+ const q={schemaVersion:'dnd-upstream-qualified-reference-request.v1',contextFingerprint:s.prepared.fingerprint,edgeFingerprint:f.fingerprint,rulesEra:'2014'};
+ const review={edgeFingerprint:f.fingerprint,rulesEra:'2014',scope:'literalReferenceIdentityOnly',ownerOutputFingerprint:f.ownerOutputFingerprint,endpointOutputFingerprint:f.endpoint.outputFingerprint,compatible:true,reviewer:'fixture',reason:'fixture',ruleReference:'fixture'};
+ expect(s.evaluate(q).reason).toBe('editionReviewPending');
+ expect(s.evaluate({...q,review})).toMatchObject({status:'contextSatisfied',result:{endpoint:{id:'target'}},dependencyClosureAuthorized:false,writeAuthorized:false});
+ expect(s.evaluate({...q,review:{...review,compatible:false}}).reason).toBe('editionDeclined');
+ expect(()=>s.evaluate({...q,review:{...review,endpointOutputFingerprint:'stale'}})).toThrow('functionalQualifiedReferenceReviewMismatch');
+});
+export {};
