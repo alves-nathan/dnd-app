@@ -252,6 +252,18 @@ function isReviewOnlyExceptionalCreature(pack:CompendiumImportV3Input,item:Compe
   return JSON.stringify(item.payload.size)===JSON.stringify(sizes.length===1?sizes[0]:sizes);
 }
 
+// Detect the unresolved physical declaration independently of its review
+// marker. Removing metadata cannot make an incomplete spell V2-eligible.
+function needsIncompleteSpellReview(item:CompendiumImportItemV3Input,field:'components'|'school'):boolean {
+  if(item.kind!=='spell')return false;
+  const marker=field==='components'?'homebrewSpellComponentsReview':'homebrewSpellCustomSchoolReview';
+  const code=field==='components'?'homebrewSpellComponentsReviewPending':'homebrewSpellCustomSchoolReviewPending';
+  if(item.metadata?.[marker]!==undefined||Array.isArray(item.metadata?.reviewCodes)&&item.metadata.reviewCodes.includes(code))return true;
+  if(item.provenance.origin!=='homebrew'||item.provenance.lineage.length!==0||item.metadata?.homebrewCopyReview!==undefined)return false;
+  const raw=record(item.payload.mechanics?.upstreamSpellRecord);
+  if(!raw)return false;
+  return field==='components'?!Object.hasOwn(raw,'components'):typeof raw.school!=='string'||!['A','C','D','E','V','I','N','T'].includes(raw.school);
+}
 function isReviewOnlyIncompleteSpell(pack:CompendiumImportV3Input,item:CompendiumImportItemV3Input,field:'components'|'school'):boolean {
   if(item.kind!=='spell'||pack.source.status!=='needsReview'||pack.metadata?.activation!=='review-required'||
      item.source.status!=='needsReview'||!['homebrew','third-party'].includes(item.source.contentType)||
@@ -368,7 +380,7 @@ export function stageImportV3(input:unknown,options:ImportSemanticValidationOpti
   if (precedenceIssues.some(i => i.severity === 'error')) return {ok:false as const,activation:'review-required' as const,issues:precedenceIssues};
   // Non-damaging records cannot enter the V2 compatibility projection.
   // Preserve their V3 identity for reference checks, not mechanical execution.
-  const omitted = parsed.data.items.filter(i=>i.kind === 'weapon' && (i.payload.damageMode === 'nonDamaging'||i.payload.damageMode==='unresolved'||i.metadata?.homebrewWeaponDamageReview!==undefined)||i.kind==='spell'&&(['copyClassAccessNotObserved','explicitClassIdentityMissing','directClassListNotObserved'].includes(String(record(i.metadata?.homebrewSpellAccess)?.policy))||i.metadata?.homebrewSpellComponentsReview!==undefined||i.metadata?.homebrewSpellCustomSchoolReview!==undefined)||needsExceptionalCreatureReview(i));
+  const omitted = parsed.data.items.filter(i=>i.kind === 'weapon' && (i.payload.damageMode === 'nonDamaging'||i.payload.damageMode==='unresolved'||i.metadata?.homebrewWeaponDamageReview!==undefined)||i.kind==='spell'&&(['copyClassAccessNotObserved','explicitClassIdentityMissing','directClassListNotObserved'].includes(String(record(i.metadata?.homebrewSpellAccess)?.policy))||needsIncompleteSpellReview(i,'components')||needsIncompleteSpellReview(i,'school'))||needsExceptionalCreatureReview(i));
   const omissionIssues:V3StagingIssue[] = [];
   for(const item of omitted){
     if(item.kind==='creatureStatBlock'){
@@ -377,12 +389,12 @@ export function stageImportV3(input:unknown,options:ImportSemanticValidationOpti
       continue;
     }
     if(item.kind==='spell'){
-      const componentsPending=item.metadata?.homebrewSpellComponentsReview!==undefined;
+      const componentsPending=needsIncompleteSpellReview(item,'components');
       if(componentsPending){
         if(!isReviewOnlyIncompleteSpell(parsed.data,item,'components'))omissionIssues.push({severity:'error',code:'V3_HOMEBREW_COMPONENTS_EVIDENCE_REQUIRED',message:'Undeclared components require exact review evidence',itemId:item.id});
         else omissionIssues.push({severity:'warning',code:'V3_HOMEBREW_COMPONENTS_REVIEW_REQUIRED',message:'Spell retained in V3 only; components not declared',itemId:item.id});
       }
-      const schoolPending=item.metadata?.homebrewSpellCustomSchoolReview!==undefined;
+      const schoolPending=needsIncompleteSpellReview(item,'school');
       if(schoolPending){
         if(!isReviewOnlyIncompleteSpell(parsed.data,item,'school'))omissionIssues.push({severity:'error',code:'V3_HOMEBREW_CUSTOM_SCHOOL_EVIDENCE_REQUIRED',message:'Custom spell school requires bound local definition evidence',itemId:item.id});
         else omissionIssues.push({severity:'warning',code:'V3_HOMEBREW_CUSTOM_SCHOOL_REVIEW_REQUIRED',message:'Spell retained in V3 only; custom school pending',itemId:item.id});

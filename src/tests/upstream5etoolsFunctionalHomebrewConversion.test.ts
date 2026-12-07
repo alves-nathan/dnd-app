@@ -959,6 +959,13 @@ test('retains an independently declared spell without components in V3 only',()=
  const fake=JSON.parse(JSON.stringify({...pack,items:[item]}));
  fake.items[0].payload.components={verbal:false,somatic:false,material:false};
  expect(stageImportV3(fake)).toMatchObject({ok:false,issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_COMPONENTS_EVIDENCE_REQUIRED'})])});
+ for(const fabricate of [false,true]){
+  const stripped=JSON.parse(JSON.stringify({...pack,items:[item]})),i=stripped.items[0];
+  delete i.metadata.homebrewSpellComponentsReview;
+  i.metadata.reviewCodes=i.metadata.reviewCodes.filter((c:string)=>c!=='homebrewSpellComponentsReviewPending');
+  if(fabricate)i.payload.components={verbal:false,somatic:false,material:false};
+  expect(stageImportV3(stripped)).toMatchObject({ok:false,issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_COMPONENTS_EVIDENCE_REQUIRED'})])});
+ }
  const stale=JSON.parse(JSON.stringify(r));
  stale.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===spell.name).metadata.homebrewSpellComponentsReview.inputFingerprint='f'.repeat(64);
  expect(()=>assembleReviewConversion(plan,[stale],stageImportV3)).toThrow('functionalHomebrewSpellComponentsEvidenceMismatch');
@@ -1083,6 +1090,13 @@ test('retains a locally declared custom spell school without mapping it to an of
  expect(stageImportV3({...pack,items:[item]})).toMatchObject({ok:true,projectionExcludedIds:[item.id],issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_CUSTOM_SCHOOL_REVIEW_REQUIRED'})])});
  const forged=JSON.parse(JSON.stringify({...pack,items:[item]}));forged.items[0].payload.school='Evocation';
  expect(stageImportV3(forged)).toMatchObject({ok:false,issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_CUSTOM_SCHOOL_EVIDENCE_REQUIRED'})])});
+ for(const fabricate of [false,true]){
+  const stripped=JSON.parse(JSON.stringify({...pack,items:[item]})),i=stripped.items[0];
+  delete i.metadata.homebrewSpellCustomSchoolReview;
+  i.metadata.reviewCodes=i.metadata.reviewCodes.filter((c:string)=>c!=='homebrewSpellCustomSchoolReviewPending');
+  if(fabricate)i.payload.school='Evocation';
+  expect(stageImportV3(stripped)).toMatchObject({ok:false,issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_CUSTOM_SCHOOL_EVIDENCE_REQUIRED'})])});
+ }
  const stale=JSON.parse(JSON.stringify(first.r));stale.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.id===item.id).metadata.homebrewSpellCustomSchoolReview.definition.full='Forged';
  expect(()=>assembleReviewConversion(first.plan,[stale],stageImportV3)).toThrow('functionalHomebrewCustomSchoolEvidenceMismatch');
  expect(run(rows.map(r=>r.kind==='_meta'?{...r,disposition:'excluded'}:r)).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unknownSchool'})]));
