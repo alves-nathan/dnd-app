@@ -118,7 +118,7 @@ function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeRevie
  const unknown=e.rarity==='unknown'&&knownType&&!magicEvidence&&e.mundane!==false;
  const magical=magicalRarities.has(e.rarity)||e.rarity===undefined&&magicEvidence;
  if((mundane||unknown)&&magicEvidence||magical&&e.mundane===true||e.weapon===true&&e.armor===true)fail('homebrewItemClassificationConflict');
- let item,customType;
+ let item,customType,damageReview;
  if(mundane||unknown){
   // A legacy unqualified type uses the canonical PHB default only for
   // reviewed classic records; other editions require an explicit UID.
@@ -129,7 +129,9 @@ function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeRevie
    customType=custom;
   }
   if(kind==='weapon'&&!['M','R'].includes(type[0])||kind==='armor'&&!['LA','MA','HA','S'].includes(type[0]))fail('homebrewItemClassificationConflict');
-  item=equipment.convertItem(raw,{entity:e,lineage:[]},source,customType?{...defs,types:new Map([[customType.key,customType.value]])}:defs,commit,{functional:true});
+  const damageIssues=kind==='weapon'&&e.weapon===true&&!copyEvidence&&row?.homebrewReview&&digest(e)===row.valueFingerprint&&equipment.unresolvedWeaponDamage(e);
+  if(damageIssues)damageReview={issues:damageIssues,inputFingerprint:row.valueFingerprint,activation:'review-required',runtimeEligible:false};
+  item=equipment.convertItem(raw,{entity:e,lineage:[]},source,customType?{...defs,types:new Map([[customType.key,customType.value]])}:defs,commit,{functional:true,reviewUnresolvedWeaponDamage:!!damageReview});
   if(customType&&(item.kind!=='equipment'||item.payload.equipmentCategory!==customType.value.name||item.payload.mechanics.typeReference?.resolved!==true))fail('homebrewItemTypeCustomProjectionPending');
  }else if(magical&&raw.kind==='item')item=magic.convert(raw,e,source,defs,commit);
  else fail('homebrewItemClassificationPending');
@@ -140,6 +142,7 @@ function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeRevie
   homebrewPolicy:{sourceId:s.id,sourceFingerprint:s.fingerprint,classification:s.classification,classificationProvisional:false,distribution:'blocked',activation:'review-required'},
   ...(publication?{homebrewItemPublicationReview:publication}:{}),
   ...(customType?{homebrewCustomItemTypeReview:customType.evidence}:{}),
+  ...(damageReview?{homebrewWeaponDamageReview:damageReview}:{}),
   homebrewItemClassification:{basis:unknown?'typedUnknownMundaneReview':mundane?'explicitMundane':'explicitMagicalEvidence',kind:item.kind,activation:'review-required'}};
  return item;
 }
@@ -147,6 +150,7 @@ function itemReview(item,edges){
  const raw=item.payload.mechanics.upstreamItem,notes=item.metadata.reviewCodes,codes=new Set();
  if(item.metadata.homebrewItemPublicationReview)codes.add('homebrewItemPublicationRelationshipPending');
  if(item.metadata.homebrewCustomItemTypeReview)codes.add('homebrewCustomItemTypeReviewPending');
+ if(item.metadata.homebrewWeaponDamageReview)codes.add('homebrewWeaponDamageReviewPending');
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,
   ...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.targetId&&e.status==='resolvedIdentity'?{targetId:e.targetId}:{}),activation:'review-required'}));
  if(item.kind==='magicItem'||notes.some(n=>['unknownItemRarityPending','weaponUsageReviewRequired','propertyReferencePending','masteryReferencePending','conditionalMasteryPending','ammunitionReferencePending','baseEquipmentPending','heavyArmorNegativeDexRuntimeReview'].includes(n))||
@@ -388,4 +392,12 @@ function verifySpellComponentsOutput(row,item){
   digest(raw)===row.valueFingerprint&&rec(upstream)&&!Object.hasOwn(upstream,'components')&&!Object.hasOwn(item.payload,'components')&&marked&&
   digest(e??null)===digest({observation:'componentsNotDeclared',inputFingerprint:row.valueFingerprint,activation:'review-required',runtimeEligible:false});
 }
-module.exports={collectFunctionalHomebrew,verifyDirectPublicationOutput,verifyOptionalFeaturePublicationOutput:verifyDirectPublicationOutput,verifySpellComponentsOutput};
+function verifyWeaponDamageOutput(row,item){
+ const raw=item.payload?.mechanics?.upstreamItem,e=item.metadata?.homebrewWeaponDamageReview,marked=!!item.metadata?.reviewCodes?.includes('homebrewWeaponDamageReviewPending');
+ if(item.kind!=='weapon'||item.payload.damageMode!=='unresolved')return e===undefined&&!marked;
+ const issues=rec(raw)&&equipment.unresolvedWeaponDamage(raw);
+ return ['item','baseitem'].includes(row.kind)&&row.homebrewReview&&issues&&raw.weapon===true&&digest(raw)===row.valueFingerprint&&item.provenance.lineage?.length===0&&!item.metadata?.homebrewCopyReview&&
+  marked&&digest(e??null)===digest({issues,inputFingerprint:row.valueFingerprint,activation:'review-required',runtimeEligible:false})&&
+  !['damageFormula','damageDie','damageType','damageAbility','versatileDamageFormula'].some(k=>Object.hasOwn(item.payload,k));
+}
+module.exports={collectFunctionalHomebrew,verifyDirectPublicationOutput,verifyOptionalFeaturePublicationOutput:verifyDirectPublicationOutput,verifySpellComponentsOutput,verifyWeaponDamageOutput};

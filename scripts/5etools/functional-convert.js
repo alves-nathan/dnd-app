@@ -104,6 +104,7 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
     }
     if(origin==='homebrew'&&['feat','optionalfeature','spell','item','baseitem'].includes(kind))assert(require('./functional-homebrew-converter').verifyDirectPublicationOutput(r,item),['feat','optionalfeature'].includes(kind)?'functionalHomebrewFeaturePublicationEvidenceMismatch':'functionalHomebrewPublicationEvidenceMismatch');
     if(origin==='homebrew'&&kind==='spell')assert(require('./functional-homebrew-converter').verifySpellComponentsOutput(r,item),'functionalHomebrewSpellComponentsEvidenceMismatch');
+    if(origin==='homebrew'&&['item','baseitem'].includes(kind))assert(require('./functional-homebrew-converter').verifyWeaponDamageOutput(r,item),'functionalHomebrewWeaponDamageEvidenceMismatch');
     if(origin==='homebrew'&&require('./functional-homebrew-classes').classKinds.has(kind))assert(require('./functional-homebrew-classes').verifyClassPublicationOutput(r,item),'functionalHomebrewClassPublicationEvidenceMismatch');
     if(origin==='homebrew'&&kind==='optionalfeature'){
      const raw=item.payload?.mechanics?.upstreamFeature,evidence=item.metadata?.homebrewOptionalFeatureTypeReview;

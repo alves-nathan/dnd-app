@@ -131,6 +131,19 @@ function ammunitionCandidate(e,defs,props,refs,notes){
   notes.add('ammunitionConsumptionSemanticsPending');
   return {ammunitionType:token,ammunitionReference:{uid:e.ammoType,targetName:target.name,targetSource:target.source,status:'qualifiedTypeCandidate'}};
 }
+// The exceptional lane retains a declared weapon identity, not a guessed
+// damage formula. Keep the exact raw value and distinguish absence from
+// unsupported literal shapes; malformed structured expressions stay blocked.
+function unresolvedWeaponDamage(e){
+ const issues=[];
+ if(!own(e,'dmg1'))issues.push({field:'dmg1',reason:'notDeclared'});
+ else if(e.dmg1===null||typeof e.dmg1==='number'&&Number.isFinite(e.dmg1)||typeof e.dmg1==='string'&&!dice.test(e.dmg1.trim()))issues.push({field:'dmg1',reason:'unsupportedLiteral'});
+ else if(typeof e.dmg1!=='string')return null;
+ if(!own(e,'dmgType'))issues.push({field:'dmgType',reason:'notDeclared'});
+ else if(e.dmgType===null||typeof e.dmgType==='string'&&!own(damageTypes,e.dmgType))issues.push({field:'dmgType',reason:'unsupportedLiteral'});
+ else if(typeof e.dmgType!=='string')return null;
+ return issues.length?issues:null;
+}
 function weapon(e,defs,notes,options={}){
   const type=uid(e.type,'PHB');
   if(!['M','R'].includes(type.key))fail('unsupportedWeaponType');
@@ -139,9 +152,11 @@ function weapon(e,defs,notes,options={}){
     e.weapon===true&&e.net===true&&e.weaponCategory==='martial'&&e.range==='5/15'&&
     Array.isArray(e.property)&&e.property.length===2&&e.property.includes('S')&&e.property.includes('T')&&
     Array.isArray(e.entries)&&e.entries.length>0&&!['dmg1','dmg2','dmgType'].some(k=>own(e,k));
-  if(!nonDamaging&&(typeof e.dmg1!=='string'||!dice.test(e.dmg1.trim())))fail('weaponDamageUnresolved');
-  if(!nonDamaging&&!own(damageTypes,e.dmgType))fail('weaponDamageTypeUnresolved');
+  const unresolved=!nonDamaging&&options.functional===true&&options.reviewUnresolvedWeaponDamage===true&&unresolvedWeaponDamage(e);
+  if(!nonDamaging&&!unresolved&&(typeof e.dmg1!=='string'||!dice.test(e.dmg1.trim())))fail('weaponDamageUnresolved');
+  if(!nonDamaging&&!unresolved&&!own(damageTypes,e.dmgType))fail('weaponDamageTypeUnresolved');
   if(nonDamaging)notes.add('nonDamagingWeaponSemanticsPending');
+  if(unresolved)notes.add('homebrewWeaponDamageReviewPending');
   const {props,refs}=propertyRefs(e,defs,notes);
   const m=masteries(e,defs,notes,options);
   const category=['simple','martial'].includes(e.weaponCategory)?e.weaponCategory:'unknown';
@@ -150,11 +165,11 @@ function weapon(e,defs,notes,options={}){
   const ability=finesse?{kind:'choice',options:['STR','DEX']}:type.key==='R'?'DEX':'STR';
   const formulaAbility=finesse?'STR_OR_DEX':ability;
   const out={weaponCategory:category,weaponType:nonDamaging?'thrown':finesse?'finesse':thrown?'thrown':type.key==='R'?'ranged':'melee',
-    actionCost:'action',attackAbility:ability,...(nonDamaging?{damageMode:'nonDamaging'}:{
+    actionCost:'action',attackAbility:ability,...(nonDamaging?{damageMode:'nonDamaging'}:unresolved?{damageMode:'unresolved'}:{
       damageAbility:ability,damageFormula:e.dmg1.trim()+' + '+formulaAbility,
       damageDie:e.dmg1.trim(),damageType:damageTypes[e.dmgType]}),properties:props,
     ...(m.mastery?{mastery:m.mastery}:{}),...costWeight(e,notes)};
-  if(e.dmg2!==undefined){
+  if(!unresolved&&e.dmg2!==undefined){
     if(typeof e.dmg2==='string'&&dice.test(e.dmg2.trim()))out.versatileDamageFormula=e.dmg2.trim()+' + '+formulaAbility;
     else notes.add('versatileDamagePending');
   }
@@ -303,7 +318,7 @@ function buildPilot(snapshot,codes=Object.keys(pilot)){
   }
   return {commit:snapshot.commit,packs,counts,diagnostics,activation:'review-required'};
 }
-module.exports={buildPilot,convertItem,physicalId,pilot,classify,weapon,armor,equipment,definitionIndex,costWeight};
+module.exports={unresolvedWeaponDamage,buildPilot,convertItem,physicalId,pilot,classify,weapon,armor,equipment,definitionIndex,costWeight};
 if(require.main===module){
   try{
     const [root,out,ref]=process.argv.slice(2);

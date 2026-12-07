@@ -75,11 +75,11 @@ const featV3 = featImportItemV2Schema.extend(v3Fields);
 // The V2 schema and its required damage formula remain untouched.
 const weaponV3Payload = weaponImportItemV2Schema.shape.payload.extend({
   damageFormula:weaponImportItemV2Schema.shape.payload.shape.damageFormula.optional(),
-  damageMode:z.literal('nonDamaging').optional()
+  damageMode:z.enum(['nonDamaging','unresolved']).optional()
 }).superRefine((payload,ctx)=>{
-  if(payload.damageMode === 'nonDamaging'){
+  if(payload.damageMode === 'nonDamaging'||payload.damageMode === 'unresolved'){
     for(const key of ['damageFormula','damageDie','damageType','damageAbility','versatileDamageFormula'] as const)
-      if(payload[key] !== undefined)ctx.addIssue({code:'custom',path:[key],message:'Non-damaging weapon cannot declare damage'});
+      if(payload[key] !== undefined)ctx.addIssue({code:'custom',path:[key],message:'Review-only weapon cannot project damage'});
   }else if(payload.damageFormula === undefined){
     ctx.addIssue({code:'custom',path:['damageFormula'],message:'Damage formula required for ordinary weapons'});
   }

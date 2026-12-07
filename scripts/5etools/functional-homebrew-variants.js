@@ -79,6 +79,7 @@ function publicTransformCounts(counts){
  return out;
 }
 function verifyVariantBaseEndpoint(base,endpoint,evidence){
+ if(endpoint?.payload?.damageMode==='unresolved')return false;
  return verifyNewBaseEndpoint(base,endpoint,evidence.pendingExpressions?.length?'missingValueDirectBase':evidence.base.classificationEvidence??'explicitNone');
 }
 function expandPair(template,base,era){
@@ -102,7 +103,7 @@ function expandPair(template,base,era){
 function createVariantBaseIndex(records,items){
  const endpoints=new Map();
  for(const item of items){
-  if(item.metadata?.variantTemplateKey||item.metadata?.versionOrigin||!['weapon','armor','equipment'].includes(item.kind))continue;
+  if(item.metadata?.variantTemplateKey||item.metadata?.versionOrigin||item.payload?.damageMode==='unresolved'||!['weapon','armor','equipment'].includes(item.kind))continue;
   const p=item.provenance,origin=p?.origin==='5etools'?'main':p?.origin==='homebrew'?'homebrew':null;
   if(!origin||typeof p.entityKey!=='string')continue;
   let identity;try{identity=JSON.parse(p.entityKey);}catch{continue;}

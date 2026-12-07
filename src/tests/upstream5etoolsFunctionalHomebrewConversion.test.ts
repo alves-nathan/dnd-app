@@ -1006,3 +1006,36 @@ test('retains exact exceptional creature scores and variable size without gamepl
   expect(blocked.packs.flatMap((p:any)=>p.items).some((i:any)=>i.name===monster.name)).toBe(false);
  }
 });
+
+test('retains direct mundane weapons with unresolved damage without inventing a damage formula',()=>{
+ const f=fixture(),baseRow=f.body.rows[0],type={abbreviation:'M',source:'PHB',name:'Melee Weapon'};
+ f.main.readJson('data/items-base.json').itemType=[type];
+ const typeRow={origin:'main',path:'data/items-base.json',blob,kind:'itemType',index:0,rootArray:true,lane:'resolverEntity',sourceId:JSON.stringify(['main','PHB']),attribution:'explicitRecord',disposition:'included',valueFingerprint:digest(type)};
+ const base={name:'Fixture Weapon',source:'FIX',type:'M',rarity:'none',weapon:true,weaponCategory:'martial'};
+ const template={name:'Fixture Treatment',type:'GV',requires:[{weapon:true}],inherits:{source:'FIX',rarity:'none',namePrefix:'Treated ',entries:['Fixture.']}};
+ const run=(raw:any,withVariant=false)=>{
+  f.brewData[path].baseitem=[raw];f.brewData[path].magicvariant=withVariant?[template]:[];
+  const rows=[...f.body.rows,typeRow,{...baseRow,kind:'baseitem',index:0,valueFingerprint:digest(raw)},...(withVariant?[{...baseRow,kind:'magicvariant',index:0,valueFingerprint:digest(template)}]:[])];
+  const body={...f.body,rows},plan={...body,fingerprint:digest(body)};
+  const r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);return {plan,r};
+ };
+ const first=run(base,true),result=assembleReviewConversion(first.plan,[first.r],stageImportV3),pack=result.packs.find((p:any)=>p.items.some((i:any)=>i.name===base.name)),item=pack.items.find((i:any)=>i.name===base.name);
+ expect(item.payload.damageMode).toBe('unresolved');
+ expect(item.payload.damageFormula).toBeUndefined();expect(item.payload.damageType).toBeUndefined();
+ expect(item.payload.mechanics.upstreamItem).toEqual(base);
+ expect(item.metadata.homebrewWeaponDamageReview).toEqual({issues:[{field:'dmg1',reason:'notDeclared'},{field:'dmgType',reason:'notDeclared'}],inputFingerprint:digest(base),activation:'review-required',runtimeEligible:false});
+ expect(result.manifest.ledger.find((l:any)=>JSON.parse(l.coordinate)[2]==='baseitem')).toMatchObject({status:'partialReview',diagnostics:expect.arrayContaining(['homebrewWeaponDamageReviewPending'])});
+ expect(result.packs.flatMap((p:any)=>p.items).some((i:any)=>i.name==='Treated Fixture Weapon')).toBe(false);
+ expect(stageImportV3({...pack,items:[item]})).toMatchObject({ok:true,projectionExcludedIds:[item.id],issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_WEAPON_DAMAGE_REVIEW_REQUIRED'})])});
+ const forged=JSON.parse(JSON.stringify({...pack,items:[item]}));forged.items[0].metadata.homebrewWeaponDamageReview.issues=[];
+ expect(stageImportV3(forged)).toMatchObject({ok:false,issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_WEAPON_DAMAGE_EVIDENCE_REQUIRED'})])});
+ const stale=JSON.parse(JSON.stringify(first.r));stale.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===base.name).metadata.homebrewWeaponDamageReview.inputFingerprint='f'.repeat(64);
+ expect(()=>assembleReviewConversion(first.plan,[stale],stageImportV3)).toThrow('functionalHomebrewWeaponDamageEvidenceMismatch');
+ for(const raw of [{...base,dmg1:'2d6+1',dmgType:'S'},{...base,dmg1:'1d8',dmgType:'Custom'},{...base,dmg1:0,dmgType:null}]){
+  const i=run(raw).r.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===base.name);
+  expect(i.id).toBe(item.id);expect(i.payload.damageMode).toBe('unresolved');expect(i.payload.damageFormula).toBeUndefined();
+ }
+ const normal=run({...base,dmg1:'1d8',dmgType:'S'}).r.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===base.name);
+ expect(normal.id).toBe(item.id);expect(normal.payload.damageFormula).toBe('1d8 + STR');expect(normal.metadata.homebrewWeaponDamageReview).toBeUndefined();
+ expect(run({...base,dmg1:{special:'Fixture'},dmgType:'S'}).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'weaponDamageUnresolved'})]));
+});
