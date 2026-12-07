@@ -136,7 +136,7 @@ const supportedWeaponDamageTypes=new Set(['A','B','C','F','O','L','N','P','I','Y
 function needsCustomCurrencyReview(item:CompendiumImportItemV3Input):boolean {
   if(!['equipment','magicItem','weapon','armor'].includes(item.kind))return false;
   const raw=record(record(record(item.payload)?.mechanics)?.upstreamItem);
-  return item.metadata?.homebrewCustomCurrencyReview!==undefined||!!item.metadata?.reviewCodes?.includes('homebrewCustomCurrencyReviewPending')||
+  return item.metadata?.homebrewCustomCurrencyReview!==undefined||(Array.isArray(item.metadata?.reviewCodes)&&item.metadata.reviewCodes.includes('homebrewCustomCurrencyReviewPending'))||
     item.provenance.origin==='homebrew'&&!!raw&&Object.hasOwn(raw,'currencyConversion');
 }
 function isReviewOnlyCustomCurrency(pack:CompendiumImportV3Input,item:CompendiumImportItemV3Input):boolean {
@@ -146,7 +146,7 @@ function isReviewOnlyCustomCurrency(pack:CompendiumImportV3Input,item:Compendium
   if(!raw||raw.name!==item.name||raw.source!==item.provenance.sourceCode||typeof raw.currencyConversion!=='string'||!raw.currencyConversion||raw.currencyConversion.trim()!==raw.currencyConversion||raw.weapon===true||raw.armor===true||typeof raw.type==='string'&&['M','R','LA','MA','HA','S'].includes(raw.type.split('|')[0])||mechanics?.baseEquipment!==undefined||
      ['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(raw,k))||!review||review.activation!=='review-required'||review.distribution!=='blocked'||review.sourceId!==item.source.id||review.path!==item.provenance.path||review.blob!==item.provenance.blob||review.rulesEra!==item.source.rulesEra||review.classification!==item.source.contentType||
      !e||e.status!=='localCurrencyDefinitionReview'||e.currencyId!==raw.currencyConversion||e.costConversionAuthorized!==false||e.activation!=='review-required'||e.runtimeEligible!==false||typeof e.inputFingerprint!=='string'||!(/^[a-f0-9]{64}$/).test(e.inputFingerprint)||
-     !m||m.coordinate!==JSON.stringify(['homebrew',item.provenance.path,'_meta',null])||m.inputFingerprint!==review.fileMetadataFingerprint||typeof m.inputFingerprint!=='string'||!(/^[a-f0-9]{64}$/).test(m.inputFingerprint)||!Array.isArray(meta?.sources)||meta.sources.length!==1||record(meta.sources[0])?.json!==raw.source||!defs||!Object.hasOwn(defs,raw.currencyConversion)||!Array.isArray(e.table)||!e.table.length||JSON.stringify(defs[raw.currencyConversion])!==JSON.stringify(e.table)||!item.metadata?.reviewCodes?.includes('homebrewCustomCurrencyReviewPending'))return false;
+     !m||m.coordinate!==JSON.stringify(['homebrew',item.provenance.path,'_meta',null])||m.inputFingerprint!==review.fileMetadataFingerprint||typeof m.inputFingerprint!=='string'||!(/^[a-f0-9]{64}$/).test(m.inputFingerprint)||!Array.isArray(meta?.sources)||meta.sources.length!==1||record(meta.sources[0])?.json!==raw.source||!defs||!Object.hasOwn(defs,raw.currencyConversion)||!Array.isArray(e.table)||!e.table.length||JSON.stringify(defs[raw.currencyConversion])!==JSON.stringify(e.table)||(!Array.isArray(item.metadata?.reviewCodes)||!item.metadata.reviewCodes.includes('homebrewCustomCurrencyReviewPending')))return false;
   const coins=new Set<string>();let fallback=0;
   for(const v of e.table){
     const c=record(v);
