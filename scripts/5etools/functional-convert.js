@@ -103,7 +103,10 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
       digest(item.metadata?.homebrewReview)===digest(b)&&(require('./functional-homebrew-origins').originKinds.has(kind)?require('./functional-homebrew-origins').verifyOriginOutput(r,item,rows,plan.commits):require('./functional-homebrew-copy').verifyCopyOutput(r,item,rows,plan.commits))&&(kind!=='monster'||require('./functional-homebrew-creatures').verifyCreatureOutput(r,item,rows,plan.commits))&&(!['explicitClassIdentityMissing','directClassListNotObserved'].includes(item.metadata?.homebrewSpellAccess?.policy)||kind==='spell'&&digest(item.payload?.mechanics?.upstreamSpellRecord??null)===r.valueFingerprint)&&item.metadata?.homebrewPolicy?.classificationProvisional===false&&pack.metadata.distribution==='blocked'&&pack.metadata.localOnly===true,'functionalHomebrewOutputBindingMismatch');
     }
     if(origin==='homebrew'&&['feat','optionalfeature','spell','item','baseitem'].includes(kind))assert(require('./functional-homebrew-converter').verifyDirectPublicationOutput(r,item),['feat','optionalfeature'].includes(kind)?'functionalHomebrewFeaturePublicationEvidenceMismatch':'functionalHomebrewPublicationEvidenceMismatch');
-    if(origin==='homebrew'&&kind==='spell')assert(require('./functional-homebrew-converter').verifySpellComponentsOutput(r,item),'functionalHomebrewSpellComponentsEvidenceMismatch');
+    if(origin==='homebrew'&&kind==='spell'){
+     assert(require('./functional-homebrew-converter').verifySpellComponentsOutput(r,item),'functionalHomebrewSpellComponentsEvidenceMismatch');
+     assert(require('./functional-homebrew-custom-spell-school').verifyCustomSchoolOutput(r,item,rows),'functionalHomebrewCustomSchoolEvidenceMismatch');
+    }
     if(origin==='homebrew'&&['item','baseitem'].includes(kind))assert(require('./functional-homebrew-converter').verifyWeaponDamageOutput(r,item),'functionalHomebrewWeaponDamageEvidenceMismatch');
     if(origin==='homebrew'&&require('./functional-homebrew-classes').classKinds.has(kind))assert(require('./functional-homebrew-classes').verifyClassPublicationOutput(r,item),'functionalHomebrewClassPublicationEvidenceMismatch');
     if(origin==='homebrew'&&kind==='optionalfeature'){
@@ -127,6 +130,10 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
  assert(!preserveCanonicalFallback||referencePacks!==null,'functionalCanonicalFallbackReferenceMissing');
  const referenceOutputs=referencePacks===null?new Map():validateReferencePacks(plan,referencePacks,{fallbackCoordinates});
  const references=referencePacks??[];
+ if(referencePacks!==null)for(const pack of packs)for(const item of pack.items)if(item.metadata?.homebrewSpellCustomSchoolReview){
+  const p=item.provenance,r=rows.get(coord('homebrew',p.path,'spell',p.index));
+  assert(require('./functional-homebrew-custom-spell-school').verifyCustomSchoolOutput(r,item,rows,referenceOutputs),'functionalHomebrewCustomSchoolEvidenceMismatch');
+ }
  for(const pack of packs)for(const item of pack.items)if(item.metadata?.homebrewCustomItemTypeReview||item.metadata?.reviewCodes?.includes('homebrewCustomItemTypeReviewPending')){
   const p=item.provenance,r=rows.get(coord('homebrew',p.path,JSON.parse(p.entityKey)[0],p.index));
   assert(require('./functional-homebrew-custom-item-types').verifyCustomItemTypeOutput(r,item,rows,referencePacks===null?null:referenceOutputs),'functionalHomebrewCustomItemTypeEvidenceMismatch');

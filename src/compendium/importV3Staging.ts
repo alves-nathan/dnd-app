@@ -252,22 +252,32 @@ function isReviewOnlyExceptionalCreature(pack:CompendiumImportV3Input,item:Compe
   return JSON.stringify(item.payload.size)===JSON.stringify(sizes.length===1?sizes[0]:sizes);
 }
 
-function isReviewOnlyUndeclaredSpellComponents(pack:CompendiumImportV3Input,item:CompendiumImportItemV3Input):boolean {
+function isReviewOnlyIncompleteSpell(pack:CompendiumImportV3Input,item:CompendiumImportItemV3Input,field:'components'|'school'):boolean {
   if(item.kind!=='spell'||pack.source.status!=='needsReview'||pack.metadata?.activation!=='review-required'||
      item.source.status!=='needsReview'||!['homebrew','third-party'].includes(item.source.contentType)||
      item.provenance.origin!=='homebrew'||item.provenance.repository!=='TheGiddyLimit/homebrew'||
-     item.provenance.lineage.length!==0||item.metadata?.homebrewCopyReview!==undefined||item.payload.components!==undefined)return false;
-  const review=record(item.metadata?.homebrewReview),evidence=record(item.metadata?.homebrewSpellComponentsReview);
+     item.provenance.lineage.length!==0||item.metadata?.homebrewCopyReview!==undefined||item.payload[field]!==undefined)return false;
+  const review=record(item.metadata?.homebrewReview),evidence=record(field==='components'?item.metadata?.homebrewSpellComponentsReview:item.metadata?.homebrewSpellCustomSchoolReview);
   const raw=record(item.payload.mechanics?.upstreamSpellRecord),upstream=record(item.payload.mechanics?.upstreamSpell);
   const access=record(item.metadata?.homebrewSpellAccess);
   const codes=item.metadata?.reviewCodes;
   if(!review||review.activation!=='review-required'||review.distribution!=='blocked'||review.sourceId!==item.source.id||
      review.path!==item.provenance.path||review.blob!==item.provenance.blob||review.rulesEra!==item.source.rulesEra||review.classification!==item.source.contentType||
-     !evidence||evidence.observation!=='componentsNotDeclared'||evidence.activation!=='review-required'||evidence.runtimeEligible!==false||
+     !evidence||evidence.activation!=='review-required'||evidence.runtimeEligible!==false||
      typeof evidence.inputFingerprint!=='string'||!(/^[a-f0-9]{64}$/).test(evidence.inputFingerprint)||
-     !raw||raw.name!==item.name||raw.source!==item.provenance.sourceCode||['_copy','_versions','_templates','_mod','components'].some(k=>Object.hasOwn(raw,k))||
-     !upstream||Object.hasOwn(upstream,'components')||!Array.isArray(codes)||!codes.includes('homebrewSpellComponentsReviewPending')||
+     !raw||raw.name!==item.name||raw.source!==item.provenance.sourceCode||['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(raw,k))||
+     !upstream||!Array.isArray(codes)||
      !access||access.activation!=='review-required'||access.runtimeEligible!==false||!Array.isArray(access.direct))return false;
+  if(field==='components'){
+    if(evidence.observation!=='componentsNotDeclared'||Object.hasOwn(raw,'components')||Object.hasOwn(upstream,'components')||!codes.includes('homebrewSpellComponentsReviewPending'))return false;
+  }else{
+    const standard=new Set(['A','C','D','E','V','I','N','T','ABJURATION','CONJURATION','DIVINATION','ENCHANTMENT','EVOCATION','ILLUSION','NECROMANCY','TRANSMUTATION']);
+    const m=record(evidence.metadata),meta=record(m?.value),defs=record(meta?.spellSchools),def=record(evidence.definition),source=Array.isArray(meta?.sources)&&meta.sources.length===1?record(meta.sources[0]):undefined;
+    if(evidence.status!=='localCustomSchoolDefinitionReview'||typeof raw.school!=='string'||!/^[A-Za-z0-9_-]+$/.test(raw.school)||standard.has(raw.school.toUpperCase())||evidence.code!==raw.school||
+       !def||typeof def.full!=='string'||!def.full||def.full.trim()!==def.full||standard.has(def.full.toUpperCase())||typeof def.short!=='string'||!def.short||def.short.trim()!==def.short||
+       !defs||!Object.hasOwn(defs,raw.school)||JSON.stringify(defs[raw.school])!==JSON.stringify(def)||source?.json!==raw.source||
+       m?.coordinate!==JSON.stringify(['homebrew',item.provenance.path,'_meta',null])||m?.inputFingerprint!==review.fileMetadataFingerprint||typeof m?.inputFingerprint!=='string'||!(/^[a-f0-9]{64}$/).test(m.inputFingerprint)||!codes.includes('homebrewSpellCustomSchoolReviewPending'))return false;
+  }
   // An omitted spell must still retain the exact direct membership evidence.
   const classes=record(raw.classes);
   if(Object.hasOwn(raw,'classes')&&!classes)return false;
@@ -358,7 +368,7 @@ export function stageImportV3(input:unknown,options:ImportSemanticValidationOpti
   if (precedenceIssues.some(i => i.severity === 'error')) return {ok:false as const,activation:'review-required' as const,issues:precedenceIssues};
   // Non-damaging records cannot enter the V2 compatibility projection.
   // Preserve their V3 identity for reference checks, not mechanical execution.
-  const omitted = parsed.data.items.filter(i=>i.kind === 'weapon' && (i.payload.damageMode === 'nonDamaging'||i.payload.damageMode==='unresolved'||i.metadata?.homebrewWeaponDamageReview!==undefined)||i.kind==='spell'&&(['copyClassAccessNotObserved','explicitClassIdentityMissing','directClassListNotObserved'].includes(String(record(i.metadata?.homebrewSpellAccess)?.policy))||i.metadata?.homebrewSpellComponentsReview!==undefined)||needsExceptionalCreatureReview(i));
+  const omitted = parsed.data.items.filter(i=>i.kind === 'weapon' && (i.payload.damageMode === 'nonDamaging'||i.payload.damageMode==='unresolved'||i.metadata?.homebrewWeaponDamageReview!==undefined)||i.kind==='spell'&&(['copyClassAccessNotObserved','explicitClassIdentityMissing','directClassListNotObserved'].includes(String(record(i.metadata?.homebrewSpellAccess)?.policy))||i.metadata?.homebrewSpellComponentsReview!==undefined||i.metadata?.homebrewSpellCustomSchoolReview!==undefined)||needsExceptionalCreatureReview(i));
   const omissionIssues:V3StagingIssue[] = [];
   for(const item of omitted){
     if(item.kind==='creatureStatBlock'){
@@ -369,11 +379,16 @@ export function stageImportV3(input:unknown,options:ImportSemanticValidationOpti
     if(item.kind==='spell'){
       const componentsPending=item.metadata?.homebrewSpellComponentsReview!==undefined;
       if(componentsPending){
-        if(!isReviewOnlyUndeclaredSpellComponents(parsed.data,item))omissionIssues.push({severity:'error',code:'V3_HOMEBREW_COMPONENTS_EVIDENCE_REQUIRED',message:'Undeclared components require exact review evidence',itemId:item.id});
+        if(!isReviewOnlyIncompleteSpell(parsed.data,item,'components'))omissionIssues.push({severity:'error',code:'V3_HOMEBREW_COMPONENTS_EVIDENCE_REQUIRED',message:'Undeclared components require exact review evidence',itemId:item.id});
         else omissionIssues.push({severity:'warning',code:'V3_HOMEBREW_COMPONENTS_REVIEW_REQUIRED',message:'Spell retained in V3 only; components not declared',itemId:item.id});
-        // A simultaneous classless policy must still pass its own verifier.
-        if(!['copyClassAccessNotObserved','explicitClassIdentityMissing','directClassListNotObserved'].includes(String(record(item.metadata?.homebrewSpellAccess)?.policy)))continue;
       }
+      const schoolPending=item.metadata?.homebrewSpellCustomSchoolReview!==undefined;
+      if(schoolPending){
+        if(!isReviewOnlyIncompleteSpell(parsed.data,item,'school'))omissionIssues.push({severity:'error',code:'V3_HOMEBREW_CUSTOM_SCHOOL_EVIDENCE_REQUIRED',message:'Custom spell school requires bound local definition evidence',itemId:item.id});
+        else omissionIssues.push({severity:'warning',code:'V3_HOMEBREW_CUSTOM_SCHOOL_REVIEW_REQUIRED',message:'Spell retained in V3 only; custom school pending',itemId:item.id});
+      }
+      // Every simultaneous classless policy must pass independently.
+      if((componentsPending||schoolPending)&&!['copyClassAccessNotObserved','explicitClassIdentityMissing','directClassListNotObserved'].includes(String(record(item.metadata?.homebrewSpellAccess)?.policy)))continue;
       if(record(item.metadata?.homebrewSpellAccess)?.policy==='directClassListNotObserved'){
         if(!isReviewOnlyUnlistedHomebrewSpell(parsed.data,item))omissionIssues.push({severity:'error',code:'V3_HOMEBREW_UNLISTED_CLASS_EVIDENCE_REQUIRED',message:'Absent class list requires exact review evidence',itemId:item.id});
         else omissionIssues.push({severity:'warning',code:'V3_HOMEBREW_UNLISTED_CLASS_REVIEW_REQUIRED',message:'Spell retained in V3 only; no direct class list observed',itemId:item.id});

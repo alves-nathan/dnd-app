@@ -115,6 +115,10 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,includeVa
   assert(actual.size===expectedRefs.size,'functionalReadbackReferenceMismatch');
   for(const [key,o] of actual){const match=expectedRefs.get(o.id);assert(match&&match.key===key&&digest(match.o)===digest(o),'functionalReadbackReferenceMismatch');}
   const canonicalOutputs=new Map(m.ledger.map(l=>[l.coordinate,l.outputs]));
+  for(const p of canonicalPacks)for(const i of p.items)if(i.metadata?.homebrewSpellCustomSchoolReview||i.metadata?.reviewCodes?.includes('homebrewSpellCustomSchoolReviewPending')){
+   const v=i.provenance,r=rows.get(JSON.stringify(['homebrew',v.path,'spell',v.index]));
+   assert(require('./functional-homebrew-custom-spell-school').verifyCustomSchoolOutput(r,i,rows,actual),'functionalReadbackCustomSchoolEvidenceMismatch');
+  }
   const typeRows=rows,customTypes=require('./functional-homebrew-custom-item-types');
   let legacyTypeIndex;
   for(const p of canonicalPacks)for(const i of p.items)if(i.metadata?.homebrewCustomItemTypeReview||i.metadata?.reviewCodes?.includes('homebrewCustomItemTypeReviewPending')){

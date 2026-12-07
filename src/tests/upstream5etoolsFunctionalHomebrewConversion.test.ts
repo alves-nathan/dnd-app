@@ -1064,3 +1064,26 @@ test('qualifies a unique same-file legacy item type without load-order aliases',
  const collided=index(collision);
  expect(verifyCustomItemTypeOutput(rows.at(-1),item,collided,null,indexLegacyTypeDefinitions(collided,{main:f.main,homebrew:f.brew}))).toBe(false);
 });
+
+test('retains a locally declared custom spell school without mapping it to an official school',()=>{
+ const f=fixture(),definition={full:'Fixture School',short:'Fix.'},meta={sources:[{json:'FIX',full:'Fixture'}],edition:'classic',spellSchools:{FIXS:definition}};
+ f.brewData[path]._meta=meta;
+ const binding={...f.body.rows[0].homebrewReview,fileMetadataFingerprint:digest(meta)};
+ const spell={name:'Fixture Custom School Spell',source:'FIX',level:1,school:'FIXS',time:[{number:1,unit:'action'}],range:{type:'point',distance:{type:'feet',amount:30}},components:{v:true},duration:[{type:'instant'}],entries:['Fixture.']};
+ f.brewData[path].spell=[spell];
+ const row={...f.body.rows[0],kind:'spell',valueFingerprint:digest(spell),homebrewReview:binding};
+ const metadataRow={...row,kind:'_meta',index:null,rootArray:false,lane:'supportMetadata',attribution:'uniqueIndexedFile',valueFingerprint:digest(meta)};
+ const rows=[...f.body.rows.map(r=>r.homebrewReview?{...r,homebrewReview:binding}:r),row,metadataRow];
+ const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)};return {plan,r:collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3)};};
+ const first=run(rows),result=assembleReviewConversion(first.plan,[first.r],stageImportV3),pack=result.packs.find((p:any)=>p.items.some((i:any)=>i.name===spell.name)),item=pack.items.find((i:any)=>i.name===spell.name);
+ expect(item.payload.school).toBeUndefined();
+ expect(item.payload.mechanics.upstreamSpellRecord).toEqual(spell);
+ expect(item.metadata.homebrewSpellCustomSchoolReview).toMatchObject({code:'FIXS',definition,inputFingerprint:digest(spell),metadata:{inputFingerprint:digest(meta)},runtimeEligible:false});
+ expect(result.manifest.ledger.find((l:any)=>JSON.parse(l.coordinate)[2]==='spell')).toMatchObject({status:'partialReview',diagnostics:expect.arrayContaining(['homebrewSpellCustomSchoolReviewPending'])});
+ expect(stageImportV3({...pack,items:[item]})).toMatchObject({ok:true,projectionExcludedIds:[item.id],issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_CUSTOM_SCHOOL_REVIEW_REQUIRED'})])});
+ const forged=JSON.parse(JSON.stringify({...pack,items:[item]}));forged.items[0].payload.school='Evocation';
+ expect(stageImportV3(forged)).toMatchObject({ok:false,issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_CUSTOM_SCHOOL_EVIDENCE_REQUIRED'})])});
+ const stale=JSON.parse(JSON.stringify(first.r));stale.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.id===item.id).metadata.homebrewSpellCustomSchoolReview.definition.full='Forged';
+ expect(()=>assembleReviewConversion(first.plan,[stale],stageImportV3)).toThrow('functionalHomebrewCustomSchoolEvidenceMismatch');
+ expect(run(rows.map(r=>r.kind==='_meta'?{...r,disposition:'excluded'}:r)).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unknownSchool'})]));
+});

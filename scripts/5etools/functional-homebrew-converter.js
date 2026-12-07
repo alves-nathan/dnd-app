@@ -29,7 +29,7 @@ const canonicalKinds=['spell','feat','feature','equipment','weapon','armor','mag
 const magicalRarities=new Set(['common','uncommon','rare','very rare','legendary','artifact','varies','unknown (magic)']);
 const rec=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const nonempty=v=>typeof v==='string'&&v.trim().length>0;
-function spellProjection(raw,s,meta,index,commit,copyEvidence,row){
+function spellProjection(raw,s,meta,index,commit,copyEvidence,row,fileMetadata,rows){
  const e=raw.entity;
  if(['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k)))fail('copyOrVariantPending');
  const publication=directPublicationEvidence(raw,row,copyEvidence,'homebrewSpellPublicationStructurePending');
@@ -72,8 +72,9 @@ function spellProjection(raw,s,meta,index,commit,copyEvidence,row){
  const alternatives=Object.keys(access??{}).filter(k=>k!=='fromClassList').sort(cmp);
  const otherAccess=['races','backgrounds','optionalfeatures','feats','subclasses','classList','additionalSpells'].filter(k=>Object.hasOwn(e,k));
  const missingComponents=!copyEvidence&&row?.homebrewReview&&digest(e)===row.valueFingerprint&&!Object.hasOwn(e,'components');
+ const customSchool=!copyEvidence&&require('./functional-homebrew-custom-spell-school').schoolEvidence(e,row,fileMetadata,rows);
  let item;
- try{item=convertSpell(raw,{entity:e,lineage:[]},{},source,{classSources:[]},commit,{classes:[...new Set(direct.map(c=>c.name))].sort(cmp),direct,all:access??{}},{reviewMissingComponents:missingComponents===true});}
+ try{item=convertSpell(raw,{entity:e,lineage:[]},{},source,{classSources:[]},commit,{classes:[...new Set(direct.map(c=>c.name))].sort(cmp),direct,all:access??{}},{reviewMissingComponents:missingComponents===true,reviewCustomSchool:!!customSchool});}
  catch(err){
   if(err.code==='unknownSchool'){
    const standard=['Abjuration','Conjuration','Divination','Enchantment','Evocation','Illusion','Necromancy','Transmutation'];
@@ -89,6 +90,7 @@ function spellProjection(raw,s,meta,index,commit,copyEvidence,row){
  item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked'])].sort(cmp),
   homebrewPolicy:{sourceId:s.id,sourceFingerprint:s.fingerprint,classification:s.classification,classificationProvisional:false,distribution:'blocked',activation:'review-required'},
   ...(publication?{homebrewSpellPublicationReview:publication}:{}),
+  ...(customSchool?{homebrewSpellCustomSchoolReview:customSchool}:{}),
   ...(missingComponents?{homebrewSpellComponentsReview:{observation:'componentsNotDeclared',inputFingerprint:row.valueFingerprint,activation:'review-required',runtimeEligible:false}}:{}),
   homebrewSpellAccess:{direct:observations,alternativeFields:alternatives,otherAccessFields:otherAccess,activation:'review-required',runtimeEligible:false,...(classlessCopy?{policy:'copyClassAccessNotObserved'}:missingClassReview?{policy:'explicitClassIdentityMissing'}:absentClassReview?{policy:'directClassListNotObserved',listObservation:access===undefined?'classesAbsent':access.fromClassList===undefined?'directListAbsent':'directListEmpty'}:{})}};
  return item;
@@ -97,6 +99,7 @@ function spellReview(item,edges){
  const access=item.metadata.homebrewSpellAccess,codes=new Set();
  if(item.metadata.homebrewSpellPublicationReview)codes.add('homebrewSpellPublicationRelationshipPending');
  if(item.metadata.homebrewSpellComponentsReview)codes.add('homebrewSpellComponentsReviewPending');
+ if(item.metadata.homebrewSpellCustomSchoolReview)codes.add('homebrewSpellCustomSchoolReviewPending');
  if(access.policy==='copyClassAccessNotObserved'||access.policy==='explicitClassIdentityMissing'||access.policy==='directClassListNotObserved'||access.direct.some(v=>v.status!=='resolvedIdentity')||access.alternativeFields.length||access.otherAccessFields.length)codes.add('homebrewSpellAccessReviewPending');
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,
   ...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.status==='resolvedIdentity'&&e.targetId?{targetId:e.targetId}:{}),activation:'review-required'}));
@@ -326,7 +329,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    const isFeature=featureKinds.has(raw.kind),isItem=itemKinds.has(raw.kind),isOrigin=originKinds.has(raw.kind),isCreature=raw.kind==='monster';
    const resolved=isOrigin?{entity:raw.entity,lineage:[]}:copyResolver.resolve(raw),projection={...raw,entity:resolved.entity};
    if(raw.kind==='subrace'&&!subraceParentIndex)subraceParentIndex=createReferenceIndex(records,[...mainItems,...emitted.map(e=>e.item)]);
-   const item=isCreature?creatureProjection(raw,resolved,s,declaration.metadata,brew.commit):isOrigin?originProjection(raw,s,declaration.metadata,brew.commit,{row,records,items:[...mainItems,...emitted.map(e=>e.item)],scope:dependencyScope,rows,commits:plan.commits,byCoordinate,parentKeys,parentIndex:subraceParentIndex}):isFeature?featureProjection(projection,s,declaration.metadata,brew.commit,{row,copyEvidence:resolved.copyEvidence}):isItem?itemProjection(projection,s,declaration.metadata,defs,brew.commit,{row,copyEvidence:resolved.copyEvidence,customTypeReview}):spellProjection(projection,s,declaration.metadata,index,brew.commit,resolved.copyEvidence,row);
+   const item=isCreature?creatureProjection(raw,resolved,s,declaration.metadata,brew.commit):isOrigin?originProjection(raw,s,declaration.metadata,brew.commit,{row,records,items:[...mainItems,...emitted.map(e=>e.item)],scope:dependencyScope,rows,commits:plan.commits,byCoordinate,parentKeys,parentIndex:subraceParentIndex}):isFeature?featureProjection(projection,s,declaration.metadata,brew.commit,{row,copyEvidence:resolved.copyEvidence}):isItem?itemProjection(projection,s,declaration.metadata,defs,brew.commit,{row,copyEvidence:resolved.copyEvidence,customTypeReview}):spellProjection(projection,s,declaration.metadata,index,brew.commit,resolved.copyEvidence,row,lastInputFile?._meta,rows);
    if(resolved.copyEvidence){item.provenance.lineage=resolved.lineage;item.metadata.homebrewCopyReview=resolved.copyEvidence;}
    const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
    // Review links after all approved canonical candidates have staged.

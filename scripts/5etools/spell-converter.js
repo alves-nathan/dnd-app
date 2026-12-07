@@ -124,7 +124,9 @@ function convertSpell(record,resolved,lookup,source,policy,commit,explicitAccess
   const notes=new Set(['effectSemanticsPending','precedencePending']);
   if(source.rulesEra==='unknown') notes.add('rulesEraPending');
   if(!Number.isInteger(e.level)||e.level<0||e.level>9) fail('invalidSpellLevel');
-  if(!own(schools,e.school)) fail('unknownSchool');
+  const customSchool=options.reviewCustomSchool===true&&!own(schools,e.school);
+  if(!own(schools,e.school)&&!customSchool) fail('unknownSchool');
+  if(customSchool)notes.add('homebrewSpellCustomSchoolReviewPending');
   if(!Array.isArray(e.entries)) fail('invalidEntries');
   const access=explicitAccess??classAccess(e,lookup,policy,notes);
   const missingComponents=options.reviewMissingComponents===true&&!own(e,'components');
@@ -135,7 +137,7 @@ function convertSpell(record,resolved,lookup,source,policy,commit,explicitAccess
   if(saves.length>1||saves.some(s=>!own(abilities,s))) notes.add('multipleOrUnknownSaves');
   if(attacks.some(a=>!['M','R'].includes(a))||attacks.length>1) notes.add('multipleOrUnknownAttackModes');
   const payload={
-    level:e.level,school:schools[e.school],classes:access.classes,castingTime:castingTime(e,notes),
+    level:e.level,...(customSchool?{}:{school:schools[e.school]}),classes:access.classes,castingTime:castingTime(e,notes),
     ...rangeOf(e,notes),...durationOf(e,notes),...(missingComponents?{}:{components:componentsOf(e,notes)}),ritual:e.meta?.ritual===true,
     ...(saves.length===1&&own(abilities,saves[0])?{saveAbility:abilities[saves[0]]}:{}),
     ...(attacks.length===1&&['M','R'].includes(attacks[0])?{requiresAttackRoll:true}:{}),
