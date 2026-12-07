@@ -1109,9 +1109,17 @@ test('retains locally bound custom currency as V3 evidence without official coin
  f.brewData[path].item=[raw];
  const row={...f.body.rows[0],kind:'item',valueFingerprint:digest(raw),homebrewReview:binding};
  const metadataRow={...row,kind:'_meta',index:null,rootArray:false,lane:'supportMetadata',attribution:'uniqueIndexedFile',valueFingerprint:digest(meta)};
- const rows=[...f.body.rows.map(r=>r.homebrewReview?{...r,homebrewReview:binding}:r),row,metadataRow];
+ // The converter consumes only Main definitions explicitly included in the plan.
+ const definition=f.main.readJson('data/items-base.json').itemType[0];
+ const typeRow={origin:'main',path:'data/items-base.json',blob,kind:'itemType',index:0,rootArray:true,lane:'resolverEntity',sourceId:JSON.stringify(['main','PHB']),attribution:'explicitRecord',disposition:'included',valueFingerprint:digest(definition)};
+ const rows=[...f.body.rows.map(r=>r.homebrewReview?{...r,homebrewReview:binding}:r),typeRow,row,metadataRow];
  const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)};return {plan,r:collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3)};};
- const first=run(rows),result=assembleReviewConversion(first.plan,[first.r],stageImportV3),pack=result.packs.find((p:any)=>p.items.some((i:any)=>i.name===raw.name)),item=pack.items.find((i:any)=>i.name===raw.name);
+ const first=run(rows);
+ expect(first.r.result.diagnostics.filter((d:any)=>d.kind==='item'&&d.index===0).map((d:any)=>d.code)).toContain('homebrewCustomCurrencyReviewPending');
+ expect(first.r.result.packs.flatMap((p:any)=>p.items).map((i:any)=>i.name)).toContain(raw.name);
+ const result=assembleReviewConversion(first.plan,[first.r],stageImportV3),pack=result.packs.find((p:any)=>p.items.some((i:any)=>i.name===raw.name));
+ expect(pack).toBeDefined();
+ const item=pack.items.find((i:any)=>i.name===raw.name);
  expect(item.payload.cost).toBeUndefined();
  expect(item.payload.mechanics.upstreamItem).toEqual(raw);
  expect(item.metadata.homebrewCustomCurrencyReview).toMatchObject({currencyId:'FIXC',table,inputFingerprint:digest(raw),costConversionAuthorized:false,runtimeEligible:false});
