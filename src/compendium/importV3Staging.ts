@@ -137,7 +137,7 @@ function isReviewOnlyUnresolvedWeapon(pack:CompendiumImportV3Input,item:Compendi
   if(item.kind!=='weapon'||item.payload.damageMode!=='unresolved'||pack.source.status!=='needsReview'||pack.metadata?.activation!=='review-required'||
      item.source.status!=='needsReview'||!['homebrew','third-party'].includes(item.source.contentType)||
      item.provenance.origin!=='homebrew'||item.provenance.repository!=='TheGiddyLimit/homebrew'||item.provenance.lineage.length!==0||item.metadata?.homebrewCopyReview!==undefined||item.metadata?.variantTemplateKey!==undefined||item.metadata?.versionOrigin!==undefined)return false;
-  const raw=record(item.payload.mechanics?.upstreamItem),review=record(item.metadata?.homebrewReview),e=record(item.metadata?.homebrewWeaponDamageReview),notes=item.metadata?.reviewCodes;
+  const mechanics=record(item.payload.mechanics),raw=record(mechanics?.upstreamItem),review=record(item.metadata?.homebrewReview),e=record(item.metadata?.homebrewWeaponDamageReview),notes=item.metadata?.reviewCodes;
   if(!raw||raw.name!==item.name||raw.source!==item.provenance.sourceCode||raw.weapon!==true||raw.armor===true||raw.magic===true||raw.wondrous===true||typeof raw.type!=='string'||!['M','R'].includes(raw.type.split('|')[0])||
      !['_copy','_versions','_templates','_mod','currencyConversion'].every(k=>!Object.hasOwn(raw,k))||
      !(raw.rarity==='none'||raw.rarity==='unknown'&&raw.mundane!==false||raw.rarity===undefined&&raw.mundane===true)||
