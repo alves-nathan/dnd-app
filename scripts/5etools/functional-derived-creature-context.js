@@ -15,6 +15,7 @@ const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const bump=(o,k)=>o[k]=(o[k]||0)+1;
 const int=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 const actions={homebrewVariantSemanticsReviewPending:'variantMechanicalContract',homebrewCopySemanticsReviewPending:'copyMechanicalContract',homebrewCreatureSemanticsReviewPending:'creatureMechanicalContract'};
+const variantLiteralFields=new Set(['bonusAc','bonusWeapon','bonusWeaponAttack','bonusWeaponDamage','bonusSpellAttack','bonusSpellSaveDc','bonusSavingThrow','bonusAbilityCheck','bonusProficiencyBonus','charges','recharge','rechargeAmount','weight','value','ac','reload']);
 function projectCreatureFields(raw){
  const fields=[];
  const add=(key,value,projection)=>fields.push({path:'/'+key,rawFingerprint:digest(value),status:projection?'literalVerified':'fieldPending',...(projection?{projection}:{}),mechanicalEffectAuthorized:false});
@@ -79,11 +80,11 @@ function buildDerivedCreatureContext(plan,manifest,packs,snapshots,rows=new Map(
      assert(expanded[field]===n);
      add({path:'/'+property,rawFingerprint:digest(h[property]),status:'literalVerified',projection:{kind:'constantVariantExpression',field,value:n},mechanicalEffectAuthorized:false},r,'/inherits/'+property);
     }
-    for(const f of projectItemFields(expanded)){
+    for(const f of projectItemFields(expanded,{onlyFields:variantLiteralFields})){
      const k=f.path.slice(1);
      // Do not interpret a transformation. Only literals identical to
      // their explicit inheritance source or unchanged base are eligible.
-     if(f.status!=='literalVerified'||!['bonusAc','bonusWeapon','bonusWeaponAttack','bonusWeaponDamage','bonusSpellAttack','bonusSpellSaveDc','bonusSavingThrow','bonusAbilityCheck','bonusProficiencyBonus','charges','recharge','rechargeAmount','weight','value','ac','reload'].includes(k))continue;
+     if(f.status!=='literalVerified'||!variantLiteralFields.has(k))continue;
      if(Object.hasOwn(h,k+'Expression')||Object.hasOwn(h,k+'Mult'))continue;
      if(Object.hasOwn(h,k)&&digest(h[k])===f.rawFingerprint)add(f,r,'/inherits/'+k);
      else if(k!=='value'&&!Object.hasOwn(h,k)&&Object.hasOwn(baseRaw,k)&&digest(baseRaw[k])===f.rawFingerprint)add(f,br,'/'+k);

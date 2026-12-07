@@ -108,10 +108,10 @@ test('selects three classic waves together with a revised control without double
  expect(selected.summary).toMatchObject({sources:4,rootRows:8,waveCount:4,byEra:{'2014':{ordinals:[1,2,3],sources:3,rootRows:6},'2024':{ordinals:[1],sources:1,rootRows:2}}});
  const rows=selected.selected.flatMap((m:any)=>[0,1].map(index=>({origin:'homebrew',path:m.path,kind:'item',index,sourceId:m.sourceId,disposition:'included',valueFingerprint:'raw'+index,homebrewReview:{sourceId:m.sourceId,path:m.path,blob:m.blob,rulesEra:m.editionCandidate}})));
  const commits={main:'m',homebrew:'h',application:'a'},plan=seal({rows,commits});
- const ledger=rows.map((r:any,i:number)=>({coordinate:JSON.stringify([r.origin,r.path,r.kind,r.index]),sourceId:r.sourceId,inputFingerprint:r.valueFingerprint,status:r.index===0?'partialReview':'homebrewPending',outputs:r.index===0?[{id:'item'+i}]:[],...(r.index===1?{referenceOutput:{id:'ref'+i,usage:'mechanicalReferencePending'},diagnostics:['weaponDamageUnresolved']}: {})}));
+ const ledger=rows.map((r:any,i:number)=>({coordinate:JSON.stringify([r.origin,r.path,r.kind,r.index]),sourceId:r.sourceId,inputFingerprint:r.valueFingerprint,status:r.index===0?'partialReview':'homebrewPending',outputs:r.index===0?[{id:'item'+i}]:[],...(r.index===1?{referenceOutput:{id:'ref'+i,usage:'mechanicalReferencePending'},diagnostics:['weaponDamageUnresolved','homebrewCurrencyConversionPending','homebrewItemClassificationPending','invalidCastingTime','unrecognizedFixtureDiagnostic']}: {})}));
  const manifest=seal({commits,bindings:{inputPlan:plan.fingerprint},ledger});
  const result=summarizeStandaloneWaveResult(selected,plan,manifest);
- expect(result.byEra['2014']).toMatchObject({sources:3,selectedRows:6,approvedRows:6,canonicalRows:3,canonicalItems:3,referenceRows:3,pendingFallbackReferenceRows:3,outputlessRows:0,pendingMechanicalByDiagnostic:{weaponDamageUnresolved:3}});
+ expect(result.byEra['2014']).toMatchObject({sources:3,selectedRows:6,approvedRows:6,canonicalRows:3,canonicalItems:3,referenceRows:3,pendingFallbackReferenceRows:3,outputlessRows:0,pendingMechanicalByDiagnostic:{weaponDamageUnresolved:3,homebrewCurrencyConversionPending:3,homebrewItemClassificationPending:3,invalidCastingTime:3,other:3}});
  for(const key of ['2014:1','2014:2','2014:3','2024:1'])expect(result.byWave[key]).toMatchObject({sources:1,selectedRows:2,canonicalItems:1,referenceRows:1,pendingFallbackReferenceRows:1,outputlessRows:0});
  expect(result).toMatchObject({syntheticOnly:true,complete:false,runtimeEligible:false});
 });

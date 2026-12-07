@@ -7,6 +7,14 @@ test('literal item facts never apply bonuses or interpret arbitrary expressions'
  expect(fields.find((x:any)=>x.path==='/rechargeAmount').projection).toMatchObject({kind:'boundedDiceDeclaration',count:1,sides:4,add:1,randomRollAuthorized:false});
  expect(fields.find((x:any)=>x.path==='/attachedSpells').status).toBe('fieldPending');
 });
+test('variant field filtering preserves exactly the projected subset without hashing excluded payloads',()=>{
+ const raw={bonusWeapon:'+2',bonusWeaponAttack:'PB',charges:5,rechargeAmount:'1d4 + 1',weight:0,value:100,entries:['Fixture'],attachedSpells:['Light|PHB']};
+ const onlyFields=new Set(['bonusWeapon','bonusWeaponAttack','charges','rechargeAmount','weight','value']);
+ expect(projectItemFields(raw,{onlyFields})).toEqual(projectItemFields(raw).filter((f:any)=>onlyFields.has(f.path.slice(1))));
+ const cyclic:Record<string,unknown>={};cyclic.self=cyclic;
+ expect(projectItemFields({...raw,entries:cyclic},{onlyFields})).toEqual(projectItemFields(raw,{onlyFields}));
+ expect(projectItemFields(raw,{onlyFields:new Set()})).toEqual([]);
+});
 test('direct physical charge budgets are hypothetical, edition reviewed and input bound',()=>{
  const raw={name:'Fixture',source:'BREW',charges:5},commit='commit',path='brew.json',blob='blob',sourceId='["homebrew","BREW"]';
  const row={origin:'homebrew',path,kind:'item',index:0,blob,sourceId,disposition:'included',valueFingerprint:digest(raw)};

@@ -13,9 +13,10 @@ const bump=(o,k)=>o[k]=(o[k]||0)+1;
 const code='homebrewItemMechanicsReviewPending';
 const kinds=new Set(['equipment','weapon','armor','magicItem']);
 const bonusFields=['bonusAc','bonusWeapon','bonusWeaponAttack','bonusWeaponDamage','bonusSpellAttack','bonusSpellSaveDc','bonusSavingThrow','bonusAbilityCheck','bonusProficiencyBonus'];
-function projectItemFields(raw){
+function projectItemFields(raw,{onlyFields}={}){
  const fields=[];
  function field(key,value,projection){
+  if(onlyFields&&!onlyFields.has(key))return;
   fields.push({path:'/'+key,rawFingerprint:digest(value),status:projection?'literalVerified':'fieldPending',...(projection?{projection}:{}),mechanicalEffectAuthorized:false});
  }
  for(const key of bonusFields){
