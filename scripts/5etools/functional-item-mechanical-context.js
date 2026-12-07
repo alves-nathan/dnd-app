@@ -43,7 +43,7 @@ function projectItemFields(raw){
  for(const key of ['packContents','additionalEntries','attachedSpells','reqAttune','baseItem','property','mastery','dmg1','dmg2','dmgType','range','entries','modifySpeed','ability','resist','immune','conditionImmune','vulnerable','bonusWeaponCritDamage','bonusSavingThrowConcentration','chargesAlt','rechargeAlt'])if(Object.hasOwn(raw,key))field(key,raw[key],null);
  return fields;
 }
-function buildItemMechanicalContext(plan,manifest,packs,snapshots){
+function buildItemMechanicalContext(plan,manifest,packs,snapshots,{sharedReadOnly=false}={}){
  const target=manifest.ledger.filter(l=>l.status==='partialReview'&&l.diagnostics.includes(code));
  const coords=new Set(target.map(l=>l.coordinate));
  const rows=new Map(plan.rows.filter(r=>coords.has(JSON.stringify([r.origin,r.path,r.kind,r.index]))).map(r=>[JSON.stringify([r.origin,r.path,r.kind,r.index]),r]));
@@ -94,6 +94,6 @@ function buildItemMechanicalContext(plan,manifest,packs,snapshots){
   }
   return seal({schemaVersion:'dnd-upstream-item-mechanical-result.v1',contextFingerprint:prepared.fingerprint,requestFingerprint:digest(q),status,reason,...(result?{result}:{}),grantAuthorized:false,modifierAuthorized:false,consumeAuthorized:false,rechargeAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false});
  }
- return {prepared:clone(prepared),evaluate};
+ return {prepared:require('./functional-prepared-report').exposePrepared(prepared,sharedReadOnly),evaluate};
 }
 module.exports={buildItemMechanicalContext,projectItemFields};

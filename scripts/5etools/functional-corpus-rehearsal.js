@@ -83,7 +83,7 @@ function main(args){
  const totalStart=phaseStart,totalCpu=phaseCpu;
  function timing(next){
   const now=process.hrtime.bigint(),cpu=process.cpuUsage(),usage=process.resourceUsage();
-  console.log(JSON.stringify({metric:'functionalPhaseTiming',phase,next,elapsedMs:Number((now-phaseStart)/1000000n),cpuMs:Math.round((cpu.user-phaseCpu.user+cpu.system-phaseCpu.system)/1000),maxRssKiB:usage.maxRSS}));
+  console.log(JSON.stringify({metric:'functionalPhaseTiming',phase,next,elapsedMs:Number((now-phaseStart)/1000000n),cpuMs:Math.round((cpu.user-phaseCpu.user+cpu.system-phaseCpu.system)/1000),maxRssKiB:usage.maxRSS,heapUsedMiB:Math.round(process.memoryUsage().heapUsed/1048576),heapTotalMiB:Math.round(process.memoryUsage().heapTotal/1048576)}));
   phaseStart=now;phaseCpu=cpu;
  }
  const observe=(name,value)=>{
@@ -184,7 +184,7 @@ function main(args){
   observe('readback');
   const plan=require('./functional-input-plan').buildFunctionalInputPlan(main,brew,inventory,draft,selection);
   assert(plan.rows.every(r=>JSON.parse(r.sourceId)[1]===null?r.disposition!=='excluded':r.disposition==='included'),'functionalRehearsalOwnerScopeMismatch');
-  const verified=require('./functional-review-readback').verifyReviewDirectory(out,plan,{expectedFingerprint:manifest.fingerprint,snapshots:{main,homebrew:brew},includeVariantOutputs:true}),readback=verified.summary,summary=summarizeLedger(manifest);
+  const verified=require('./functional-review-readback').verifyReviewDirectory(out,plan,{expectedFingerprint:manifest.fingerprint,snapshots:{main,homebrew:brew},includeVariantOutputs:true,sharedReadOnlyMechanicalReports:true}),readback=verified.summary,summary=summarizeLedger(manifest);
   const editionSession=require('./functional-edition-review').createEditionReviewSession(verified.dependencies);
   const editionTemplate=editionSession.prepared.decisionsTemplate;
   const editionEmpty=editionSession.apply(editionTemplate);

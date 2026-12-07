@@ -23,6 +23,15 @@ test('creature lookup is edition reviewed and physically bound',()=>{
  expect(s.evaluate(q).reason).toBe('editionReviewPending');
  expect(s.evaluate({...q,review})).toMatchObject({status:'contextSatisfied',result:{modifier:0},creatureMutationAuthorized:false,writeAuthorized:false});
  expect(s.evaluate({...q,review:{...review,compatible:false}}).reason).toBe('editionDeclined');
+ const shared=buildDerivedCreatureContext(plan,manifest,packs,snapshots,undefined,undefined,{sharedReadOnly:true});
+ expect(shared.prepared).toEqual(s.prepared);
+ expect(Object.isFrozen(shared.prepared)).toBe(true);
+ expect(Object.isFrozen(shared.prepared.owners[0].fields[0].projection)).toBe(true);
+ expect(Reflect.set(shared.prepared.owners[0].fields[0].projection,'value',99)).toBe(false);
+ expect(shared.evaluate({...q,review})).toEqual(s.evaluate({...q,review}));
+ expect(Object.isFrozen(raw)).toBe(false);
+ expect(Reflect.set(s.prepared.owners[0].fields[0].projection,'value',99)).toBe(true);
+ expect(s.evaluate({...q,review})).toEqual(shared.evaluate({...q,review}));
  raw.str=12;expect(()=>buildDerivedCreatureContext(plan,manifest,packs,snapshots)).toThrow('functionalDerivedCreatureBindingMismatch');
 });
 export {};

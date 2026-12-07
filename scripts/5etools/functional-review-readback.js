@@ -43,7 +43,7 @@ function buildPendingReport(manifest){
   undecidedOrExcluded:[...sourceDecisions.values()].sort((a,b)=>cmp(a.sourceId,b.sourceId)),summary:{pendingRows,unpreservedRows,auxiliaryPreserved,byOwner:owners},complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};
 }
-function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,includeVariantOutputs=false}={}){
+function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,sharedReadOnlyMechanicalReports=false,includeVariantOutputs=false}={}){
  const stat=fs.lstatSync(dir);assert(stat.isDirectory()&&!stat.isSymbolicLink(),'functionalReadbackDirectoryInvalid');
  const {fingerprint:pf,...pb}=plan;
  assert(plan.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&plan.scope==='privateConversionInputs'&&plan.executable===false&&digest(pb)===pf,'functionalReadbackPlanInvalid');
@@ -172,8 +172,8 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,includeVa
  const residualContractSession=snapshots?require('./functional-residual-contract-context').buildResidualContractContext(plan,m,ownerItems,snapshots,dependencies,rows,ledger,expectedItems):undefined;
  const originGrantSession=snapshots?require('./functional-origin-grant-context').buildOriginGrantContext(plan,m,canonicalPacks,snapshots,rows):undefined;
  const classChoiceSession=snapshots?require('./functional-class-choice-context').buildClassChoiceContext(plan,m,canonicalPacks,snapshots,dependencies,optionalOwners,rows,expectedItems):undefined;
- const derivedCreatureSession=snapshots?require('./functional-derived-creature-context').buildDerivedCreatureContext(plan,m,canonicalPacks,snapshots,rows,ledger):undefined;
- const itemMechanicalSession=snapshots?require('./functional-item-mechanical-context').buildItemMechanicalContext(plan,m,canonicalPacks,snapshots):undefined;
+ const derivedCreatureSession=snapshots?require('./functional-derived-creature-context').buildDerivedCreatureContext(plan,m,canonicalPacks,snapshots,rows,ledger,{sharedReadOnly:sharedReadOnlyMechanicalReports}):undefined;
+ const itemMechanicalSession=snapshots?require('./functional-item-mechanical-context').buildItemMechanicalContext(plan,m,canonicalPacks,snapshots,{sharedReadOnly:sharedReadOnlyMechanicalReports}):undefined;
  return {manifest:m,report,dependencies,deckCardSession,...(collectionSession?{collectionSession}:{}),...(publicationAccessSession?{publicationAccessSession}:{}),...(residualContractSession?{residualContractSession}:{}),...(originGrantSession?{originGrantSession}:{}),...(classChoiceSession?{classChoiceSession}:{}),...(derivedCreatureSession?{derivedCreatureSession}:{}),...(itemMechanicalSession?{itemMechanicalSession}:{}),...(combined?{rewardSpellSession:combined.rewardSpellSession,referenceRuleSession:combined.referenceRuleSession,qualifiedReferenceSession:combined.qualifiedReferenceSession}:{}),...(itemGroupSession?{itemGroupSession}:{}),...(includeVariantOutputs&&variantOutputs?{variantOutputs}:{}),...(rawDependencies?{rawDependencies}:{}),summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,crossFileOptionalOwners,deckCardContext:deckCardSession.prepared.summary,...(itemGroupSession?{itemGroupContext:itemGroupSession.prepared.summary}:{}),pending:report.summary,typedDependencies:dependencies.summary,...(rawDependencies?{rawDependencies:rawDependencies.summary}:{}),referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
 }
 function run(args){

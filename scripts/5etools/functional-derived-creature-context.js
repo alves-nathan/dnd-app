@@ -37,7 +37,7 @@ function projectCreatureFields(raw){
  for(const k of ['cr','save','skill','resist','immune','conditionImmune','vulnerable','trait','action','bonus','reaction','legendary','mythic','spellcasting','legendaryGroup','senses','languages','size','type'])if(Object.hasOwn(raw,k))add(k,raw[k],null);
  return fields;
 }
-function buildDerivedCreatureContext(plan,manifest,packs,snapshots,rows=new Map(plan.rows.map(r=>[coord(r),r])),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l]))){
+function buildDerivedCreatureContext(plan,manifest,packs,snapshots,rows=new Map(plan.rows.map(r=>[coord(r),r])),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),{sharedReadOnly=false}={}){
  const target=manifest.ledger.filter(l=>l.status==='partialReview'&&l.diagnostics.some(d=>Object.hasOwn(actions,d)));
  const all=new Map();
  for(const pack of packs)for(const item of pack.items){assert(!all.has(item.id));all.set(item.id,{item,packId:pack.id});}
@@ -137,6 +137,6 @@ function buildDerivedCreatureContext(plan,manifest,packs,snapshots,rows=new Map(
   }
   return seal({schemaVersion:'dnd-upstream-derived-creature-result.v1',contextFingerprint:prepared.fingerprint,requestFingerprint:digest(q),status,reason,...(result?{result}:{}),modifierAuthorized:false,grantAuthorized:false,creatureMutationAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false});
  }
- return {prepared:clone(prepared),evaluate};
+ return {prepared:require('./functional-prepared-report').exposePrepared(prepared,sharedReadOnly),evaluate};
 }
 module.exports={buildDerivedCreatureContext,projectCreatureFields};

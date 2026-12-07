@@ -22,6 +22,14 @@ test('direct physical charge budgets are hypothetical, edition reviewed and inpu
  expect(session.evaluate({...q,review,used:5}).reason).toBe('hypotheticalCapacityExceeded');
  expect(session.evaluate({...q,review,used:6}).reason).toBe('usedExceedsCapacity');
  expect(()=>session.evaluate({...q,review:{...review,scope:'fieldLookup'}})).toThrow('functionalItemMechanicalReviewMismatch');
+ const shared=buildItemMechanicalContext(plan,manifest,packs,snapshots,{sharedReadOnly:true});
+ expect(shared.prepared).toEqual(session.prepared);
+ expect(Object.isFrozen(shared.prepared.owners[0].fields[0].projection)).toBe(true);
+ expect(Reflect.set(shared.prepared.owners[0].fields[0].projection,'value',99)).toBe(false);
+ expect(shared.evaluate({...q,review})).toEqual(session.evaluate({...q,review}));
+ expect(Object.isFrozen(raw)).toBe(false);
+ expect(Reflect.set(session.prepared.owners[0].fields[0].projection,'value',99)).toBe(true);
+ expect(session.evaluate({...q,review})).toEqual(shared.evaluate({...q,review}));
  raw.charges=6;
  expect(()=>buildItemMechanicalContext(plan,manifest,packs,snapshots)).toThrow('functionalItemMechanicalBindingMismatch');
 });
