@@ -115,10 +115,12 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,includeVa
   assert(actual.size===expectedRefs.size,'functionalReadbackReferenceMismatch');
   for(const [key,o] of actual){const match=expectedRefs.get(o.id);assert(match&&match.key===key&&digest(match.o)===digest(o),'functionalReadbackReferenceMismatch');}
   const canonicalOutputs=new Map(m.ledger.map(l=>[l.coordinate,l.outputs]));
-  const typeRows=rows;
+  const typeRows=rows,customTypes=require('./functional-homebrew-custom-item-types');
+  let legacyTypeIndex;
   for(const p of canonicalPacks)for(const i of p.items)if(i.metadata?.homebrewCustomItemTypeReview||i.metadata?.reviewCodes?.includes('homebrewCustomItemTypeReviewPending')){
    const v=i.provenance,r=typeRows.get(JSON.stringify(['homebrew',v.path,JSON.parse(v.entityKey)[0],v.index]));
-   assert(require('./functional-homebrew-custom-item-types').verifyCustomItemTypeOutput(r,i,typeRows,actual),'functionalReadbackCustomItemTypeEvidenceMismatch');
+   if(i.metadata?.homebrewCustomItemTypeReview?.uidBasis==='uniqueSameFileLegacyAbbreviation'&&snapshots)legacyTypeIndex??=customTypes.indexLegacyTypeDefinitions(typeRows,snapshots);
+   assert(customTypes.verifyCustomItemTypeOutput(r,i,typeRows,actual,legacyTypeIndex),'functionalReadbackCustomItemTypeEvidenceMismatch');
   }
   const qualify=require('./functional-homebrew-definition-dependencies').createDefinitionDependencyReview(plan,actual,canonicalOutputs);
   for(const p of canonicalPacks)for(const i of p.items){

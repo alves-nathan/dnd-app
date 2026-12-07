@@ -251,7 +251,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    if(defs[spec[0]].has(k))defs[spec[0]].set(k,null);
   }
  }
- const customTypeReview=require('./functional-homebrew-custom-item-types').createCustomItemTypeReview(records,rows,dependencyScope);
+ const customTypeReview=require('./functional-homebrew-custom-item-types').createCustomItemTypeReview(records,rows,dependencyScope,{main,homebrew:brew});
  const copyResolver=createApprovedCopyResolver(records,rows,manifest,dependencyScope,mainIndex,plan.commits);
  const used=new Set(mainItems.map(i=>i.id)),groups=new Map(),emitted=[];
  const graph=buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKeys,manifest,scope:dependencyScope,mainItems,commit:brew.commit,validate});

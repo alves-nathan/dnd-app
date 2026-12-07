@@ -1039,3 +1039,28 @@ test('retains direct mundane weapons with unresolved damage without inventing a 
  expect(normal.id).toBe(item.id);expect(normal.payload.damageFormula).toBe('1d8 + STR');expect(normal.metadata.homebrewWeaponDamageReview).toBeUndefined();
  expect(run({...base,dmg1:{special:'Fixture'},dmgType:'S'}).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'weaponDamageUnresolved'})]));
 });
+
+test('qualifies a unique same-file legacy item type without load-order aliases',()=>{
+ const f=fixture(),base=f.body.rows[0],definition={name:'Legacy Custom Category',abbreviation:'LEGACY',source:'FIX',entries:['Fixture.']};
+ const gear={name:'Legacy Gear',source:'FIX',rarity:'none',type:'LEGACY',value:150};
+ f.brewData[path].itemType=[definition];f.brewData[path].item=[gear];
+ const rows=[...f.body.rows,{...base,kind:'itemType',valueFingerprint:digest(definition)},{...base,kind:'item',valueFingerprint:digest(gear)}];
+ const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)};return {plan,r:collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3)};};
+ const first=run(rows),result=assembleReviewConversion(first.plan,[first.r],stageImportV3),item=result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===gear.name);
+ expect(item.payload).toMatchObject({equipmentCategory:definition.name,mechanics:{upstreamItem:gear,typeReference:{uid:'LEGACY',resolved:true}}});
+ expect(item.metadata.homebrewCustomItemTypeReview).toMatchObject({uid:'LEGACY',uidBasis:'uniqueSameFileLegacyAbbreviation',definition:{value:definition},runtimeEligible:false});
+ const {indexLegacyTypeDefinitions,verifyCustomItemTypeOutput}=require('../../scripts/5etools/functional-homebrew-custom-item-types');
+ const coord=(r:any)=>JSON.stringify([r.origin,r.path,r.kind,r.index]),index=(rs:any[])=>new Map(rs.map(r=>[coord(r),r]));
+ const bound=index(rows);
+ expect(verifyCustomItemTypeOutput(rows.at(-1),item,bound,null,indexLegacyTypeDefinitions(bound,{main:f.main,homebrew:f.brew}))).toBe(true);
+ const forged=JSON.parse(JSON.stringify(first.r));delete forged.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.id===item.id).metadata.homebrewCustomItemTypeReview.uidBasis;
+ expect(()=>assembleReviewConversion(first.plan,[forged],stageImportV3)).toThrow('functionalHomebrewCustomItemTypeEvidenceMismatch');
+ const rejected=(rs:any[])=>expect(run(rs).r.result.packs.flatMap((p:any)=>p.items).some((i:any)=>i.name===gear.name)).toBe(false);
+ rejected(rows.map(r=>r.kind==='itemType'?{...r,disposition:'excluded'}:r));
+ const duplicate={...definition,source:'NO',name:'Competing Category'};
+ f.brewData[path].itemType.push(duplicate);
+ const collision=[...rows,{...base,kind:'itemType',index:1,sourceId:JSON.stringify(['homebrew','NO']),disposition:'excluded',valueFingerprint:digest(duplicate),homebrewReview:undefined}];
+ rejected(collision);
+ const collided=index(collision);
+ expect(verifyCustomItemTypeOutput(rows.at(-1),item,collided,null,indexLegacyTypeDefinitions(collided,{main:f.main,homebrew:f.brew}))).toBe(false);
+});
