@@ -77,7 +77,7 @@ test('selects one independent wave per era with stable membership and rejects ou
  const selection=selectStandaloneRehearsalWaves(proposal,{'2014':2});
  expect(selection.selected).toEqual([b,c]);
  expect(selection.summary).toMatchObject({sources:2,rootRows:2,byEra:{'2014':{ordinal:2,availableWaves:2},'2024':{ordinal:1,availableWaves:1}},syntheticOnly:true,runtimeEligible:false});
- for(const ordinal of [0,3,1.5,'2'])expect(()=>selectStandaloneRehearsalWaves(proposal,{'2014':ordinal})).toThrow('functionalStandaloneWaveOrdinalInvalid');
+ for(const ordinal of [0,3,1.5,'2',[],[1,1],[1,3],[1,'2']])expect(()=>selectStandaloneRehearsalWaves(proposal,{'2014':ordinal})).toThrow('functionalStandaloneWaveOrdinalInvalid');
  expect(()=>selectStandaloneRehearsalWaves({...proposal,approval:true})).toThrow('functionalStandaloneWaveSelectionBindingMismatch');
  const row=(v:typeof a)=>({origin:'homebrew',path:v.path,kind:'feat',index:0,sourceId:v.selectionId,disposition:'included',valueFingerprint:'raw',homebrewReview:{sourceId:v.sourceId,path:v.path,blob:v.blob,rulesEra:v.editionCandidate}});
  const rows=[row(a),row(b),row(c)],commits={main:'m',homebrew:'h',application:'a'};
@@ -86,4 +86,12 @@ test('selects one independent wave per era with stable membership and rejects ou
  const manifest=seal({commits,bindings:{inputPlan:plan.fingerprint},ledger});
  expect(summarizeStandaloneWaveResult(selection,plan,manifest)).toMatchObject({byEra:{'2014':{sources:1,selectedRows:1,approvedRows:1,canonicalItems:1,outputlessRows:0},'2024':{sources:1,selectedRows:1,approvedRows:1,canonicalItems:0,outputlessRows:1}},complete:false,runtimeEligible:false});
  expect(()=>summarizeStandaloneWaveResult(selection,plan,{...manifest,fingerprint:'invalid'})).toThrow('functionalStandaloneWaveResultBindingMismatch');
+ const joint=selectStandaloneRehearsalWaves(proposal,{'2014':[2,1]});
+ expect(joint).toEqual(selectStandaloneRehearsalWaves(proposal,{'2014':[1,2]}));
+ expect(joint.selected).toEqual([a,b,c]);
+ expect(joint.summary).toMatchObject({sources:3,rootRows:3,waveCount:3,byEra:{'2014':{ordinal:null,ordinals:[1,2],sources:2},'2024':{ordinal:1,ordinals:[1]}}});
+ const result=summarizeStandaloneWaveResult(joint,plan,manifest);
+ expect(result).toMatchObject({byEra:{'2014':{sources:2,selectedRows:2,canonicalItems:2,outputlessRows:0},'2024':{sources:1,outputlessRows:1}},byWave:{'2014:1':{sources:1,canonicalItems:1},'2014:2':{sources:1,canonicalItems:1},'2024:1':{sources:1,outputlessApprovedRows:1}},syntheticOnly:true,complete:false,runtimeEligible:false});
+ expect(result.byWave['2014:2'].membershipFingerprint).toBe(selection.summary.byEra['2014'].membershipFingerprint);
+ expect(()=>summarizeStandaloneWaveResult({...joint,selectedWaves:joint.selectedWaves.slice(1)},plan,manifest)).toThrow('functionalStandaloneWaveResultScopeMismatch');
 });

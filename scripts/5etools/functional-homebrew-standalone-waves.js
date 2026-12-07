@@ -41,39 +41,52 @@ function prepareStandaloneReviewWaves(draft,worksheet,priorIds=[],{maxSourcesPer
  const body={schemaVersion:'dnd-upstream-standalone-review-waves.v1',commits:draft.commits,bindings:{corpus:draft.fingerprint,worksheet:worksheet.fingerprint,queue:queue.fingerprint},priorSelectionIds:[...prior].sort(),waves,oversized,selected,summary:{byEra,priorStandalone,remainingSources:all.length,remainingRootRows:all.reduce((n,m)=>n+m.rootRows,0),waveCount:waves.length,firstWaveSources:selected.length,firstWaveRootRows:selected.reduce((n,m)=>n+m.rootRows,0),maxSourcesPerEra,maxRootRowsPerEra},scope:'privateStandaloneReviewWavesOnly',approval:false,complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};
 }
-// The ordinal is an explicit rehearsal choice, not accumulated approval.
+// Ordinals are explicit rehearsal choices in one joint conversion, never
+// persisted approval. A scalar remains compatible with isolated wave runs.
 function selectStandaloneRehearsalWaves(proposal,ordinals={}){
  const {fingerprint,...body}=proposal;
  assert(proposal.schemaVersion==='dnd-upstream-standalone-review-waves.v1'&&proposal.approval===false&&proposal.executable===false&&digest(body)===fingerprint,'functionalStandaloneWaveSelectionBindingMismatch');
  assert(Object.keys(ordinals).every(k=>['2014','2024'].includes(k)),'functionalStandaloneWaveOrdinalInvalid');
- const selected=[],byEra={};
+ const selected=[],byEra={},selectedWaves=[];
  for(const era of ['2014','2024']){
   const available=proposal.waves.filter(w=>w.editionCandidate===era);
-  const ordinal=ordinals[era]??1;
-  assert(Number.isSafeInteger(ordinal)&&ordinal>0&&(available.length?ordinal<=available.length:ordinal===1),'functionalStandaloneWaveOrdinalInvalid');
-  const wave=available[ordinal-1];
-  if(wave){
-   selected.push(...wave.members);
-   // Stable membership identity independent of the application commit,
-   // worksheet seal or private reviewer decision.
-   const membershipFingerprint=digest(wave.members.map(m=>[m.selectionId,m.blob,m.editionCandidate,m.rootRows]).sort((a,b)=>cmp(a[0],b[0])));
-   byEra[era]={ordinal,availableWaves:available.length,sources:wave.members.length,rootRows:wave.rootRows,membershipFingerprint};
-  }else byEra[era]={ordinal:null,availableWaves:0,sources:0,rootRows:0};
+  const requested=ordinals[era]??1,chosen=Array.isArray(requested)?[...requested]:[requested];
+  assert(chosen.length>0&&new Set(chosen).size===chosen.length&&chosen.every(n=>Number.isSafeInteger(n)&&n>0&&(available.length?n<=available.length:n===1)),'functionalStandaloneWaveOrdinalInvalid');
+  chosen.sort((a,b)=>a-b);
+  const membership=members=>digest(members.map(m=>[m.selectionId,m.blob,m.editionCandidate,m.rootRows]).sort((a,b)=>cmp(a[0],b[0])));
+  const members=[],waveSummaries=[];
+  for(const ordinal of chosen){
+   const wave=available[ordinal-1];
+   if(!wave)continue;
+   assert(wave.ordinal===ordinal&&wave.editionCandidate===era,'functionalStandaloneWaveCoverageMismatch');
+   const summary={ordinal,sources:wave.members.length,rootRows:wave.rootRows,membershipFingerprint:membership(wave.members)};
+   selectedWaves.push({editionCandidate:era,ordinal,members:wave.members,summary});
+   waveSummaries.push(summary);members.push(...wave.members);
+  }
+  selected.push(...members);
+  byEra[era]={ordinal:waveSummaries.length===1?waveSummaries[0].ordinal:null,ordinals:waveSummaries.map(w=>w.ordinal),availableWaves:available.length,sources:members.length,rootRows:waveSummaries.reduce((n,w)=>n+w.rootRows,0),...(members.length?{membershipFingerprint:membership(members)}:{}),waves:waveSummaries};
  }
  assert(new Set(selected.map(m=>m.selectionId)).size===selected.length&&selected.every(m=>m.approved===false),'functionalStandaloneWaveCoverageMismatch');
- return {selected,summary:{byEra,sources:selected.length,rootRows:selected.reduce((n,m)=>n+m.rootRows,0),syntheticOnly:true,runtimeEligible:false}};
+ return {selected,selectedWaves,summary:{byEra,sources:selected.length,rootRows:selected.reduce((n,m)=>n+m.rootRows,0),waveCount:selectedWaves.length,syntheticOnly:true,runtimeEligible:false}};
 }
 function summarizeStandaloneWaveResult(selection,plan,manifest){
  const {fingerprint:pf,...pb}=plan,{fingerprint:mf,...mb}=manifest;
  assert(digest(pb)===pf&&digest(mb)===mf&&manifest.bindings.inputPlan===pf&&digest(plan.commits)===digest(manifest.commits),'functionalStandaloneWaveResultBindingMismatch');
  const members=new Map(selection.selected.map(m=>[m.selectionId,m])),seen=new Set(),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l]));
  const make=()=>({sources:0,selectedRows:0,approvedRows:0,canonicalRows:0,canonicalItems:0,referenceRows:0,pendingFallbackReferenceRows:0,outputlessRows:0,outputlessApprovedRows:0,outputlessUnboundRows:0,outputlessByKind:{},outputlessByDiagnostic:{},pendingMechanicalByKind:{},pendingMechanicalByDiagnostic:{},byStatus:{}});
- const byEra={'2014':make(),'2024':make()};
+ const byEra={'2014':make(),'2024':make()},byWave={},waveByMember=new Map();
+ for(const w of selection.selectedWaves){
+  const key=w.editionCandidate+':'+w.ordinal;
+  assert(!Object.hasOwn(byWave,key),'functionalStandaloneWaveResultScopeMismatch');
+  byWave[key]={...make(),requestedSources:w.summary.sources,membershipFingerprint:w.summary.membershipFingerprint,rootRows:w.summary.rootRows};
+  for(const m of w.members){assert(members.has(m.selectionId)&&!waveByMember.has(m.selectionId),'functionalStandaloneWaveResultScopeMismatch');waveByMember.set(m.selectionId,key);}
+ }
+ assert(waveByMember.size===members.size,'functionalStandaloneWaveResultScopeMismatch');
  const statuses=new Set(['convertedReview','partialReview','homebrewPending','auxiliaryPending','consultationReview','definitionSupportReview','mechanicalReferencePending','validationBlocked','conversionPending']);
  for(const r of plan.rows){
   const m=members.get(r.sourceId);if(!m)continue;
   assert(r.origin==='homebrew'&&r.disposition==='included','functionalStandaloneWaveResultScopeMismatch');
-  const l=ledger.get(JSON.stringify([r.origin,r.path,r.kind,r.index])),t=byEra[m.editionCandidate];
+  const l=ledger.get(JSON.stringify([r.origin,r.path,r.kind,r.index])),t=byWave[waveByMember.get(m.selectionId)];
   assert(l&&l.sourceId===r.sourceId&&l.inputFingerprint===r.valueFingerprint&&statuses.has(l.status)&&Array.isArray(l.outputs)&&!(l.outputs.length&&l.referenceOutput),'functionalStandaloneWaveResultLedgerMismatch');
   t.selectedRows++;t.byStatus[l.status]=(t.byStatus[l.status]||0)+1;
   if(r.homebrewReview){
@@ -99,7 +112,17 @@ function summarizeStandaloneWaveResult(selection,plan,manifest){
    for(const code of new Set((l.diagnostics??[]).map(c=>known.has(c)?c:'other')))t.pendingMechanicalByDiagnostic[code]=(t.pendingMechanicalByDiagnostic[code]||0)+1;
   }
  }
- for(const id of seen)byEra[members.get(id).editionCandidate].sources++;
+ for(const id of seen)byWave[waveByMember.get(id)].sources++;
+ // Derive era totals from disjoint wave counters, not a second corpus pass.
+ for(const w of selection.selectedWaves){
+  const t=byWave[w.editionCandidate+':'+w.ordinal],total=byEra[w.editionCandidate];
+  t.sourcesWithoutBoundRows=t.requestedSources-t.sources;
+  assert(t.selectedRows===t.canonicalRows+t.referenceRows+t.outputlessRows&&t.outputlessRows===t.outputlessApprovedRows+t.outputlessUnboundRows,'functionalStandaloneWaveResultLedgerMismatch');
+  for(const k of Object.keys(total)){
+   if(typeof total[k]==='number')total[k]+=t[k];
+   else for(const [name,n] of Object.entries(t[k]))total[k][name]=(total[k][name]||0)+n;
+  }
+ }
  // Sources with zero bound rows are separately visible; don't report them as
  // exercised merely because they received a synthetic decision.
  for(const era of ['2014','2024']){
@@ -107,6 +130,6 @@ function summarizeStandaloneWaveResult(selection,plan,manifest){
   t.sourcesWithoutBoundRows=t.requestedSources-t.sources;
   assert(t.selectedRows===t.canonicalRows+t.referenceRows+t.outputlessRows,'functionalStandaloneWaveResultLedgerMismatch');
  }
- return {selection:selection.summary,byEra,syntheticOnly:true,complete:false,runtimeEligible:false};
+ return {selection:selection.summary,byEra,byWave,syntheticOnly:true,complete:false,runtimeEligible:false};
 }
 module.exports={prepareStandaloneReviewWaves,selectStandaloneRehearsalWaves,summarizeStandaloneWaveResult};
