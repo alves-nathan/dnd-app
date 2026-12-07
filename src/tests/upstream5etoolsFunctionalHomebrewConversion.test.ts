@@ -1101,3 +1101,29 @@ test('retains a locally declared custom spell school without mapping it to an of
  expect(()=>assembleReviewConversion(first.plan,[stale],stageImportV3)).toThrow('functionalHomebrewCustomSchoolEvidenceMismatch');
  expect(run(rows.map(r=>r.kind==='_meta'?{...r,disposition:'excluded'}:r)).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unknownSchool'})]));
 });
+
+test('retains locally bound custom currency as V3 evidence without official coin prices',()=>{
+ const f=fixture(),table=[{coin:'fixtureToken',mult:1},{coin:'fixtureCredit',mult:0.01,isFallback:true}],meta={sources:[{json:'FIX',full:'Fixture'}],edition:'classic',currencyConversions:{FIXC:table}};
+ f.brewData[path]._meta=meta;
+ const binding={...f.body.rows[0].homebrewReview,fileMetadataFingerprint:digest(meta)},raw={name:'Fixture Currency Gear',source:'FIX',rarity:'none',type:'G',value:125,currencyConversion:'FIXC',entries:['Fixture.']};
+ f.brewData[path].item=[raw];
+ const row={...f.body.rows[0],kind:'item',valueFingerprint:digest(raw),homebrewReview:binding};
+ const metadataRow={...row,kind:'_meta',index:null,rootArray:false,lane:'supportMetadata',attribution:'uniqueIndexedFile',valueFingerprint:digest(meta)};
+ const rows=[...f.body.rows.map(r=>r.homebrewReview?{...r,homebrewReview:binding}:r),row,metadataRow];
+ const run=(rs:any[])=>{const body={...f.body,rows:rs},plan={...body,fingerprint:digest(body)};return {plan,r:collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3)};};
+ const first=run(rows),result=assembleReviewConversion(first.plan,[first.r],stageImportV3),pack=result.packs.find((p:any)=>p.items.some((i:any)=>i.name===raw.name)),item=pack.items.find((i:any)=>i.name===raw.name);
+ expect(item.payload.cost).toBeUndefined();
+ expect(item.payload.mechanics.upstreamItem).toEqual(raw);
+ expect(item.metadata.homebrewCustomCurrencyReview).toMatchObject({currencyId:'FIXC',table,inputFingerprint:digest(raw),costConversionAuthorized:false,runtimeEligible:false});
+ expect(result.manifest.ledger.find((l:any)=>JSON.parse(l.coordinate)[2]==='item')).toMatchObject({status:'partialReview',diagnostics:expect.arrayContaining(['homebrewCustomCurrencyReviewPending'])});
+ expect(stageImportV3({...pack,items:[item]})).toMatchObject({ok:true,projectionExcludedIds:[item.id],issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_CURRENCY_REVIEW_REQUIRED'})])});
+ for(const fabricate of [false,true]){
+  const stripped=JSON.parse(JSON.stringify({...pack,items:[item]})),i=stripped.items[0];
+  delete i.metadata.homebrewCustomCurrencyReview;i.metadata.reviewCodes=i.metadata.reviewCodes.filter((c:string)=>c!=='homebrewCustomCurrencyReviewPending');
+  if(fabricate)i.payload.cost={amount:125,unit:'CP'};
+  expect(stageImportV3(stripped)).toMatchObject({ok:false,issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_CURRENCY_EVIDENCE_REQUIRED'})])});
+ }
+ const stale=JSON.parse(JSON.stringify(first.r));stale.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.id===item.id).metadata.homebrewCustomCurrencyReview.table[0].mult=10;
+ expect(()=>assembleReviewConversion(first.plan,[stale],stageImportV3)).toThrow('functionalHomebrewCurrencyEvidenceMismatch');
+ expect(run(rows.map(r=>r.kind==='_meta'?{...r,disposition:'excluded'}:r)).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'homebrewCurrencyConversionPending'})]));
+});

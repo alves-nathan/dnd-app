@@ -107,12 +107,13 @@ function spellReview(item,edges){
  access.links=links;
  return [...codes].sort(cmp);
 }
-function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeReview}={}){
+function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeReview,fileMetadata,rows}={}){
  const e=raw.entity;
  if(['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k)))fail('copyOrVariantPending');
  const publication=directPublicationEvidence(raw,row,copyEvidence,'homebrewItemPublicationStructurePending');
- // Currency conversions are file-defined; never interpret their values as CP.
- if(Object.hasOwn(e,'currencyConversion'))fail('homebrewCurrencyConversionPending');
+ // Currency declarations are review-only; never interpret their values as CP.
+ const currency=Object.hasOwn(e,'currencyConversion')&&!copyEvidence&&rows?require('./functional-homebrew-custom-currency').currencyEvidence(e,row,fileMetadata,rows):null;
+ if(Object.hasOwn(e,'currencyConversion')&&!currency)fail('homebrewCurrencyConversionPending');
  const source=sourceProjection(s,meta),type=typeof e.type==='string'?e.type.split('|'):[],kind=equipment.classify(e);
  const typeKey=type.length===1?JSON.stringify([type[0].toLowerCase(),'phb']):type.length===2?JSON.stringify(type.map(v=>v.trim().toLowerCase())):null;
  const knownType=typeKey!==null&&!!defs.types.get(typeKey);
@@ -138,6 +139,11 @@ function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeRevie
   if(customType&&(item.kind!=='equipment'||item.payload.equipmentCategory!==customType.value.name||item.payload.mechanics.typeReference?.resolved!==true))fail('homebrewItemTypeCustomProjectionPending');
  }else if(magical&&raw.kind==='item')item=magic.convert(raw,e,source,defs,commit);
  else fail('homebrewItemClassificationPending');
+ if(currency){
+  if(!['equipment','magicItem'].includes(item.kind)||item.payload.mechanics?.baseEquipment)fail('homebrewCurrencyConversionPending');
+  delete item.payload.cost;
+  item.metadata.reviewCodes=[...item.metadata.reviewCodes.filter(c=>!['costMissing','costComplexPending'].includes(c)),'homebrewCustomCurrencyReviewPending'];
+ }
  item.id=physicalCandidateId(raw);
  item.precedence={relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[],basis:'homebrewEditorialReviewPending'};
  item.provenance={...item.provenance,origin:'homebrew',repository:'TheGiddyLimit/homebrew',commit,resolverVersion:'19A.3c.2'};
@@ -146,6 +152,7 @@ function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeRevie
   ...(publication?{homebrewItemPublicationReview:publication}:{}),
   ...(customType?{homebrewCustomItemTypeReview:customType.evidence}:{}),
   ...(damageReview?{homebrewWeaponDamageReview:damageReview}:{}),
+  ...(currency?{homebrewCustomCurrencyReview:currency}:{}),
   homebrewItemClassification:{basis:unknown?'typedUnknownMundaneReview':mundane?'explicitMundane':'explicitMagicalEvidence',kind:item.kind,activation:'review-required'}};
  return item;
 }
@@ -154,6 +161,7 @@ function itemReview(item,edges){
  if(item.metadata.homebrewItemPublicationReview)codes.add('homebrewItemPublicationRelationshipPending');
  if(item.metadata.homebrewCustomItemTypeReview)codes.add('homebrewCustomItemTypeReviewPending');
  if(item.metadata.homebrewWeaponDamageReview)codes.add('homebrewWeaponDamageReviewPending');
+ if(item.metadata.homebrewCustomCurrencyReview)codes.add('homebrewCustomCurrencyReviewPending');
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,
   ...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.targetId&&e.status==='resolvedIdentity'?{targetId:e.targetId}:{}),activation:'review-required'}));
  if(item.kind==='magicItem'||notes.some(n=>['unknownItemRarityPending','weaponUsageReviewRequired','propertyReferencePending','masteryReferencePending','conditionalMasteryPending','ammunitionReferencePending','baseEquipmentPending','heavyArmorNegativeDexRuntimeReview'].includes(n))||
@@ -329,7 +337,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    const isFeature=featureKinds.has(raw.kind),isItem=itemKinds.has(raw.kind),isOrigin=originKinds.has(raw.kind),isCreature=raw.kind==='monster';
    const resolved=isOrigin?{entity:raw.entity,lineage:[]}:copyResolver.resolve(raw),projection={...raw,entity:resolved.entity};
    if(raw.kind==='subrace'&&!subraceParentIndex)subraceParentIndex=createReferenceIndex(records,[...mainItems,...emitted.map(e=>e.item)]);
-   const item=isCreature?creatureProjection(raw,resolved,s,declaration.metadata,brew.commit):isOrigin?originProjection(raw,s,declaration.metadata,brew.commit,{row,records,items:[...mainItems,...emitted.map(e=>e.item)],scope:dependencyScope,rows,commits:plan.commits,byCoordinate,parentKeys,parentIndex:subraceParentIndex}):isFeature?featureProjection(projection,s,declaration.metadata,brew.commit,{row,copyEvidence:resolved.copyEvidence}):isItem?itemProjection(projection,s,declaration.metadata,defs,brew.commit,{row,copyEvidence:resolved.copyEvidence,customTypeReview}):spellProjection(projection,s,declaration.metadata,index,brew.commit,resolved.copyEvidence,row,lastInputFile?._meta,rows);
+   const item=isCreature?creatureProjection(raw,resolved,s,declaration.metadata,brew.commit):isOrigin?originProjection(raw,s,declaration.metadata,brew.commit,{row,records,items:[...mainItems,...emitted.map(e=>e.item)],scope:dependencyScope,rows,commits:plan.commits,byCoordinate,parentKeys,parentIndex:subraceParentIndex}):isFeature?featureProjection(projection,s,declaration.metadata,brew.commit,{row,copyEvidence:resolved.copyEvidence}):isItem?itemProjection(projection,s,declaration.metadata,defs,brew.commit,{row,copyEvidence:resolved.copyEvidence,customTypeReview,fileMetadata:lastInputFile?._meta,rows}):spellProjection(projection,s,declaration.metadata,index,brew.commit,resolved.copyEvidence,row,lastInputFile?._meta,rows);
    if(resolved.copyEvidence){item.provenance.lineage=resolved.lineage;item.metadata.homebrewCopyReview=resolved.copyEvidence;}
    const edges=[...extractReferences(item,index),...inlineEdges(item,index),...spellLists(item,index)];
    // Review links after all approved canonical candidates have staged.

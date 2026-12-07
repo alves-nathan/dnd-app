@@ -107,7 +107,10 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
      assert(require('./functional-homebrew-converter').verifySpellComponentsOutput(r,item),'functionalHomebrewSpellComponentsEvidenceMismatch');
      assert(require('./functional-homebrew-custom-spell-school').verifyCustomSchoolOutput(r,item,rows),'functionalHomebrewCustomSchoolEvidenceMismatch');
     }
-    if(origin==='homebrew'&&['item','baseitem'].includes(kind))assert(require('./functional-homebrew-converter').verifyWeaponDamageOutput(r,item),'functionalHomebrewWeaponDamageEvidenceMismatch');
+    if(origin==='homebrew'&&['item','baseitem'].includes(kind)){
+     assert(require('./functional-homebrew-converter').verifyWeaponDamageOutput(r,item),'functionalHomebrewWeaponDamageEvidenceMismatch');
+     assert(require('./functional-homebrew-custom-currency').verifyCurrencyOutput(r,item,rows),'functionalHomebrewCurrencyEvidenceMismatch');
+    }
     if(origin==='homebrew'&&require('./functional-homebrew-classes').classKinds.has(kind))assert(require('./functional-homebrew-classes').verifyClassPublicationOutput(r,item),'functionalHomebrewClassPublicationEvidenceMismatch');
     if(origin==='homebrew'&&kind==='optionalfeature'){
      const raw=item.payload?.mechanics?.upstreamFeature,evidence=item.metadata?.homebrewOptionalFeatureTypeReview;
@@ -142,6 +145,10 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
  // Recompute canonical fingerprints before staging/ledger export, without
  // mutating the input runs. Do not remove a row-level blocker if any of its
  // generated items still lacks qualifying evidence.
+ for(const pack of packs)for(const item of pack.items)if(item.metadata?.homebrewCustomCurrencyReview){
+  const v=item.provenance,r=rows.get(coord('homebrew',v.path,JSON.parse(v.entityKey)[0],v.index));
+  assert(require('./functional-homebrew-custom-currency').verifyCurrencyOutput(r,item,rows,referencePacks===null?null:referenceOutputs),'functionalHomebrewCurrencyEvidenceMismatch');
+ }
  const definitionReview=require('./functional-homebrew-definition-dependencies').createDefinitionDependencyReview(plan,referenceOutputs,outputs);
  const includeReview=require('./functional-homebrew-include-collections').createIncludeCollectionReview(plan,packs.flatMap(p=>p.items));
  const qualified=new Map(),includeQualified=new Map();

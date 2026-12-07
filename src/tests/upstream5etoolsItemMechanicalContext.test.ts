@@ -15,6 +15,9 @@ test('variant field filtering preserves exactly the projected subset without has
  expect(projectItemFields({...raw,entries:cyclic},{onlyFields})).toEqual(projectItemFields(raw,{onlyFields}));
  expect(projectItemFields(raw,{onlyFields:new Set()})).toEqual([]);
 });
+test('custom currency values remain pending even when numeric',()=>{
+ expect(projectItemFields({value:125,currencyConversion:'FIXC',weight:1})).toEqual(expect.arrayContaining([expect.objectContaining({path:'/value',status:'fieldPending'}),expect.objectContaining({path:'/weight',status:'literalVerified'})]));
+});
 test('direct physical charge budgets are hypothetical, edition reviewed and input bound',()=>{
  const raw={name:'Fixture',source:'BREW',charges:5},commit='commit',path='brew.json',blob='blob',sourceId='["homebrew","BREW"]';
  const row={origin:'homebrew',path,kind:'item',index:0,blob,sourceId,disposition:'included',valueFingerprint:digest(raw)};

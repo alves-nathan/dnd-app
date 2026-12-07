@@ -133,6 +133,29 @@ function reviewOnlyAlternativeSpellIds(pack:CompendiumImportV3Input):Set<string>
 // reconstruct the reason from the retained raw scalar declarations.
 const supportedWeaponDamage=/^(?:[1-9]\d*d(?:4|6|8|10|12|20|100)|[1-9]\d*)$/i;
 const supportedWeaponDamageTypes=new Set(['A','B','C','F','O','L','N','P','I','Y','R','S','T']);
+function needsCustomCurrencyReview(item:CompendiumImportItemV3Input):boolean {
+  if(!['equipment','magicItem','weapon','armor'].includes(item.kind))return false;
+  const raw=record(record(record(item.payload)?.mechanics)?.upstreamItem);
+  return item.metadata?.homebrewCustomCurrencyReview!==undefined||!!item.metadata?.reviewCodes?.includes('homebrewCustomCurrencyReviewPending')||
+    item.provenance.origin==='homebrew'&&!!raw&&Object.hasOwn(raw,'currencyConversion');
+}
+function isReviewOnlyCustomCurrency(pack:CompendiumImportV3Input,item:CompendiumImportItemV3Input):boolean {
+  if((item.kind!=='equipment'&&item.kind!=='magicItem')||pack.source.status!=='needsReview'||pack.metadata?.activation!=='review-required'||item.source.status!=='needsReview'||!['homebrew','third-party'].includes(item.source.contentType)||
+     item.provenance.origin!=='homebrew'||item.provenance.repository!=='TheGiddyLimit/homebrew'||item.provenance.lineage.length!==0||item.metadata?.homebrewCopyReview!==undefined||item.metadata?.variantTemplateKey!==undefined||item.payload.cost!==undefined)return false;
+  const mechanics=record(item.payload.mechanics),raw=record(mechanics?.upstreamItem),review=record(item.metadata?.homebrewReview),e=record(item.metadata?.homebrewCustomCurrencyReview),m=record(e?.metadata),meta=record(m?.value),defs=record(meta?.currencyConversions);
+  if(!raw||raw.name!==item.name||raw.source!==item.provenance.sourceCode||typeof raw.currencyConversion!=='string'||!raw.currencyConversion||raw.currencyConversion.trim()!==raw.currencyConversion||raw.weapon===true||raw.armor===true||typeof raw.type==='string'&&['M','R','LA','MA','HA','S'].includes(raw.type.split('|')[0])||mechanics?.baseEquipment!==undefined||
+     ['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(raw,k))||!review||review.activation!=='review-required'||review.distribution!=='blocked'||review.sourceId!==item.source.id||review.path!==item.provenance.path||review.blob!==item.provenance.blob||review.rulesEra!==item.source.rulesEra||review.classification!==item.source.contentType||
+     !e||e.status!=='localCurrencyDefinitionReview'||e.currencyId!==raw.currencyConversion||e.costConversionAuthorized!==false||e.activation!=='review-required'||e.runtimeEligible!==false||typeof e.inputFingerprint!=='string'||!(/^[a-f0-9]{64}$/).test(e.inputFingerprint)||
+     !m||m.coordinate!==JSON.stringify(['homebrew',item.provenance.path,'_meta',null])||m.inputFingerprint!==review.fileMetadataFingerprint||typeof m.inputFingerprint!=='string'||!(/^[a-f0-9]{64}$/).test(m.inputFingerprint)||!Array.isArray(meta?.sources)||meta.sources.length!==1||record(meta.sources[0])?.json!==raw.source||!defs||!Object.hasOwn(defs,raw.currencyConversion)||!Array.isArray(e.table)||!e.table.length||JSON.stringify(defs[raw.currencyConversion])!==JSON.stringify(e.table)||!item.metadata?.reviewCodes?.includes('homebrewCustomCurrencyReviewPending'))return false;
+  const coins=new Set<string>();let fallback=0;
+  for(const v of e.table){
+    const c=record(v);
+    if(!c||typeof c.coin!=='string'||!c.coin||c.coin.trim()!==c.coin||coins.has(c.coin.toLowerCase())||typeof c.mult!=='number'||!Number.isFinite(c.mult)||c.mult<=0||Object.keys(c).some(k=>!['coin','mult','isFallback'].includes(k))||Object.hasOwn(c,'isFallback')&&typeof c.isFallback!=='boolean')return false;
+    coins.add(c.coin.toLowerCase());if(c.isFallback===true)fallback++;
+  }
+  return fallback<=1;
+}
+
 function isReviewOnlyUnresolvedWeapon(pack:CompendiumImportV3Input,item:CompendiumImportItemV3Input):boolean {
   if(item.kind!=='weapon'||item.payload.damageMode!=='unresolved'||pack.source.status!=='needsReview'||pack.metadata?.activation!=='review-required'||
      item.source.status!=='needsReview'||!['homebrew','third-party'].includes(item.source.contentType)||
@@ -380,9 +403,14 @@ export function stageImportV3(input:unknown,options:ImportSemanticValidationOpti
   if (precedenceIssues.some(i => i.severity === 'error')) return {ok:false as const,activation:'review-required' as const,issues:precedenceIssues};
   // Non-damaging records cannot enter the V2 compatibility projection.
   // Preserve their V3 identity for reference checks, not mechanical execution.
-  const omitted = parsed.data.items.filter(i=>i.kind === 'weapon' && (i.payload.damageMode === 'nonDamaging'||i.payload.damageMode==='unresolved'||i.metadata?.homebrewWeaponDamageReview!==undefined)||i.kind==='spell'&&(['copyClassAccessNotObserved','explicitClassIdentityMissing','directClassListNotObserved'].includes(String(record(i.metadata?.homebrewSpellAccess)?.policy))||needsIncompleteSpellReview(i,'components')||needsIncompleteSpellReview(i,'school'))||needsExceptionalCreatureReview(i));
+  const omitted = parsed.data.items.filter(i=>i.kind === 'weapon' && (i.payload.damageMode === 'nonDamaging'||i.payload.damageMode==='unresolved'||i.metadata?.homebrewWeaponDamageReview!==undefined)||i.kind==='spell'&&(['copyClassAccessNotObserved','explicitClassIdentityMissing','directClassListNotObserved'].includes(String(record(i.metadata?.homebrewSpellAccess)?.policy))||needsIncompleteSpellReview(i,'components')||needsIncompleteSpellReview(i,'school'))||needsExceptionalCreatureReview(i)||needsCustomCurrencyReview(i));
   const omissionIssues:V3StagingIssue[] = [];
   for(const item of omitted){
+    if(needsCustomCurrencyReview(item)){
+      if(!isReviewOnlyCustomCurrency(parsed.data,item))omissionIssues.push({severity:'error',code:'V3_HOMEBREW_CURRENCY_EVIDENCE_REQUIRED',message:'Custom currency requires bound local definition evidence without official cost',itemId:item.id});
+      else omissionIssues.push({severity:'warning',code:'V3_HOMEBREW_CURRENCY_REVIEW_REQUIRED',message:'Item retained in V3 only; currency conversion pending',itemId:item.id});
+      continue;
+    }
     if(item.kind==='creatureStatBlock'){
       if(!isReviewOnlyExceptionalCreature(parsed.data,item))omissionIssues.push({severity:'error',code:'V3_HOMEBREW_CREATURE_STATS_EVIDENCE_REQUIRED',message:'Exceptional creature stats require exact review evidence',itemId:item.id});
       else omissionIssues.push({severity:'warning',code:'V3_HOMEBREW_CREATURE_STATS_REVIEW_REQUIRED',message:'Creature retained in V3 only; exceptional stats pending',itemId:item.id});

@@ -119,6 +119,10 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,sharedRea
    const v=i.provenance,r=rows.get(JSON.stringify(['homebrew',v.path,'spell',v.index]));
    assert(require('./functional-homebrew-custom-spell-school').verifyCustomSchoolOutput(r,i,rows,actual),'functionalReadbackCustomSchoolEvidenceMismatch');
   }
+  for(const p of canonicalPacks)for(const i of p.items)if(i.metadata?.homebrewCustomCurrencyReview||i.metadata?.reviewCodes?.includes('homebrewCustomCurrencyReviewPending')){
+   const v=i.provenance,r=rows.get(JSON.stringify(['homebrew',v.path,JSON.parse(v.entityKey)[0],v.index]));
+   assert(require('./functional-homebrew-custom-currency').verifyCurrencyOutput(r,i,rows,actual),'functionalReadbackCurrencyEvidenceMismatch');
+  }
   const typeRows=rows,customTypes=require('./functional-homebrew-custom-item-types');
   let legacyTypeIndex;
   for(const p of canonicalPacks)for(const i of p.items)if(i.metadata?.homebrewCustomItemTypeReview||i.metadata?.reviewCodes?.includes('homebrewCustomItemTypeReviewPending')){

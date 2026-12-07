@@ -38,7 +38,7 @@ function projectItemFields(raw,{onlyFields}={}){
  }
  for(const key of ['weight','value','ac','reload']){
   if(!Object.hasOwn(raw,key))continue;
-  const v=raw[key],ok=typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1e9&&(!['ac','reload'].includes(key)||Number.isSafeInteger(v));
+  const v=raw[key],ok=!(key==='value'&&Object.hasOwn(raw,'currencyConversion'))&&typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1e9&&(!['ac','reload'].includes(key)||Number.isSafeInteger(v));
   field(key,v,ok?{kind:'literalScalar',value:v}:null);
  }
  for(const key of ['packContents','additionalEntries','attachedSpells','reqAttune','baseItem','property','mastery','dmg1','dmg2','dmgType','range','entries','modifySpeed','ability','resist','immune','conditionImmune','vulnerable','bonusWeaponCritDamage','bonusSavingThrowConcentration','chargesAlt','rechargeAlt'])if(Object.hasOwn(raw,key))field(key,raw[key],null);
