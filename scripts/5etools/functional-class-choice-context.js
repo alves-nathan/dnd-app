@@ -37,7 +37,7 @@ function validateFacts(f){
  (!Object.hasOwn(f,'flags')||rec(f.flags)&&Object.entries(f.flags).every(([k,v])=>Object.values(flags).includes(k)&&typeof v==='boolean'));
 }
 function pointer(raw,path){return path.split('/').slice(1).reduce((v,k)=>v?.[k],raw);}
-function buildClassChoiceContext(plan,manifest,packs,snapshots,typed,optionalOwners,rows=new Map(plan.rows.map(r=>[coord(r),r])),expectedItems){
+function buildClassChoiceContext(plan,manifest,packs,snapshots,typed,optionalOwners,rows=new Map(plan.rows.map(r=>[coord(r),r])),expectedItems,{sharedReadOnly=false}={}){
  const target=manifest.ledger.filter(l=>l.status==='partialReview'&&l.diagnostics.some(d=>Object.hasOwn(actions,d)));
  const all=new Map(),outputById=expectedItems??new Map(manifest.ledger.flatMap(l=>l.outputs.map(o=>[o.id,{o,r:rows.get(l.coordinate),l}])));
  for(const pack of packs)for(const item of pack.items){assert(!all.has(item.id));all.set(item.id,{item,packId:pack.id});}
@@ -145,6 +145,6 @@ function buildClassChoiceContext(plan,manifest,packs,snapshots,typed,optionalOwn
   }
   return seal({schemaVersion:'dnd-upstream-class-choice-result.v1',contextFingerprint:prepared.fingerprint,requestFingerprint:digest(q),status,reason,...(result?{result}:{}),grantAuthorized:false,selectionAuthorized:false,eligibilityAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false});
  }
- return {prepared:clone(prepared),evaluate};
+ return {prepared:require('./functional-prepared-report').exposePrepared(prepared,sharedReadOnly),evaluate};
 }
 module.exports={buildClassChoiceContext,projectPrerequisite};

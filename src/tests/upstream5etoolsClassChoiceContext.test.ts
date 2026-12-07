@@ -23,5 +23,15 @@ test('prerequisite context is input bound and never authorizes acquisition',()=>
  expect(s.evaluate({...q,review,facts:{characterLevel:3}}).status).toBe('contextNotSatisfied');
  expect(s.evaluate({...q,review,facts:{}}).status).toBe('contextPending');
  expect(()=>s.evaluate({...q,review,facts:{characterLevel:21}})).toThrow('functionalClassChoiceRequestInvalid');
+ const shared=buildClassChoiceContext(plan,manifest,packs,snapshots,{edges:[]},new Map(),undefined,undefined,{sharedReadOnly:true});
+ expect(shared.prepared).toEqual(s.prepared);
+ expect(Object.isFrozen(shared.prepared)).toBe(true);
+ const tree=shared.prepared.owners[0].fields[0].projection.tree;
+ expect(Object.isFrozen(tree.children[0].children[0])).toBe(true);
+ expect(Reflect.set(tree.children[0].children[0],'minimum',20)).toBe(false);
+ expect(shared.evaluate({...q,review})).toEqual(s.evaluate({...q,review}));
+ expect(Object.isFrozen(raw.prerequisite[0])).toBe(false);
+ expect(Reflect.set(s.prepared.owners[0].fields[0].projection.tree.children[0].children[0],'minimum',20)).toBe(true);
+ expect(s.evaluate({...q,review})).toEqual(shared.evaluate({...q,review}));
 });
 export {};
