@@ -23,17 +23,34 @@ function publicationEvidence(e){
  }
  return Object.keys(observed).length?{status:'publicationRelationshipPending',activation:'review-required',runtimeEligible:false,observed}:null;
 }
+const exceptionalAbilityKeys=['str','dex','con','int','wis','cha'];
+const sizeLabels={T:'Tiny',S:'Small',M:'Medium',L:'Large',H:'Huge',G:'Gargantuan',V:'Varies'};
+const exceptionalCodes={scores:'homebrewCreatureAbilityScoreReviewPending',size:'homebrewCreatureVariableSizeReviewPending'};
+// Observe, never normalize or calculate an exceptional score. "V" is the
+// pinned upstream parser's literal "Varies", not a selected size category.
+function exceptionalStats(e){
+ const abilityScores=exceptionalAbilityKeys.flatMap(field=>{
+  const v=e[field];
+  if(v===null)return [{field,reason:'explicitNull'}];
+  if(typeof v==='number'&&Number.isFinite(v)&&(!Number.isInteger(v)||v<1||v>30))return [{field,reason:'outsideSupportedScoreDomain'}];
+  return [];
+ });
+ const variableSize=Array.isArray(e.size)&&e.size.includes('V')&&e.size.every(v=>typeof v==='string'&&Object.hasOwn(sizeLabels,v));
+ return abilityScores.length||variableSize?{abilityScores,variableSize,activation:'review-required',runtimeEligible:false,inputFingerprint:digest(e)}:null;
+}
 function creatureProjection(raw,resolved,s,meta,commit){
  const e=resolved.entity,source=sourceProjection(s,meta);
  if(['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k)))fail('homebrewCreatureStructurePending');
  const publication=publicationEvidence(e);
  if(!['2014','2024'].includes(source.rulesEra)||e.edition!==undefined&&e.edition!==(source.rulesEra==='2014'?'classic':'one'))fail('homebrewCreatureEditionPending');
- const {item}=convertCreature(raw,resolved,source,commit,{functional:true});
+ const exception=!resolved.copyEvidence&&resolved.lineage?.length===0&&digest(raw.entity)===digest(e)?exceptionalStats(e):null;
+ const {item}=convertCreature(raw,resolved,source,commit,{functional:true,reviewExceptionalScores:!!exception?.abilityScores.length,reviewVariableSize:exception?.variableSize===true});
  item.id=physicalCandidateId(raw);
  item.precedence={relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[],basis:'homebrewEditorialReviewPending'};
  item.provenance={...item.provenance,origin:'homebrew',repository:'TheGiddyLimit/homebrew',commit,resolverVersion:'19A.3c.9'};
  item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked','homebrewCreatureSemanticsReviewPending',...(publication?['homebrewCreaturePublicationRelationshipPending']:[])])].sort(cmp),
   ...(publication?{homebrewCreaturePublicationReview:publication}:{}),
+  ...(exception?{homebrewCreatureExceptionalStatsReview:exception}:{}),
   homebrewPolicy:{sourceId:s.id,sourceFingerprint:s.fingerprint,classification:s.classification,classificationProvisional:false,distribution:'blocked',activation:'review-required'}};
  return item;
 }
@@ -63,12 +80,24 @@ function creatureReview(item,edges,row,ctx){
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.status==='resolvedIdentity'&&e.targetId?{targetId:e.targetId}:{}),activation:'review-required'}));
  const group=groupEvidence(item,row,ctx);
  item.metadata.homebrewCreatureReview={activation:'review-required',runtimeEligible:false,links,...(group?{legendaryGroup:group}:{})};
- return ['homebrewCreatureSemanticsReviewPending',...(item.metadata.homebrewCreaturePublicationReview?['homebrewCreaturePublicationRelationshipPending']:[]),...(links.some(e=>e.status!=='resolvedIdentity')?['homebrewCreatureReferencePending']:[]),...(group&&group.status!=='selectedDefinitionReview'?['homebrewCreatureLegendaryGroupPending']:[])];
+ const exception=item.metadata.homebrewCreatureExceptionalStatsReview;
+ return ['homebrewCreatureSemanticsReviewPending',...(exception?.abilityScores.length?[exceptionalCodes.scores]:[]),...(exception?.variableSize?[exceptionalCodes.size]:[]),...(item.metadata.homebrewCreaturePublicationReview?['homebrewCreaturePublicationRelationshipPending']:[]),...(links.some(e=>e.status!=='resolvedIdentity')?['homebrewCreatureReferencePending']:[]),...(group&&group.status!=='selectedDefinitionReview'?['homebrewCreatureLegendaryGroupPending']:[])];
 }
 function verifyCreatureOutput(row,item,rows,commits){
  const raw=item.payload.mechanics?.upstreamCreature;
  if(item.kind!=='creatureStatBlock'||!raw||identity('monster',raw)!==item.provenance.entityKey)return false;
  if(!item.metadata.homebrewCopyReview&&digest(raw)!==row.valueFingerprint)return false;
+ const exception=exceptionalStats(raw),observed=item.metadata?.homebrewCreatureExceptionalStatsReview;
+ if(digest(observed??null)!==digest(exception))return false;
+ if(exception){
+  if(item.metadata.homebrewCopyReview||item.provenance.lineage?.length!==0||exception.inputFingerprint!==row.valueFingerprint||!row.homebrewReview)return false;
+  if(exception.abilityScores.length&&['abilityScores','abilities','abilityModifiers'].some(k=>Object.hasOwn(item.payload,k)))return false;
+  if(exception.variableSize){
+   const sizes=raw.size.map(v=>sizeLabels[v]),expected=sizes.length===1?sizes[0]:sizes;
+   if(digest(item.payload.size)!==digest(expected))return false;
+  }
+ }
+ if(!!item.metadata.reviewCodes?.includes(exceptionalCodes.scores)!==!!exception?.abilityScores.length||!!item.metadata.reviewCodes?.includes(exceptionalCodes.size)!==!!exception?.variableSize)return false;
  let publication;try{publication=publicationEvidence(raw);}catch{return false;}
  if(digest(publication)!==digest(item.metadata.homebrewCreaturePublicationReview??null))return false;
  if(publication&&(!item.metadata.reviewCodes?.includes('homebrewCreaturePublicationRelationshipPending')||item.precedence.relation!=='unresolved'||item.precedence.supersedes.length||item.precedence.reprints.length||item.precedence.coexistsWith.length))return false;

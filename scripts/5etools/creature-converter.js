@@ -92,7 +92,7 @@ function speed(e,notes,options) {
   return out;
 }
 function scores(e,notes,options) {
-  const out={};let dynamic=false,undeclared=false;
+  const out={};let dynamic=false,undeclared=false,exceptional=false;
   for(const k of abilityKeys) {
     // The upstream renderer distinguishes absent scores from numbers.
     // Review-only: retain any declared scores in raw evidence, not a
@@ -105,13 +105,17 @@ function scores(e,notes,options) {
       if(options.functional===true&&record(v)&&Object.keys(v).length===1&&typeof v.special==='string'&&v.special.trim()){
         dynamic=true;continue;
       }
+      if(options.functional===true&&options.reviewExceptionalScores===true&&(v===null||typeof v==='number'&&Number.isFinite(v))){
+        exceptional=true;continue;
+      }
       fail('invalidAbilityScore');
     }
     out[k.toUpperCase()]=v;
   }
   if(dynamic)notes.add('dynamicAbilityScoresPending');
   if(undeclared)notes.add('abilityScoresNotDeclaredPending');
-  if(dynamic||undeclared)return undefined;
+  if(exceptional)notes.add('homebrewCreatureAbilityScoreReviewPending');
+  if(dynamic||undeclared||exceptional)return undefined;
   return out;
 }
 function modifiers(v,keys,notes,code) {
@@ -202,8 +206,10 @@ function projectCreature(recordEntry,resolved,source,commit,options) {
   // Restrict this to recognized codes; do not choose or infer variable sizes.
   const scalarSize=options.functional===true&&typeof e.size==='string'&&own(sizeNames,e.size);
   const rawSizes=scalarSize?[e.size]:e.size;
-  if(!Array.isArray(rawSizes)||!rawSizes.length||!rawSizes.every(x=>typeof x==='string'&&own(sizeNames,x))) fail('unsupportedSize');
-  const sizes=rawSizes.map(x=>sizeNames[x]);
+  const variableSize=options.functional===true&&options.reviewVariableSize===true&&Array.isArray(e.size)&&e.size.includes('V');
+  if(!Array.isArray(rawSizes)||!rawSizes.length||!rawSizes.every(x=>typeof x==='string'&&(own(sizeNames,x)||variableSize&&x==='V'))) fail('unsupportedSize');
+  const sizes=rawSizes.map(x=>x==='V'?'Varies':sizeNames[x]);
+  if(variableSize)notes.add('homebrewCreatureVariableSizeReviewPending');
   if(scalarSize)notes.add('scalarSizeRepresentation');
   if(sizes.length>1) notes.add('multipleSizes');
   const challengeRaw=record(e.cr)?e.cr.cr:e.cr;

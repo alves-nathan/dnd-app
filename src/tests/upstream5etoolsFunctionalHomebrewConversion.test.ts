@@ -969,3 +969,40 @@ test('retains an independently declared spell without components in V3 only',()=
  expect(explicit.id).toBe(item.id);expect(explicit.payload.components).toEqual({verbal:false,somatic:false,material:false});
  expect(explicit.metadata.homebrewSpellComponentsReview).toBeUndefined();
 });
+
+test('retains exact exceptional creature scores and variable size without gameplay defaults',()=>{
+ const f=fixture(),base=f.body.rows[0];
+ const monster={name:'Fixture Exceptional Creature',source:'FIX',size:['M'],type:'beast',ac:[13],hp:{average:11,formula:'2d8 + 2'},speed:{walk:30},str:12,dex:14,con:12,int:3,wis:10,cha:5};
+ const run=(raw:any)=>{
+  f.brewData[path].monster=[raw];
+  const body={...f.body,rows:[...f.body.rows,{...base,kind:'monster',index:0,valueFingerprint:digest(raw)}]},plan={...body,fingerprint:digest(body)};
+  const r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);
+  return {plan,r};
+ };
+ const raw={...monster,size:['M','V'],str:35,cha:null},first=run(raw),result=assembleReviewConversion(first.plan,[first.r],stageImportV3);
+ const pack=result.packs.find((p:any)=>p.items.some((i:any)=>i.name===monster.name)),item=pack.items.find((i:any)=>i.name===monster.name);
+ expect(item.payload.size).toEqual(['Medium','Varies']);
+ expect(item.payload.abilityScores).toBeUndefined();
+ expect(item.payload.mechanics.upstreamCreature).toEqual(raw);
+ expect(item.metadata.homebrewCreatureExceptionalStatsReview).toEqual({abilityScores:[{field:'str',reason:'outsideSupportedScoreDomain'},{field:'cha',reason:'explicitNull'}],variableSize:true,activation:'review-required',runtimeEligible:false,inputFingerprint:digest(raw)});
+ expect(result.manifest.ledger.find((l:any)=>JSON.parse(l.coordinate)[2]==='monster')).toMatchObject({status:'partialReview',diagnostics:expect.arrayContaining(['homebrewCreatureAbilityScoreReviewPending','homebrewCreatureVariableSizeReviewPending','homebrewCreatureSemanticsReviewPending'])});
+ const staged=stageImportV3({...pack,items:[item]});
+ expect(staged).toMatchObject({ok:true,projectionExcludedIds:[item.id],issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_CREATURE_STATS_REVIEW_REQUIRED'})])});
+ for(const mutate of [(i:any)=>{i.payload.abilityScores={STR:30};},(i:any)=>{i.payload.size='Medium';},(i:any)=>{delete i.metadata.homebrewCreatureExceptionalStatsReview;}]){
+  const fake=JSON.parse(JSON.stringify({...pack,items:[item]}));mutate(fake.items[0]);
+  expect(stageImportV3(fake)).toMatchObject({ok:false,issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_CREATURE_STATS_EVIDENCE_REQUIRED'})])});
+ }
+ const stale=JSON.parse(JSON.stringify(first.r));
+ stale.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.id===item.id).metadata.homebrewCreatureExceptionalStatsReview.inputFingerprint='f'.repeat(64);
+ expect(()=>assembleReviewConversion(first.plan,[stale],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
+ const scoresOnly=run({...monster,str:0}).r.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===monster.name);
+ expect(scoresOnly.id).toBe(item.id);expect(scoresOnly.payload.size).toBe('Medium');expect(scoresOnly.payload.abilityScores).toBeUndefined();
+ const sizeOnly=run({...monster,size:['V']}).r.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===monster.name);
+ expect(sizeOnly.payload.size).toBe('Varies');expect(sizeOnly.payload.abilityScores.STR).toBe(12);
+ const normal=run(monster).r.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===monster.name);
+ expect(normal.id).toBe(item.id);expect(normal.metadata.homebrewCreatureExceptionalStatsReview).toBeUndefined();
+ for(const malformed of [{...monster,size:['V','X']},{...monster,str:'35'},{...monster,str:35,dex:[]}]){
+  const blocked=run(malformed).r.result;
+  expect(blocked.packs.flatMap((p:any)=>p.items).some((i:any)=>i.name===monster.name)).toBe(false);
+ }
+});

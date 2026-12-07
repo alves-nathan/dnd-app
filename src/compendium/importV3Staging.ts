@@ -177,6 +177,54 @@ function isReviewOnlyClasslessHomebrewCopy(pack:CompendiumImportV3Input,item:Com
 // identities remains a review record, not a V2 spell or a class grant.
 // No component declaration is not a declaration of zero components.
 // Exclude the entire spell from V2 projection; do not manufacture flags.
+// Exceptional creature stats are retained for consultation only. Do not
+// choose a size, clamp a score or expose the record in the V2 probe.
+const exceptionalSizeLabels:Record<string,string>={T:'Tiny',S:'Small',M:'Medium',L:'Large',H:'Huge',G:'Gargantuan',V:'Varies'};
+function exceptionalCreatureStats(raw:Record<string,unknown>){
+  const abilityScores:{field:string;reason:string}[]=[];
+  for(const field of ['str','dex','con','int','wis','cha']){
+    const v=raw[field];
+    if(v===null)abilityScores.push({field,reason:'explicitNull'});
+    else if(typeof v==='number'&&Number.isFinite(v)&&(!Number.isInteger(v)||v<1||v>30))abilityScores.push({field,reason:'outsideSupportedScoreDomain'});
+  }
+  const variableSize=Array.isArray(raw.size)&&raw.size.includes('V')&&raw.size.every(v=>typeof v==='string'&&Object.hasOwn(exceptionalSizeLabels,v));
+  return {abilityScores,variableSize};
+}
+function needsExceptionalCreatureReview(item:CompendiumImportItemV3Input):boolean {
+  if(item.kind!=='creatureStatBlock')return false;
+  const raw=record(item.payload.mechanics?.upstreamCreature);
+  if(item.metadata?.homebrewCreatureExceptionalStatsReview!==undefined)return true;
+  if(item.provenance.origin!=='homebrew'||!raw)return false;
+  const x=exceptionalCreatureStats(raw);
+  return x.variableSize||x.abilityScores.length>0;
+}
+function isReviewOnlyExceptionalCreature(pack:CompendiumImportV3Input,item:CompendiumImportItemV3Input):boolean {
+  if(item.kind!=='creatureStatBlock'||pack.source.status!=='needsReview'||pack.metadata?.activation!=='review-required'||
+     item.source.status!=='needsReview'||!['homebrew','third-party'].includes(item.source.contentType)||
+     item.provenance.origin!=='homebrew'||item.provenance.repository!=='TheGiddyLimit/homebrew'||
+     item.provenance.lineage.length!==0||item.metadata?.homebrewCopyReview!==undefined)return false;
+  const review=record(item.metadata?.homebrewReview),evidence=record(item.metadata?.homebrewCreatureExceptionalStatsReview),raw=record(item.payload.mechanics?.upstreamCreature),codes=item.metadata?.reviewCodes;
+  if(!review||review.activation!=='review-required'||review.distribution!=='blocked'||review.sourceId!==item.source.id||
+     review.path!==item.provenance.path||review.blob!==item.provenance.blob||review.rulesEra!==item.source.rulesEra||review.classification!==item.source.contentType||
+     !evidence||evidence.activation!=='review-required'||evidence.runtimeEligible!==false||typeof evidence.inputFingerprint!=='string'||!(/^[a-f0-9]{64}$/).test(evidence.inputFingerprint)||
+     !raw||raw.name!==item.name||raw.source!==item.provenance.sourceCode||['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(raw,k))||!Array.isArray(codes))return false;
+  const expected=exceptionalCreatureStats(raw);
+  if(!expected.abilityScores.length&&!expected.variableSize||JSON.stringify(evidence.abilityScores)!==JSON.stringify(expected.abilityScores)||evidence.variableSize!==expected.variableSize||
+     codes.includes('homebrewCreatureAbilityScoreReviewPending')!==!!expected.abilityScores.length||codes.includes('homebrewCreatureVariableSizeReviewPending')!==expected.variableSize)return false;
+  // Validate the rest of the score and size shapes too; the exception must
+  // not conceal an unrelated malformed value.
+  for(const field of ['str','dex','con','int','wis','cha']){
+    if(!Object.hasOwn(raw,field)||expected.abilityScores.some(x=>x.field===field))continue;
+    const v=raw[field],special=record(v);
+    if(!(typeof v==='number'&&Number.isInteger(v)&&v>=1&&v<=30)&&!(special&&Object.keys(special).length===1&&typeof special.special==='string'&&special.special.trim()))return false;
+  }
+  if(expected.abilityScores.length&&['abilityScores','abilities','abilityModifiers'].some(k=>Object.hasOwn(item.payload,k)))return false;
+  const rawSizes=typeof raw.size==='string'?[raw.size]:raw.size;
+  if(!Array.isArray(rawSizes)||!rawSizes.length||!rawSizes.every(v=>typeof v==='string'&&Object.hasOwn(exceptionalSizeLabels,v)&&(v!=='V'||expected.variableSize)))return false;
+  const sizes=rawSizes.map(v=>exceptionalSizeLabels[v as string]);
+  return JSON.stringify(item.payload.size)===JSON.stringify(sizes.length===1?sizes[0]:sizes);
+}
+
 function isReviewOnlyUndeclaredSpellComponents(pack:CompendiumImportV3Input,item:CompendiumImportItemV3Input):boolean {
   if(item.kind!=='spell'||pack.source.status!=='needsReview'||pack.metadata?.activation!=='review-required'||
      item.source.status!=='needsReview'||!['homebrew','third-party'].includes(item.source.contentType)||
@@ -283,9 +331,14 @@ export function stageImportV3(input:unknown,options:ImportSemanticValidationOpti
   if (precedenceIssues.some(i => i.severity === 'error')) return {ok:false as const,activation:'review-required' as const,issues:precedenceIssues};
   // Non-damaging records cannot enter the V2 compatibility projection.
   // Preserve their V3 identity for reference checks, not mechanical execution.
-  const omitted = parsed.data.items.filter(i=>i.kind === 'weapon' && i.payload.damageMode === 'nonDamaging'||i.kind==='spell'&&(['copyClassAccessNotObserved','explicitClassIdentityMissing','directClassListNotObserved'].includes(String(record(i.metadata?.homebrewSpellAccess)?.policy))||i.metadata?.homebrewSpellComponentsReview!==undefined));
+  const omitted = parsed.data.items.filter(i=>i.kind === 'weapon' && i.payload.damageMode === 'nonDamaging'||i.kind==='spell'&&(['copyClassAccessNotObserved','explicitClassIdentityMissing','directClassListNotObserved'].includes(String(record(i.metadata?.homebrewSpellAccess)?.policy))||i.metadata?.homebrewSpellComponentsReview!==undefined)||needsExceptionalCreatureReview(i));
   const omissionIssues:V3StagingIssue[] = [];
   for(const item of omitted){
+    if(item.kind==='creatureStatBlock'){
+      if(!isReviewOnlyExceptionalCreature(parsed.data,item))omissionIssues.push({severity:'error',code:'V3_HOMEBREW_CREATURE_STATS_EVIDENCE_REQUIRED',message:'Exceptional creature stats require exact review evidence',itemId:item.id});
+      else omissionIssues.push({severity:'warning',code:'V3_HOMEBREW_CREATURE_STATS_REVIEW_REQUIRED',message:'Creature retained in V3 only; exceptional stats pending',itemId:item.id});
+      continue;
+    }
     if(item.kind==='spell'){
       const componentsPending=item.metadata?.homebrewSpellComponentsReview!==undefined;
       if(componentsPending){
