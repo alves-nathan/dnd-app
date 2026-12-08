@@ -28,6 +28,26 @@ test('worksheet never approves by default, binds explicit approval and rejects s
  f.data[f.file]._meta.sources[0].full='Changed';
  expect(()=>applyReview(...args,worksheet,doc)).toThrow('functionalReviewWorksheetStale');
 });
+test('readiness derives the same worksheet and bindings with one fresh source inspection',()=>{
+ const f=fixture(),{prepareReviewReadinessInputs}=require('../../scripts/5etools/functional-homebrew-review-workflow');
+ const {selectFunctionalCorpus}=require('../../scripts/5etools/functional-corpus');
+ const {buildHomebrewReviewBindings}=require('../../scripts/5etools/functional-homebrew-review');
+ const {decisionsTemplate}=prepareReview(f.snapshot,f.inventory,f.draft,f.selection);
+ const decision={...decisionsTemplate.decisions[0],approved:true,reviewer:'fixture',evidence:'fixture',classification:'third-party',rulesEra:'2024'};
+ const selection={...f.selection,homebrewReviewDecisions:[decision]},args=[f.snapshot,f.inventory,f.draft,selection];
+ const scope=selectFunctionalCorpus(f.draft,selection),{worksheet}=prepareReview(...args);
+ const decisions=new Map(scope.sources.map((s:any)=>[s.id,s.decision?.disposition??null]));
+ const bindings=buildHomebrewReviewBindings(f.snapshot,f.inventory,f.draft.commits,decisions,[decision]);
+ const read=f.snapshot.readJson,spy=jest.spyOn(f.snapshot,'readJson').mockImplementation(read);
+ prepareReview(...args);buildHomebrewReviewBindings(f.snapshot,f.inventory,f.draft.commits,decisions,[decision]);
+ const separateReads=spy.mock.calls.length;spy.mockClear();
+ expect(prepareReviewReadinessInputs(...args)).toEqual({scope,worksheet,bindings});
+ expect(spy.mock.calls.length).toBeLessThan(separateReads);
+ spy.mockRestore();
+ expect(()=>prepareReviewReadinessInputs(f.snapshot,f.inventory,f.draft,{...selection,homebrewReviewDecisions:[{...decision,reviewer:''}]})).toThrow('functionalHomebrewReviewNotAuthorized');
+ f.data[f.file]._meta.sources[0].full='Changed';
+ expect(()=>prepareReviewReadinessInputs(...args)).toThrow('functionalHomebrewReviewStale');
+});
 test('identity gaps remain visible and cannot be approved, output is exclusive and external',()=>{
  const f=fixture();f.data[f.file]._meta.sources.push({json:'fix',full:'Collision'});
  const {worksheet,decisionsTemplate}=prepareReview(f.snapshot,f.inventory,f.draft,f.selection);

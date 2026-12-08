@@ -1,9 +1,8 @@
 'use strict';
 // Separate source decisions, physical bindings, representation and runtime.
 const {digest}=require('./integrated-review');
-const {selectFunctionalCorpus}=require('./functional-corpus');
-const {prepareReview}=require('./functional-homebrew-review-workflow');
-const {buildHomebrewReviewBindings,reviewForRow}=require('./functional-homebrew-review');
+const {prepareReviewReadinessInputs}=require('./functional-homebrew-review-workflow');
+const {reviewForRow}=require('./functional-homebrew-review');
 const {buildHomebrewReviewQueue}=require('./functional-homebrew-review-queue');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const sealed=x=>{const {fingerprint,...body}=x;return digest(body)===fingerprint;};
@@ -12,8 +11,7 @@ const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const bump=(o,k)=>o[k]=(o[k]||0)+1;
 const blank=()=>({sources:0,approvedSources:0,awaitingReviewSources:0,identityPendingSources:0,selectedRows:0,boundRows:0,canonicalRows:0,canonicalItems:0,referenceRows:0,fallbackRows:0,outputlessRows:0,approvedOutputlessRows:0,unboundRows:0,byStatus:{}});
 function buildReviewReadiness(snapshot,inventory,draft,selection,plan,manifest,contract){
- const {worksheet}=prepareReview(snapshot,inventory,draft,selection),scope=selectFunctionalCorpus(draft,selection);
- const bindings=buildHomebrewReviewBindings(snapshot,inventory,draft.commits,new Map(scope.sources.map(s=>[s.id,s.decision?.disposition??null])),selection.homebrewReviewDecisions??[]);
+ const {worksheet,scope,bindings}=prepareReviewReadinessInputs(snapshot,inventory,draft,selection);
  assert(plan.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&manifest.schemaVersion==='dnd-upstream-functional-conversion.v1'&&contract.schemaVersion==='dnd-upstream-initial-catalog-contract.v1'&&sealed(plan)&&sealed(manifest)&&sealed(contract)&&digest(plan.commits)===digest(draft.commits)&&digest(manifest.commits)===digest(draft.commits)&&digest(contract.commits)===digest(draft.commits)&&plan.bindings.corpus===draft.fingerprint&&plan.bindings.scope===scope.fingerprint&&manifest.bindings.inputPlan===plan.fingerprint&&contract.bindings.inputPlan===plan.fingerprint&&contract.bindings.conversionManifest===manifest.fingerprint&&contract.readiness.status==='blocked'&&contract.runtimeEligible===false&&manifest.runtimeEligible===false,'functionalReviewReadinessBindingMismatch');
  assert(contract.inventory.observed===plan.rows.length&&contract.inventory.selected===manifest.counts.selected&&contract.inventory.canonicalItems===manifest.counts.exportedItems&&contract.inventory.referenceRecords===manifest.counts.referenceRecords,'functionalReviewReadinessInventoryMismatch');
  const queue=buildHomebrewReviewQueue(draft,worksheet),candidates=new Map(worksheet.candidates.map(c=>[c.selectionId,c])),sourceRows=new Map(),byRoute={},totals=blank();

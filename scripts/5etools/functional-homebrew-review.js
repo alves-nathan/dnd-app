@@ -80,7 +80,12 @@ function inspectHomebrewSources(snapshot,inventory,commits,sourceDecisions){
 function buildHomebrewReviewBindings(snapshot,inventory,commits,sourceDecisions,decisions=[]){
  assert(Array.isArray(decisions),'functionalHomebrewReviewInvalid');
  const bindings=new Map();if(!decisions.length)return bindings;
- const candidates=inspectHomebrewSources(snapshot,inventory,commits,sourceDecisions),known=new Map([...candidates.values()].filter(c=>c.status==='reviewRequired').map(c=>[c.sourceId,c])),seen=new Set();
+ return bindInspectedSources(snapshot,commits,inspectHomebrewSources(snapshot,inventory,commits,sourceDecisions),decisions);
+}
+// Private: only candidates produced in this invocation may enter this path.
+function bindInspectedSources(snapshot,commits,candidates,decisions){
+ assert(Array.isArray(decisions),'functionalHomebrewReviewInvalid');
+ const bindings=new Map(),known=new Map([...candidates.values()].filter(c=>c.status==='reviewRequired').map(c=>[c.sourceId,c])),seen=new Set();
  for(const decision of decisions){
   assert(decision&&text(decision.sourceId)&&!seen.has(decision.sourceId),'functionalHomebrewReviewInvalid');seen.add(decision.sourceId);
   const c=known.get(decision.sourceId);
@@ -94,6 +99,13 @@ function buildHomebrewReviewBindings(snapshot,inventory,commits,sourceDecisions,
  }
  return bindings;
 }
+// Both outputs derive from one fresh immutable-snapshot inspection. No
+// externally supplied candidate map, persistent cache or skipped approval checks.
+function inspectAndBindHomebrewSources(snapshot,inventory,commits,sourceDecisions,decisions=[]){
+ const candidates=inspectHomebrewSources(snapshot,inventory,commits,sourceDecisions);
+ const bindings=bindInspectedSources(snapshot,commits,candidates,decisions);
+ return {candidates,bindings};
+}
 function reviewForRow(row,bindings){
  if(row.origin!=='homebrew'||row.disposition!=='included')return null;
  const b=bindings.get(row.sourceId);
@@ -105,4 +117,4 @@ function reviewForRow(row,bindings){
  if(row.kind==='_meta'&&row.lane==='supportMetadata'&&row.attribution==='uniqueIndexedFile'&&row.rootArray===false&&row.index===null&&b.fileMetadataFingerprint&&row.valueFingerprint===b.fileMetadataFingerprint)return b;
  return null;
 }
-module.exports={buildHomebrewReviewBindings,reviewForRow,inspectHomebrewSources};
+module.exports={buildHomebrewReviewBindings,reviewForRow,inspectHomebrewSources,inspectAndBindHomebrewSources};

@@ -5,7 +5,7 @@ const {execFileSync}=require('node:child_process');
 const {digest}=require('./integrated-review');
 const {openSnapshot,buildInventory}=require('./inventory');
 const {verifyPinnedInputs,selectFunctionalCorpus}=require('./functional-corpus');
-const {inspectHomebrewSources,buildHomebrewReviewBindings}=require('./functional-homebrew-review');
+const {inspectHomebrewSources,buildHomebrewReviewBindings,inspectAndBindHomebrewSources}=require('./functional-homebrew-review');
 const {buildDecisionTemplate,decisionBindingMatches,composeStandaloneWaveDecisions}=require('./functional-homebrew-review-decisions');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const seal=b=>({...b,fingerprint:digest(b)});
@@ -14,14 +14,24 @@ function context(snapshot,inventory,draft,selection){
  const scope=selectFunctionalCorpus(draft,selection),decisions=new Map(scope.sources.map(s=>[s.id,s.decision?.disposition??null]));
  return {scope,decisions};
 }
+function buildWorksheet(draft,scope,inspected){
+ const candidates=[...inspected.values()].sort((a,b)=>a.selectionId<b.selectionId?-1:a.selectionId>b.selectionId?1:0);
+ const counts={selected:candidates.length,reviewRequired:candidates.filter(c=>c.status==='reviewRequired').length,identityPending:candidates.filter(c=>c.status==='identityPending').length};
+ return seal({schemaVersion:'dnd-upstream-functional-review-worksheet.v1',commits:draft.commits,corpusFingerprint:draft.fingerprint,scopeFingerprint:scope.fingerprint,candidates,counts,activation:'review-required',executable:false});
+}
 function prepareReview(snapshot,inventory,draft,selection){
  const {scope,decisions}=context(snapshot,inventory,draft,selection);
- const candidates=[...inspectHomebrewSources(snapshot,inventory,draft.commits,decisions).values()].sort((a,b)=>a.selectionId<b.selectionId?-1:a.selectionId>b.selectionId?1:0);
- const counts={selected:candidates.length,reviewRequired:candidates.filter(c=>c.status==='reviewRequired').length,identityPending:candidates.filter(c=>c.status==='identityPending').length};
- const worksheet=seal({schemaVersion:'dnd-upstream-functional-review-worksheet.v1',commits:draft.commits,corpusFingerprint:draft.fingerprint,scopeFingerprint:scope.fingerprint,candidates,counts,activation:'review-required',executable:false});
+ const worksheet=buildWorksheet(draft,scope,inspectHomebrewSources(snapshot,inventory,draft.commits,decisions));
  // Entries start unapproved. Edition hint is not an editorial classification.
  const decisionsTemplate=buildDecisionTemplate(draft,worksheet);
  return {worksheet,decisionsTemplate};
+}
+// Readiness still independently rebuilds scope, worksheet and approval bindings
+// from the snapshot, but does not inspect the same source declarations twice.
+function prepareReviewReadinessInputs(snapshot,inventory,draft,selection){
+ const {scope,decisions}=context(snapshot,inventory,draft,selection);
+ const {candidates,bindings}=inspectAndBindHomebrewSources(snapshot,inventory,draft.commits,decisions,selection.homebrewReviewDecisions??[]);
+ return {scope,worksheet:buildWorksheet(draft,scope,candidates),bindings};
 }
 function applyReview(snapshot,inventory,draft,selection,worksheet,decisionsDoc){
  const {scope,decisions}=context(snapshot,inventory,draft,selection);
@@ -100,5 +110,5 @@ function run(args){
   privateOutput(rest[2],root,result);console.log(JSON.stringify({...result.reviewSummary,...(result.waveSummary?{waves:result.waveSummary}:{}),...(result.groupSummary?{groups:result.groupSummary}:{}),...(result.executionSummary?{executionPackages:result.executionSummary}:{})}));
  }
 }
-module.exports={prepareReview,applyReview,applyStandaloneWaves,applyGroupedReview,applyExecutionPackages,privateOutput};
+module.exports={prepareReview,prepareReviewReadinessInputs,applyReview,applyStandaloneWaves,applyGroupedReview,applyExecutionPackages,privateOutput};
 if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalReviewFailed');process.exitCode=1;}}
