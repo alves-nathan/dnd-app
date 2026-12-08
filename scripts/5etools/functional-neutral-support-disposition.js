@@ -98,6 +98,13 @@ function prepareNeutralReviewGuide(worksheet,proposal){
 function composeNeutralBatchDecisions(worksheet,proposal,doc){
  const rebuilt=prepareNeutralBatches(worksheet);
  assert(digest(proposal)===digest(rebuilt.proposal),'functionalNeutralBatchProposalStale');
+ const decisionsDoc=expandVerifiedBatchDecisions(worksheet,rebuilt.proposal,doc);
+ // Standalone composition must still validate all individual decisions.
+ applyVerifiedWorksheet(worksheet,decisionsDoc);
+ return decisionsDoc;
+}
+// Private helper: only consume a proposal rebuilt from a verified worksheet.
+function expandVerifiedBatchDecisions(worksheet,proposal,doc){
  assert(doc?.schemaVersion==='dnd-upstream-neutral-support-batch-decisions.v1'&&doc.proposalFingerprint===proposal.fingerprint&&Array.isArray(doc.decisions)&&Array.isArray(doc.individualDecisions),'functionalNeutralBatchDecisionsInvalid');
  const batches=new Map(proposal.batches.map(b=>[b.batchId,b])),seen=new Set(),groups=new Set(),decisions=[];
  for(const d of doc.decisions){
@@ -113,10 +120,7 @@ function composeNeutralBatchDecisions(worksheet,proposal,doc){
  for(const d of doc.individualDecisions){
   assert(d&&typeof d.groupId==='string'&&!groups.has(d.groupId),'functionalNeutralBatchDecisionBindingMismatch');groups.add(d.groupId);decisions.push(d);
  }
- const decisionsDoc={schemaVersion:'dnd-upstream-neutral-support-decisions.v1',worksheetFingerprint:worksheet.fingerprint,decisions:decisions.sort((a,b)=>cmp(a.groupId,b.groupId))};
- // Reuse the original evaluator; individual entries cannot bypass it.
- applyVerifiedWorksheet(worksheet,decisionsDoc);
- return decisionsDoc;
+ return {schemaVersion:'dnd-upstream-neutral-support-decisions.v1',worksheetFingerprint:worksheet.fingerprint,decisions:decisions.sort((a,b)=>cmp(a.groupId,b.groupId))};
 }
 function applyNeutralDisposition(plan,manifest,snapshots,worksheet,doc){
  const rebuilt=prepareNeutralDisposition(plan,manifest,snapshots);
@@ -130,7 +134,24 @@ function createNeutralDispositionSession(plan,manifest,snapshots,evidence){
  const prepared=prepareNeutralDisposition(plan,manifest,snapshots,evidence);
  const clone=v=>JSON.parse(JSON.stringify(v));
  const worksheet=clone(prepared.worksheet);
- return {prepared:clone(prepared),apply(doc){return clone(applyVerifiedWorksheet(worksheet,doc));},prepareBatches(){return clone(prepareNeutralBatches(worksheet));},applyBatches(proposal,doc){return clone(applyVerifiedWorksheet(worksheet,composeNeutralBatchDecisions(worksheet,proposal,doc)));}};
+ // Lazily rebuild and verify membership once per private worksheet. Nothing
+ // from this cache escapes without cloning; callers' proposals are still
+ // compared in full, and every decision is independently evaluated.
+ let cached;
+ function batches(){
+  if(!cached){
+   const result=prepareNeutralBatches(worksheet);
+   cached={result,proposalDigest:digest(result.proposal)};
+  }
+  return cached;
+ }
+ return {prepared:clone(prepared),apply(doc){return clone(applyVerifiedWorksheet(worksheet,doc));},
+  prepareBatches(){return clone(batches().result);},
+  applyBatches(proposal,doc){
+   const {result,proposalDigest}=batches();
+   assert(digest(proposal)===proposalDigest,'functionalNeutralBatchProposalStale');
+   return clone(applyVerifiedWorksheet(worksheet,expandVerifiedBatchDecisions(worksheet,result.proposal,doc)));
+  }};
 }
 function applyVerifiedWorksheet(worksheet,doc){
  assert(doc?.schemaVersion==='dnd-upstream-neutral-support-decisions.v1'&&doc.worksheetFingerprint===worksheet.fingerprint&&Array.isArray(doc.decisions),'functionalNeutralDispositionDecisionsInvalid');
