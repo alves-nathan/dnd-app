@@ -447,7 +447,7 @@ test('retains every unattributed observation privately without inventing ownersh
  const {fingerprint:residualFingerprint,...residualBody}=residual;
  expect(digest(residualBody)).toBe(residualFingerprint);
  expect(buildAttributionEvidenceAndResidual(next,m,snapshots,w)).toEqual(projected);
- const {prepareResidualDecisions,applyResidualDecisions}=require('../../scripts/5etools/functional-residual-disposition');
+ const {prepareResidualDecisions,applyResidualDecisions,createResidualDispositionSession}=require('../../scripts/5etools/functional-residual-disposition');
  const template=prepareResidualDecisions(residual);
  expect(template.decisions).toHaveLength(2);
  expect(template.decisions.every((d:any)=>d.action===null)).toBe(true);
@@ -460,6 +460,29 @@ test('retains every unattributed observation privately without inventing ownersh
  expect(disposition.records.every((r:any)=>r.status==='blockedPendingEvidence'&&r.classification==='unclassifiedAttributionEvidence')).toBe(true);
  expect(JSON.stringify(disposition.summary)).not.toContain('PRIVATE-FIXTURE-CONTENT');
  expect(apply(choice)).toEqual(disposition);
+ const privateResidual=createResidualDispositionSession(next,m,snapshots);
+ expect(privateResidual.apply(template)).toEqual(apply(template));
+ expect(privateResidual.apply(choice)).toEqual(disposition);
+ // Public raw evidence and returned headers/records must not poison the
+ // verified private membership index or future reports.
+ privateResidual.prepared.residualReview.records[0].inputFingerprint='tampered';
+ privateResidual.prepared.residualReview.commits={...privateResidual.prepared.residualReview.commits,main:'tampered'};
+ const detached=privateResidual.apply(choice);
+ detached.commits.main='tampered';
+ detached.bindings.inputPlan='tampered';
+ detached.records[0].recordFingerprint='tampered';
+ detached.summary.byAction.inspectStructure=99;
+ expect(privateResidual.apply(choice)).toEqual(disposition);
+ for(const [invalid,code] of [
+  [{...choice,decisions:[{...chosen,action:'approve'}]},'functionalResidualActionNotAuthorized'],
+  [{...choice,decisions:[{...chosen,reason:''}]},'functionalResidualActionNotAuthorized'],
+  [{...choice,decisions:[{...chosen,recordFingerprint:'stale'}]},'functionalResidualDecisionBindingMismatch'],
+  [{...choice,decisions:[chosen,chosen]},'functionalResidualDecisionBindingMismatch'],
+  [{...choice,reviewFingerprint:'stale'},'functionalResidualDecisionsInvalid']
+ ] as const){
+  expect(()=>privateResidual.apply(invalid)).toThrow(code);
+ }
+ expect(privateResidual.apply(template)).toEqual(apply(template));
  expect(()=>apply({...choice,decisions:[{...chosen,action:'approve'}]})).toThrow('functionalResidualActionNotAuthorized');
  expect(()=>apply({...choice,decisions:[{...chosen,reason:''}]})).toThrow('functionalResidualActionNotAuthorized');
  expect(()=>apply({...choice,decisions:[{...chosen,recordFingerprint:'stale'}]})).toThrow('functionalResidualDecisionBindingMismatch');

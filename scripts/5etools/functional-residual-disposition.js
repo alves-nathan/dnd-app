@@ -17,10 +17,14 @@ function prepareResidualDecisions(review){
  });
  return {schemaVersion:'dnd-upstream-functional-residual-decisions.v1',reviewFingerprint:fingerprint,decisions};
 }
-function evaluateVerifiedReview(review,doc){
+function prepareVerifiedReview(review){
  const template=prepareResidualDecisions(review);
+ return {template,expected:new Map(template.decisions.map(d=>[d.coordinate,d]))};
+}
+function evaluateVerifiedReview(review,doc,prepared){
+ const {template,expected}=prepared??prepareVerifiedReview(review);
  assert(doc?.schemaVersion===template.schemaVersion&&doc.reviewFingerprint===template.reviewFingerprint&&Array.isArray(doc.decisions),'functionalResidualDecisionsInvalid');
- const expected=new Map(template.decisions.map(d=>[d.coordinate,d])),recorded=new Map();
+ const recorded=new Map();
  for(const d of doc.decisions){
   const target=expected.get(d?.coordinate);
   assert(target&&!recorded.has(d.coordinate)&&d.recordFingerprint===target.recordFingerprint,'functionalResidualDecisionBindingMismatch');
@@ -49,6 +53,15 @@ function applyResidualDecisions(plan,manifest,snapshots,review,doc){
 function createResidualDispositionSession(plan,manifest,snapshots){
  const {evidence,residualReview}=buildAttributionEvidenceAndResidual(plan,manifest,snapshots);
  const clone=v=>JSON.parse(JSON.stringify(v)),review=clone(residualReview);
- return {prepared:{evidence,residualReview},apply(doc){return evaluateVerifiedReview(review,doc);}};
+ // The private review never escapes. Verify its seal and per-row raw hashes
+ // once, then reuse only its decision template and membership index.
+ let verified;
+ return {prepared:{evidence,residualReview},apply(doc){
+  verified??=prepareVerifiedReview(review);
+  const result=evaluateVerifiedReview(review,doc,verified);
+  // The result is new except for commits/binding values borrowed from the
+  // review. Detach these before returning to a potentially mutable caller.
+  return {...result,commits:clone(result.commits),bindings:clone(result.bindings)};
+ }};
 }
 module.exports={prepareResidualDecisions,applyResidualDecisions,createResidualDispositionSession};
