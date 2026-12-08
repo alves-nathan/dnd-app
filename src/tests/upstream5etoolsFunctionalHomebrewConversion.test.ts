@@ -1274,3 +1274,39 @@ test('retains explicit magical baseitem identity without establishing mundane va
  expect(result.manifest.runtimeEligible).toBe(false);
  expect(JSON.stringify(f.brewData)).toBe(before);
 });
+
+test('reports bounded scalar shapes for already blocked armor and spells without coercion',()=>{
+ const f=fixture(),base=f.body.rows[0],type={abbreviation:'MA',source:'PHB',name:'Medium Armor'};
+ f.main.readJson('data/items-base.json').itemType=[type];
+ const armorCases:[Record<string,any>,string][]=[
+  [{},'Missing'],[{ac:null},'Null'],[{ac:0},'Zero'],[{ac:-1},'Negative'],[{ac:'PRIVATE_AC'},'String'],[{ac:{special:'PRIVATE_AC'}},'Object'],[{ac:[14]},'Array']
+ ];
+ const spellCases:[Record<string,any>,string][]=[
+  [{},'Missing'],[{level:null},'Null'],[{level:'PRIVATE_LEVEL'},'String'],[{level:-1},'Negative'],[{level:10},'AboveMaximum'],[{level:1.5},'Fractional'],[{level:{special:'PRIVATE_LEVEL'}},'Object']
+ ];
+ const armor=armorCases.map(([fields],index)=>({name:'Blocked Armor '+index,source:'FIX',type:'MA|PHB',rarity:'none',...fields}));
+ const spells=spellCases.map(([fields],index)=>({name:'Blocked Spell '+index,source:'FIX',school:'V',time:[{number:1,unit:'action'}],range:{type:'point',distance:{type:'feet',amount:30}},components:{v:true},duration:[{type:'instant'}],entries:['Fixture.'],...fields}));
+ const validArmor={name:'Valid Armor',source:'FIX',type:'MA|PHB',rarity:'none',ac:14};
+ const validSpell={...spells[0],name:'Valid Cantrip',level:0};
+ f.brewData[path].item=[...armor,validArmor];f.brewData[path].spell=[...spells,validSpell];
+ const typeRow={origin:'main',path:'data/items-base.json',blob,kind:'itemType',index:0,rootArray:true,lane:'resolverEntity',sourceId:JSON.stringify(['main','PHB']),attribution:'explicitRecord',disposition:'included',valueFingerprint:digest(type)};
+ const rows=[...f.body.rows,typeRow,...f.brewData[path].item.map((e:any,index:number)=>({...base,kind:'item',index,valueFingerprint:digest(e)})),...f.brewData[path].spell.map((e:any,index:number)=>({...base,kind:'spell',index,valueFingerprint:digest(e)}))];
+ const body={...f.body,rows},plan={...body,fingerprint:digest(body)},before=JSON.stringify(f.brewData);
+ const r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3),result=assembleReviewConversion(plan,[r],stageImportV3);
+ for(const [kind,cases,primary,prefix] of [['item',armorCases,'armorACUnresolved','homebrewArmorACShape'],['spell',spellCases,'invalidSpellLevel','homebrewSpellLevelShape']] as const){
+  for(const [index,[,shape]] of cases.entries()){
+   const codes=r.result.diagnostics.filter((d:any)=>d.kind===kind&&d.index===index).map((d:any)=>d.code);
+   expect(codes).toContain(primary);
+   expect(codes.filter((code:string)=>code.startsWith(prefix))).toEqual([prefix+shape]);
+  }
+ }
+ const items=result.packs.flatMap((p:any)=>p.items);
+ expect(items.find((i:any)=>i.name===validArmor.name)).toMatchObject({kind:'armor',payload:{baseAC:14}});
+ expect(items.find((i:any)=>i.name===validSpell.name)).toMatchObject({kind:'spell',payload:{level:0}});
+ expect(items.some((i:any)=>[...armor,...spells].some(e=>e.name===i.name))).toBe(false);
+ expect(r.result.counts.blocked).toBe(armorCases.length+spellCases.length+1);
+ expect(result.manifest.counts.validationBlocked).toBe(0);
+ expect(JSON.stringify(r.result.diagnostics)).not.toContain('PRIVATE_AC');
+ expect(JSON.stringify(r.result.diagnostics)).not.toContain('PRIVATE_LEVEL');
+ expect(JSON.stringify(f.brewData)).toBe(before);
+});

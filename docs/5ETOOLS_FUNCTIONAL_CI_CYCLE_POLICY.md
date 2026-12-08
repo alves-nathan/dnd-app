@@ -13,3 +13,6 @@ Base 4a886dc404c1686c056a239e2075622e09b39c1a. Quality 48150837724 verde, audit 
 - Revisar performance quando audit >10min; nenhuma redução de cobertura. Custo amortizado esperado, não medido: um corpus a cada ciclo em vez de um por commit.
 
 Próximo: até dois intermediários independentes com testes rápidos (diagnóstico de AC/currency/spell level ou otimização segura), depois checkpoint obrigatório, medir contextos e decidir recuperação com evidência. Gate19A bloqueado,19B não autorizado,main intacta.
+
+## Confirmação do proprietário e medição (14p)
+Quality 48155868204 e audit fast 48155851926 verdes; audit PR 48155868254 skipped. Logs dos jobs 147794909675 e 147794854726: aproximadamente 221.8s e 73.8s, respectivamente. Audit anterior 147777159158: 1254.5s; diferença aproximada de 94.1% no job audit, pois corpus/snapshots foram intencionalmente adiados, não por execução equivalente mais rápida. Diretiva reforçada no roadmap e CI milestones. Checkpoint de corpus ainda é 4a886dc404c1686c056a239e2075622e09b39c1a. A etapa 14q é intermediária 2/3.

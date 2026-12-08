@@ -13,6 +13,7 @@ const {classKinds,buildHomebrewClassGraph,classGraphReview}=require('./functiona
 const {originKinds,originProjection,originReview}=require('./functional-homebrew-origins');
 const {creatureProjection,creatureReview}=require('./functional-homebrew-creatures');
 const {convertSpell}=require('./spell-converter');
+const {mechanicalScalarDiagnostic}=require('./functional-homebrew-mechanical-scalar-diagnostics');
 const feature=require('./feature-converter');
 const {compilePrerequisite}=require('./semantic-eligibility');
 const equipment=require('./equipment-converter'),magic=require('./magic-item-converter');
@@ -79,6 +80,7 @@ function spellProjection(raw,s,meta,index,commit,copyEvidence,row,fileMetadata,r
  let item;
  try{item=convertSpell(raw,{entity:e,lineage:[]},{},source,{classSources:[]},commit,{classes:[...new Set(direct.map(c=>c.name))].sort(cmp),direct,all:access??{}},{reviewMissingComponents:missingComponents===true,reviewCustomSchool:!!customSchool});}
  catch(err){
+  if(err.code==='invalidSpellLevel')err.mechanicalScalarDiagnostic=mechanicalScalarDiagnostic(e,err.code);
   if(err.code==='unknownSchool'){
    const standard=['Abjuration','Conjuration','Divination','Enchantment','Evocation','Illusion','Necromancy','Transmutation'];
    err.schoolDiagnostic=!Object.hasOwn(e,'school')?'homebrewSpellSchoolMissing':typeof e.school!=='string'||!e.school.trim()?'homebrewSpellSchoolMalformed':standard.some(v=>v.toLowerCase()===e.school.trim().toLowerCase())?'homebrewSpellSchoolFullNamePending':'homebrewSpellSchoolCustomCodePending';
@@ -146,7 +148,8 @@ function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeRevie
   if(kind==='weapon'&&!['M','R'].includes(type[0])||kind==='armor'&&!['LA','MA','HA','S'].includes(type[0]))fail('homebrewItemClassificationConflict');
   const damageIssues=kind==='weapon'&&e.weapon===true&&!copyEvidence&&row?.homebrewReview&&digest(e)===row.valueFingerprint&&equipment.unresolvedWeaponDamage(e);
   if(damageIssues)damageReview={issues:damageIssues,inputFingerprint:row.valueFingerprint,activation:'review-required',runtimeEligible:false};
-  item=equipment.convertItem(raw,{entity:e,lineage:[]},source,customType?{...defs,types:new Map([[customType.key,customType.value]])}:defs,commit,{functional:true,reviewUnresolvedWeaponDamage:!!damageReview});
+  try{item=equipment.convertItem(raw,{entity:e,lineage:[]},source,customType?{...defs,types:new Map([[customType.key,customType.value]])}:defs,commit,{functional:true,reviewUnresolvedWeaponDamage:!!damageReview});}
+  catch(err){if(err.code==='armorACUnresolved')err.mechanicalScalarDiagnostic=mechanicalScalarDiagnostic(e,err.code);throw err;}
   if(customType&&(item.kind!=='equipment'||item.payload.equipmentCategory!==customType.value.name||item.payload.mechanics.typeReference?.resolved!==true))fail('homebrewItemTypeCustomProjectionPending');
  }else if(magical&&(raw.kind==='item'||magicalBaseEvidence))item=magic.convert(raw,e,source,defs,commit);
  else{
@@ -344,7 +347,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
       group.items.push(item);groups.set(item.source.id,group);used.add(item.id);n++;
       for(const code of pending)notes.add(code);
       emitted.push({row,item,isFeature:false,isItem:true,dependency});
-     }catch(e){notes.add(e.code||'homebrewVariantProjectionPending');if(e.code==='homebrewItemTypePending'&&e.typeDiagnostic)notes.add(e.typeDiagnostic);if(e.itemBlockShape)notes.add(e.itemBlockShape);for(const code of e.itemBlockContext??[])notes.add(code);}
+     }catch(e){notes.add(e.code||'homebrewVariantProjectionPending');if(e.code==='homebrewItemTypePending'&&e.typeDiagnostic)notes.add(e.typeDiagnostic);if(e.itemBlockShape)notes.add(e.itemBlockShape);for(const code of e.itemBlockContext??[])notes.add(code);if(e.mechanicalScalarDiagnostic)notes.add(e.mechanicalScalarDiagnostic);}
     }
     if(!n){for(const code of notes)diagnostic(row,code,false);fail('homebrewVariantNoMaterializedBase');}
     counts.emitted++;for(const code of notes)diagnostic(row,code,false);
@@ -371,6 +374,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    if(e.code==='homebrewItemTypePending'&&e.customTypeDiagnostic)diagnostic(row,e.customTypeDiagnostic,false);
    if(e.itemBlockShape)diagnostic(row,e.itemBlockShape,false);
    for(const code of e.itemBlockContext??[])diagnostic(row,code,false);
+   if(e.mechanicalScalarDiagnostic)diagnostic(row,e.mechanicalScalarDiagnostic,false);
    if(e.code==='homebrewSpellNoResolvedClassPending')for(const code of e.accessDiagnostics??[])diagnostic(row,code,false);
    if(e.code==='unknownSchool'&&e.schoolDiagnostic)diagnostic(row,e.schoolDiagnostic,false);
    if(e.code==='unknownSchool'&&e.schoolContextDiagnostic)diagnostic(row,e.schoolContextDiagnostic,false);

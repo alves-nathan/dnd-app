@@ -40,3 +40,13 @@ Run 46151057043 full: 704s; Quality 46151062484: 215s. Fetch 106s, histórico/re
 ## Política de auditoria por tema (decisão do proprietário)
 
 Sem limite de commits. Quality + fast structural em cada entrega intermediária; full upstream no fechamento de cada tema 19A/19B/19C/19D/19E/19F e candidato final, e na correção de full falho. Antecipação excepcional se regressão relevante não detectável por fast. Não reduzir cobertura; não tratar fast como full. Usar o marker já existente apenas nesses casos; não alterar gatilhos de PR/manual.
+
+## Atualização operacional 2026-12-08 — política de ciclos
+
+### Diretiva de validação por ciclos — decisão do proprietário, 2026-12-08
+
+- Quality integral e Structural Audit fast em cada commit intermediário; não incluir marker de corpus por padrão. Agrupar até três commits intermediários independentes, com handoff e checks verdes; fechar ciclo com auditoria de corpus no HEAD ([functional-corpus-audit]), mantendo coorte comparável. Não iniciar ciclo novo com checkpoint pendente. Antecipar o checkpoint em alteração de pins/coorte, identidade, schema, autorização, integridade, staging/readback, ou decisão dependente de evidência real. No fechamento de fase/cutover exigir também full audit e reprodução aplicáveis no candidato final; nenhum gate é dispensado.
+- Registrar no handoff último SHA/run de corpus aprovado, posição no ciclo, tempos reais, próxima auditoria e deltas esperados; qualquer falha bloqueia avanço. Política detalhada: [5ETOOLS_FUNCTIONAL_CI_CYCLE_POLICY.md](5ETOOLS_FUNCTIONAL_CI_CYCLE_POLICY.md). Não confundir fast verde com cobertura real. Não há enforcement por proteção de branch observado; não promover PR/merge/ativação sem gate obrigatório aprovado.
+- Evidência inicial: 19A.14o audit push 48150822586 ~20m54s wall (corpus 18m12s); 19A.14p audit fast 48155851926 ~1m14s, Quality 48155868204 ~3m42s, ambos verdes. Corpus explicitamente skipped, não ganho algorítmico equivalente; redução de espera no ciclo intermediário. Manter investigação quando CI >10min e otimizar apenas sem reduzir cobertura.
+
+Esta diretiva substitui a frequência anterior de disparo integral em alterações estruturais ordinárias que sejam independentes e cobertas por fixtures; alterações críticas listadas acima continuam exigindo checkpoint imediato. As demais regras de full audit, preservação e emulador permanecem.
