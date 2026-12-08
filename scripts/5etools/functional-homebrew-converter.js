@@ -17,6 +17,7 @@ const feature=require('./feature-converter');
 const {compilePrerequisite}=require('./semantic-eligibility');
 const equipment=require('./equipment-converter'),magic=require('./magic-item-converter');
 const {definitionIndex}=equipment;
+const {itemTypeUidShape,itemClassificationShape}=require('./functional-homebrew-item-block-shapes');
 const {extractReferences,createReferenceIndex}=require('./reference-index');
 const {inlineEdges,spellLists}=require('./tag-uid-preview');
 const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
@@ -134,7 +135,7 @@ function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeRevie
   if(!knownType||type.length===1&&source.rulesEra!=='2014'){
    const reason=!typeKey||type.some(v=>!v.trim())?'homebrewItemTypeUidPending':type.length===1&&source.rulesEra!=='2014'?'homebrewItemTypeEditionPending':defs.types.has(typeKey)?'homebrewItemTypeAmbiguousPending':'homebrewItemTypeDefinitionPending';
    const custom=reason==='homebrewItemTypeDefinitionPending'&&mundane&&customTypeReview?customTypeReview(raw,row,copyEvidence,source.rulesEra):null;
-   if(!custom?.evidence)throw Object.assign(Error('homebrewItemTypePending'),{code:'homebrewItemTypePending',typeDiagnostic:reason,customTypeDiagnostic:custom?.reason});
+   if(!custom?.evidence)throw Object.assign(Error('homebrewItemTypePending'),{code:'homebrewItemTypePending',typeDiagnostic:reason,customTypeDiagnostic:custom?.reason,itemBlockShape:itemTypeUidShape(e)});
    customType=custom;
   }
   if(kind==='weapon'&&!['M','R'].includes(type[0])||kind==='armor'&&!['LA','MA','HA','S'].includes(type[0]))fail('homebrewItemClassificationConflict');
@@ -143,7 +144,7 @@ function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeRevie
   item=equipment.convertItem(raw,{entity:e,lineage:[]},source,customType?{...defs,types:new Map([[customType.key,customType.value]])}:defs,commit,{functional:true,reviewUnresolvedWeaponDamage:!!damageReview});
   if(customType&&(item.kind!=='equipment'||item.payload.equipmentCategory!==customType.value.name||item.payload.mechanics.typeReference?.resolved!==true))fail('homebrewItemTypeCustomProjectionPending');
  }else if(magical&&raw.kind==='item')item=magic.convert(raw,e,source,defs,commit);
- else fail('homebrewItemClassificationPending');
+ else throw Object.assign(Error('homebrewItemClassificationPending'),{code:'homebrewItemClassificationPending',itemBlockShape:itemClassificationShape(e,{kind:raw.kind,knownType,magicEvidence,magical})});
  if(currency){
   if(!['equipment','magicItem'].includes(item.kind)||item.payload.mechanics?.baseEquipment)fail('homebrewCurrencyConversionPending');
   delete item.payload.cost;
@@ -333,7 +334,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
       group.items.push(item);groups.set(item.source.id,group);used.add(item.id);n++;
       for(const code of pending)notes.add(code);
       emitted.push({row,item,isFeature:false,isItem:true,dependency});
-     }catch(e){notes.add(e.code||'homebrewVariantProjectionPending');if(e.code==='homebrewItemTypePending'&&e.typeDiagnostic)notes.add(e.typeDiagnostic);}
+     }catch(e){notes.add(e.code||'homebrewVariantProjectionPending');if(e.code==='homebrewItemTypePending'&&e.typeDiagnostic)notes.add(e.typeDiagnostic);if(e.itemBlockShape)notes.add(e.itemBlockShape);}
     }
     if(!n){for(const code of notes)diagnostic(row,code,false);fail('homebrewVariantNoMaterializedBase');}
     counts.emitted++;for(const code of notes)diagnostic(row,code,false);
@@ -358,6 +359,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
   }catch(e){diagnostic(row,e.code||'homebrewConversionPending');
    if(e.code==='homebrewItemTypePending'&&e.typeDiagnostic)diagnostic(row,e.typeDiagnostic,false);
    if(e.code==='homebrewItemTypePending'&&e.customTypeDiagnostic)diagnostic(row,e.customTypeDiagnostic,false);
+   if(e.itemBlockShape)diagnostic(row,e.itemBlockShape,false);
    if(e.code==='homebrewSpellNoResolvedClassPending')for(const code of e.accessDiagnostics??[])diagnostic(row,code,false);
    if(e.code==='unknownSchool'&&e.schoolDiagnostic)diagnostic(row,e.schoolDiagnostic,false);
    if(e.code==='unknownSchool'&&e.schoolContextDiagnostic)diagnostic(row,e.schoolContextDiagnostic,false);

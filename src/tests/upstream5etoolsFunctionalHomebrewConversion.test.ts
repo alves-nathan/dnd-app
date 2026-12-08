@@ -1183,3 +1183,42 @@ test('retains a bound custom school code without inventing a missing local defin
  expect(run({...meta,spellSchools:null}).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unknownSchool'})]));
  expect(run({...meta,spellSchools:{UNBOUND:{full:'Malformed'}}}).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'homebrewSpellSchoolDefinitionShapePending'})]));
 });
+
+test('reports bounded item block shapes without changing conversion or blocked accounting',()=>{
+ const f=fixture(),base=f.body.rows[0];
+ const cases:[Record<string,any>,string,string][]=[
+  [{rarity:'none'},'homebrewItemTypePending','homebrewItemTypeShapeMissing'],
+  [{rarity:'none',type:42},'homebrewItemTypePending','homebrewItemTypeShapeNonString'],
+  [{rarity:'none',type:'  '},'homebrewItemTypePending','homebrewItemTypeShapeBlank'],
+  [{rarity:'none',type:'G|PHB|EXTRA'},'homebrewItemTypePending','homebrewItemTypeShapeExtraSegments'],
+  [{rarity:'none',type:'G| '},'homebrewItemTypePending','homebrewItemTypeShapeBlankSegment'],
+  [{rarity:'none',type:'CUSTOM'},'homebrewItemTypePending','homebrewItemTypeShapeUnqualified'],
+  [{rarity:'none',type:'CUSTOM|FIX'},'homebrewItemTypePending','homebrewItemTypeShapeQualified'],
+  [{type:'G'},'homebrewItemClassificationPending','homebrewItemClassificationShapeRarityMissing'],
+  [{rarity:42,type:'G'},'homebrewItemClassificationPending','homebrewItemClassificationShapeRarityNonString'],
+  [{rarity:' ',type:'G'},'homebrewItemClassificationPending','homebrewItemClassificationShapeRarityBlank'],
+  [{rarity:'unknown',type:'CUSTOM'},'homebrewItemClassificationPending','homebrewItemClassificationShapeUnknownTypeUnresolved'],
+  [{rarity:'unknown',type:'G',wondrous:true},'homebrewItemClassificationPending','homebrewItemClassificationShapeUnknownMagicEvidence'],
+  [{rarity:'unknown',type:'G',mundane:false},'homebrewItemClassificationPending','homebrewItemClassificationShapeUnknownExplicitNonMundane'],
+  [{rarity:'PRIVATE_UNKNOWN_LABEL',type:'G'},'homebrewItemClassificationPending','homebrewItemClassificationShapeOtherRarity']
+ ];
+ const values=cases.map(([e],index)=>({...e,name:'Blocked '+index,source:'FIX'}));
+ const accepted={name:'Accepted Equipment',source:'FIX',rarity:'none',type:'G'};
+ f.brewData[path].item=[...values,accepted];
+ const body={...f.body,rows:[...f.body.rows,...f.brewData[path].item.map((e:any,index:number)=>({...base,kind:'item',index,valueFingerprint:digest(e)}))]},plan={...body,fingerprint:digest(body)};
+ const before=JSON.stringify(f.brewData),r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);
+ for(const [index,[,primary,shape]] of cases.entries()){
+  const codes=r.result.diagnostics.filter((d:any)=>d.kind==='item'&&d.index===index).map((d:any)=>d.code);
+  expect(codes).toContain(primary);
+  expect(codes.filter((code:string)=>/^homebrewItem(?:Type|Classification)Shape/.test(code))).toEqual([shape]);
+ }
+ const items=r.result.packs.flatMap((p:any)=>p.items);
+ expect(items.filter((i:any)=>i.kind==='equipment').map((i:any)=>i.name)).toEqual([accepted.name]);
+ expect(items.some((i:any)=>values.some(e=>e.name===i.name))).toBe(false);
+ expect(r.result.counts.blocked).toBe(cases.length+1); // pre-existing unapproved feat
+ expect(JSON.stringify(r.result.diagnostics)).not.toContain('PRIVATE_UNKNOWN_LABEL');
+ expect(assembleReviewConversion(plan,[r],stageImportV3).manifest.counts.validationBlocked).toBe(0);
+ expect(JSON.stringify(f.brewData)).toBe(before);
+ const {itemClassificationShape}=require('../../scripts/5etools/functional-homebrew-item-block-shapes');
+ expect(itemClassificationShape({rarity:'rare'},{kind:'baseitem',knownType:false,magicEvidence:false,magical:true})).toBe('homebrewItemClassificationShapeMagicalNonItem');
+});
