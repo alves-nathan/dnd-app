@@ -1225,3 +1225,38 @@ test('reports bounded item block shapes without changing conversion or blocked a
  const {itemClassificationShape}=require('../../scripts/5etools/functional-homebrew-item-block-shapes');
  expect(itemClassificationShape({rarity:'rare'},{kind:'baseitem',knownType:false,magicEvidence:false,magical:true})).toBe('homebrewItemClassificationShapeMagicalNonItem');
 });
+
+test('retains explicit magical baseitem identity without establishing mundane variant eligibility',()=>{
+ const f=fixture(),base=f.body.rows[0];
+ const type={abbreviation:'M',source:'PHB',name:'Melee Weapon'};
+ f.main.readJson('data/items-base.json').itemType=[type];
+ const common={source:'FIX',type:'M',weapon:true,weaponCategory:'martial',dmg1:'1d8',dmgType:'S',value:100};
+ const values=[{...common,name:'Rare Physical Base',rarity:'rare'},{...common,name:'Mundane Physical Base',rarity:'none'},
+  {...common,name:'Basic Category',rarity:'rare',_category:'Basic'},{...common,name:'Conflicting Mundane',rarity:'rare',mundane:true},
+  {...common,name:'Implicit Magic',wondrous:true},{...common,name:'Explicit Nonmagic',rarity:'rare',magic:false}];
+ const template={name:'Fixture Variant',type:'GV',requires:[{weapon:true}],inherits:{source:'FIX',rarity:'rare',namePrefix:'Enhanced ',entries:['Fixture.']}};
+ f.brewData[path].baseitem=values;f.brewData[path].magicvariant=[template];
+ const ordinary={...common,name:'Ordinary Magic',rarity:'rare'};f.brewData[path].item=[ordinary];
+ const typeRow={origin:'main',path:'data/items-base.json',blob,kind:'itemType',index:0,rootArray:true,lane:'resolverEntity',sourceId:JSON.stringify(['main','PHB']),attribution:'explicitRecord',disposition:'included',valueFingerprint:digest(type)};
+ const rows=[...f.body.rows,typeRow,...values.map((e,index)=>({...base,kind:'baseitem',index,valueFingerprint:digest(e)})),{...base,kind:'item',index:0,valueFingerprint:digest(ordinary)},{...base,kind:'magicvariant',index:0,valueFingerprint:digest(template)}];
+ const body={...f.body,rows},plan={...body,fingerprint:digest(body)},before=JSON.stringify(f.brewData);
+ const r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3),result=assembleReviewConversion(plan,[r],stageImportV3);
+ const items=result.packs.flatMap((p:any)=>p.items),find=(name:string)=>items.find((i:any)=>i.name===name),i=find(values[0].name);
+ const {identity}=require('../../scripts/5etools/resolver'),{physicalCandidateId}=require('../../scripts/5etools/homebrew-policy');
+ const {verifyMagicalBaseItem,marker}=require('../../scripts/5etools/functional-homebrew-magical-baseitem');
+ const row=rows.find(v=>v.kind==='baseitem'&&v.index===0);
+ expect(i).toMatchObject({id:physicalCandidateId({kind:'baseitem',key:identity('baseitem',values[0])}),kind:'magicItem',payload:{rarity:'rare',mechanics:{upstreamItem:values[0]}},metadata:{homebrewMagicalBaseItemReview:{basis:'explicitMagicalRarityInPhysicalBaseItem',physicalKind:'baseitem',inputFingerprint:digest(values[0]),rarity:'rare',variantBaseEligibility:'notEstablished',activation:'review-required',runtimeEligible:false}}});
+ expect(verifyMagicalBaseItem(row,i)).toBe(true);
+ expect(find(ordinary.name).metadata.homebrewMagicalBaseItemReview).toBeUndefined();
+ expect(find(values[1].name).kind).toBe('weapon');
+ for(const e of values.slice(2))expect(find(e.name)).toBeUndefined();
+ expect(items.filter((v:any)=>v.metadata.homebrewVariantReview).map((v:any)=>v.name)).toEqual(['Enhanced Mundane Physical Base']);
+ expect(result.manifest.ledger.find((l:any)=>JSON.parse(l.coordinate)[2]==='baseitem'&&JSON.parse(l.coordinate)[3]===0)).toMatchObject({status:'partialReview',diagnostics:expect.arrayContaining([marker])});
+ for(const alter of [(v:any)=>delete v.metadata.homebrewMagicalBaseItemReview,(v:any)=>v.metadata.homebrewMagicalBaseItemReview.rarity='legendary',(v:any)=>v.payload.mechanics.upstreamItem.rarity='legendary',(v:any)=>v.metadata.reviewCodes=v.metadata.reviewCodes.filter((c:string)=>c!==marker)]){
+  const changed=JSON.parse(JSON.stringify(r)),target=changed.result.packs.flatMap((p:any)=>p.items).find((v:any)=>v.id===i.id);alter(target);
+  expect(verifyMagicalBaseItem(row,target)).toBe(false);
+  expect(()=>assembleReviewConversion(plan,[changed],stageImportV3)).toThrow('functionalHomebrewMagicalBaseItemEvidenceMismatch');
+ }
+ expect(result.manifest.runtimeEligible).toBe(false);
+ expect(JSON.stringify(f.brewData)).toBe(before);
+});

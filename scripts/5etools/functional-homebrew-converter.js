@@ -17,6 +17,7 @@ const feature=require('./feature-converter');
 const {compilePrerequisite}=require('./semantic-eligibility');
 const equipment=require('./equipment-converter'),magic=require('./magic-item-converter');
 const {definitionIndex}=equipment;
+const magicalBase=require('./functional-homebrew-magical-baseitem');
 const {itemTypeUidShape,itemClassificationShape}=require('./functional-homebrew-item-block-shapes');
 const {extractReferences,createReferenceIndex}=require('./reference-index');
 const {inlineEdges,spellLists}=require('./tag-uid-preview');
@@ -128,6 +129,7 @@ function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeRevie
  const unknown=e.rarity==='unknown'&&knownType&&!magicEvidence&&e.mundane!==false;
  const magical=magicalRarities.has(e.rarity)||e.rarity===undefined&&magicEvidence;
  if((mundane||unknown)&&magicEvidence||magical&&e.mundane===true||e.weapon===true&&e.armor===true)fail('homebrewItemClassificationConflict');
+ const magicalBaseEvidence=magical&&raw.kind==='baseitem'&&!copyEvidence?magicalBase.evidence(row,e):null;
  let item,customType,damageReview;
  if(mundane||unknown){
   // A legacy unqualified type uses the canonical PHB default only for
@@ -143,7 +145,7 @@ function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeRevie
   if(damageIssues)damageReview={issues:damageIssues,inputFingerprint:row.valueFingerprint,activation:'review-required',runtimeEligible:false};
   item=equipment.convertItem(raw,{entity:e,lineage:[]},source,customType?{...defs,types:new Map([[customType.key,customType.value]])}:defs,commit,{functional:true,reviewUnresolvedWeaponDamage:!!damageReview});
   if(customType&&(item.kind!=='equipment'||item.payload.equipmentCategory!==customType.value.name||item.payload.mechanics.typeReference?.resolved!==true))fail('homebrewItemTypeCustomProjectionPending');
- }else if(magical&&raw.kind==='item')item=magic.convert(raw,e,source,defs,commit);
+ }else if(magical&&(raw.kind==='item'||magicalBaseEvidence))item=magic.convert(raw,e,source,defs,commit);
  else throw Object.assign(Error('homebrewItemClassificationPending'),{code:'homebrewItemClassificationPending',itemBlockShape:itemClassificationShape(e,{kind:raw.kind,knownType,magicEvidence,magical})});
  if(currency){
   if(!['equipment','magicItem'].includes(item.kind)||item.payload.mechanics?.baseEquipment)fail('homebrewCurrencyConversionPending');
@@ -153,11 +155,12 @@ function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeRevie
  item.id=physicalCandidateId(raw);
  item.precedence={relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[],basis:'homebrewEditorialReviewPending'};
  item.provenance={...item.provenance,origin:'homebrew',repository:'TheGiddyLimit/homebrew',commit,resolverVersion:'19A.3c.2'};
- item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked',...(unknown?['unknownItemRarityPending']:[]),...(customType?['homebrewCustomItemTypeReviewPending']:[])])].sort(cmp),
+ item.metadata={...item.metadata,reviewCodes:[...new Set([...item.metadata.reviewCodes,'homebrewLocalReviewOnly','distributionBlocked',...(unknown?['unknownItemRarityPending']:[]),...(customType?['homebrewCustomItemTypeReviewPending']:[]),...(magicalBaseEvidence?[magicalBase.marker]:[])])].sort(cmp),
   homebrewPolicy:{sourceId:s.id,sourceFingerprint:s.fingerprint,classification:s.classification,classificationProvisional:false,distribution:'blocked',activation:'review-required'},
   ...(publication?{homebrewItemPublicationReview:publication}:{}),
   ...(customType?{homebrewCustomItemTypeReview:customType.evidence}:{}),
   ...(damageReview?{homebrewWeaponDamageReview:damageReview}:{}),
+  ...(magicalBaseEvidence?{homebrewMagicalBaseItemReview:magicalBaseEvidence}:{}),
   ...(currency?{homebrewCustomCurrencyReview:currency}:{}),
   homebrewItemClassification:{basis:unknown?'typedUnknownMundaneReview':mundane?'explicitMundane':'explicitMagicalEvidence',kind:item.kind,activation:'review-required'}};
  return item;
@@ -168,6 +171,7 @@ function itemReview(item,edges){
  if(item.metadata.homebrewCustomItemTypeReview)codes.add('homebrewCustomItemTypeReviewPending');
  if(item.metadata.homebrewWeaponDamageReview)codes.add('homebrewWeaponDamageReviewPending');
  if(item.metadata.homebrewCustomCurrencyReview)codes.add('homebrewCustomCurrencyReviewPending');
+ if(item.metadata.homebrewMagicalBaseItemReview)codes.add(magicalBase.marker);
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,
   ...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.targetId&&e.status==='resolvedIdentity'?{targetId:e.targetId}:{}),activation:'review-required'}));
  if(item.kind==='magicItem'||notes.some(n=>['unknownItemRarityPending','weaponUsageReviewRequired','propertyReferencePending','masteryReferencePending','conditionalMasteryPending','ammunitionReferencePending','baseEquipmentPending','heavyArmorNegativeDexRuntimeReview'].includes(n))||

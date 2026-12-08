@@ -108,6 +108,7 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
      assert(require('./functional-homebrew-custom-spell-school').verifyCustomSchoolOutput(r,item,rows),'functionalHomebrewCustomSchoolEvidenceMismatch');
     }
     if(origin==='homebrew'&&['item','baseitem'].includes(kind)){
+     assert(require('./functional-homebrew-magical-baseitem').verifyMagicalBaseItem(r,item),'functionalHomebrewMagicalBaseItemEvidenceMismatch');
      assert(require('./functional-homebrew-converter').verifyWeaponDamageOutput(r,item),'functionalHomebrewWeaponDamageEvidenceMismatch');
      assert(require('./functional-homebrew-custom-currency').verifyCurrencyOutput(r,item,rows),'functionalHomebrewCurrencyEvidenceMismatch');
     }
