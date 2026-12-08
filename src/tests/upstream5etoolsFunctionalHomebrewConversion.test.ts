@@ -1099,7 +1099,16 @@ test('retains a locally declared custom spell school without mapping it to an of
  }
  const stale=JSON.parse(JSON.stringify(first.r));stale.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.id===item.id).metadata.homebrewSpellCustomSchoolReview.definition.full='Forged';
  expect(()=>assembleReviewConversion(first.plan,[stale],stageImportV3)).toThrow('functionalHomebrewCustomSchoolEvidenceMismatch');
- expect(run(rows.map(r=>r.kind==='_meta'?{...r,disposition:'excluded'}:r)).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unknownSchool'})]));
+ expect(run(rows.map(r=>r.kind==='_meta'?{...r,disposition:'excluded'}:r)).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unknownSchool'}),expect.objectContaining({code:'homebrewSpellSchoolMetadataBindingPending'})]));
+ const {inspectSchoolDeclaration,schoolEvidence}=require('../../scripts/5etools/functional-homebrew-custom-spell-school');
+ const index=new Map(rows.map(r=>[JSON.stringify([r.origin,r.path,r.kind,r.index]),r]));
+ expect(inspectSchoolDeclaration(spell,row,meta,index)).toEqual({evidence:schoolEvidence(spell,row,meta,index)});
+ expect(inspectSchoolDeclaration({...spell,school:'!'},row,meta,index).reason).toBe('homebrewSpellSchoolCodeShapePending');
+ expect(inspectSchoolDeclaration(spell,{...row,valueFingerprint:'stale'},meta,index).reason).toBe('homebrewSpellSchoolDirectBindingPending');
+ expect(inspectSchoolDeclaration(spell,row,{...meta,sources:[]},index).reason).toBe('homebrewSpellSchoolMetadataScopePending');
+ expect(inspectSchoolDeclaration(spell,row,{...meta,spellSchools:{}},index).reason).toBe('homebrewSpellSchoolLocalDefinitionPending');
+ expect(inspectSchoolDeclaration(spell,row,{...meta,spellSchools:{FIXS:{full:'Fixture'}}},index).reason).toBe('homebrewSpellSchoolDefinitionShapePending');
+ expect(inspectSchoolDeclaration(spell,row,meta,new Map()).reason).toBe('homebrewSpellSchoolMetadataBindingPending');
 });
 
 test('retains locally bound custom currency as V3 evidence without official coin prices',()=>{

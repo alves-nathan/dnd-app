@@ -72,13 +72,15 @@ function spellProjection(raw,s,meta,index,commit,copyEvidence,row,fileMetadata,r
  const alternatives=Object.keys(access??{}).filter(k=>k!=='fromClassList').sort(cmp);
  const otherAccess=['races','backgrounds','optionalfeatures','feats','subclasses','classList','additionalSpells'].filter(k=>Object.hasOwn(e,k));
  const missingComponents=!copyEvidence&&row?.homebrewReview&&digest(e)===row.valueFingerprint&&!Object.hasOwn(e,'components');
- const customSchool=!copyEvidence&&require('./functional-homebrew-custom-spell-school').schoolEvidence(e,row,fileMetadata,rows);
+ const schoolContext=copyEvidence?{reason:'homebrewSpellSchoolDirectBindingPending'}:require('./functional-homebrew-custom-spell-school').inspectSchoolDeclaration(e,row,fileMetadata,rows);
+ const customSchool=schoolContext.evidence;
  let item;
  try{item=convertSpell(raw,{entity:e,lineage:[]},{},source,{classSources:[]},commit,{classes:[...new Set(direct.map(c=>c.name))].sort(cmp),direct,all:access??{}},{reviewMissingComponents:missingComponents===true,reviewCustomSchool:!!customSchool});}
  catch(err){
   if(err.code==='unknownSchool'){
    const standard=['Abjuration','Conjuration','Divination','Enchantment','Evocation','Illusion','Necromancy','Transmutation'];
    err.schoolDiagnostic=!Object.hasOwn(e,'school')?'homebrewSpellSchoolMissing':typeof e.school!=='string'||!e.school.trim()?'homebrewSpellSchoolMalformed':standard.some(v=>v.toLowerCase()===e.school.trim().toLowerCase())?'homebrewSpellSchoolFullNamePending':'homebrewSpellSchoolCustomCodePending';
+   if(err.schoolDiagnostic==='homebrewSpellSchoolCustomCodePending')err.schoolContextDiagnostic=schoolContext.reason;
   }
   throw err;
  }
@@ -355,6 +357,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
    if(e.code==='homebrewItemTypePending'&&e.customTypeDiagnostic)diagnostic(row,e.customTypeDiagnostic,false);
    if(e.code==='homebrewSpellNoResolvedClassPending')for(const code of e.accessDiagnostics??[])diagnostic(row,code,false);
    if(e.code==='unknownSchool'&&e.schoolDiagnostic)diagnostic(row,e.schoolDiagnostic,false);
+   if(e.code==='unknownSchool'&&e.schoolContextDiagnostic)diagnostic(row,e.schoolContextDiagnostic,false);
    const projectionDiagnostic=require('./functional-creature-projection-diagnostics').safeProjectionDiagnostic(e.projectionDiagnostic);
    if(projectionDiagnostic)result.diagnostics.at(-1).projectionDiagnostic=projectionDiagnostic;
   }
