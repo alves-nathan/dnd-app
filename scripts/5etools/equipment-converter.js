@@ -234,13 +234,17 @@ function armor(e,notes,options={}){
     baseAC:out.baseAC,...(shield?{acBonus:out.acBonus}:{}),status:'review-required'
   }}};
 }
+// Shared literal predicate; caller still owns source and physical binding.
+function explicitUntypedPoison(e){
+  return !own(e,'type')&&e.rarity==='none'&&e.poison===true&&
+      Array.isArray(e.poisonTypes)&&e.poisonTypes.length>0&&
+      new Set(e.poisonTypes).size===e.poisonTypes.length&&
+      e.poisonTypes.every(v=>['contact','ingested','inhaled','injury'].includes(v));
+}
 function equipment(e,defs,notes,options={}){
   // The pinned renderer classifies poison independently of the item type UID.
   // Do not manufacture a type reference or derive effects from its prose.
-  if(options.functional===true&&!own(e,'type')&&e.rarity==='none'&&e.poison===true&&
-      Array.isArray(e.poisonTypes)&&e.poisonTypes.length>0&&
-      new Set(e.poisonTypes).size===e.poisonTypes.length&&
-      e.poisonTypes.every(v=>['contact','ingested','inhaled','injury'].includes(v))){
+  if(options.functional===true&&explicitUntypedPoison(e)){
     notes.add('poisonMechanicsPending');
     notes.add('equipmentTypeNotDeclaredPending');
     return {...costWeight(e,notes),equipmentCategory:'Poison',
@@ -318,7 +322,7 @@ function buildPilot(snapshot,codes=Object.keys(pilot)){
   }
   return {commit:snapshot.commit,packs,counts,diagnostics,activation:'review-required'};
 }
-module.exports={unresolvedWeaponDamage,buildPilot,convertItem,physicalId,pilot,classify,weapon,armor,equipment,definitionIndex,costWeight};
+module.exports={explicitUntypedPoison,unresolvedWeaponDamage,buildPilot,convertItem,physicalId,pilot,classify,weapon,armor,equipment,definitionIndex,costWeight};
 if(require.main===module){
   try{
     const [root,out,ref]=process.argv.slice(2);

@@ -109,6 +109,7 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
     }
     if(origin==='homebrew'&&['item','baseitem'].includes(kind)){
      assert(require('./functional-homebrew-magical-baseitem').verifyMagicalBaseItem(r,item),'functionalHomebrewMagicalBaseItemEvidenceMismatch');
+     assert(require('./functional-homebrew-untyped-poison').verifyUntypedPoisonOutput(r,item),'functionalHomebrewUntypedPoisonEvidenceMismatch');
      assert(require('./functional-homebrew-converter').verifyWeaponDamageOutput(r,item),'functionalHomebrewWeaponDamageEvidenceMismatch');
      assert(require('./functional-homebrew-custom-currency').verifyCurrencyOutput(r,item,rows),'functionalHomebrewCurrencyEvidenceMismatch');
     }

@@ -1335,3 +1335,29 @@ test('reports bounded scalar shapes for already blocked armor and spells without
  expect(JSON.stringify(r.result.diagnostics)).not.toContain('PRIVATE_LEVEL');
  expect(JSON.stringify(f.brewData)).toBe(before);
 });
+
+test('projects only explicitly declared direct untyped poison without inventing a type or applying effects',()=>{
+ const f=fixture(),base=f.body.rows[0],raw={name:'Fixture Poison',source:'FIX',rarity:'none',poison:true,poisonTypes:['ingested','injury'],entries:['Fixture.'],value:125};
+ const rejected=[{poison:false},{poisonTypes:[]},{poisonTypes:['unknown']},{poisonTypes:['injury','injury']},{poisonTypes:'injury'},{type:null},{mundane:false},{weapon:true},{armor:true},{baseItem:'Unknown|FIX'},{magic:true},{currencyConversion:'Unknown'}].map((e,index)=>({...raw,...e,name:'Blocked Poison '+index}));
+ const physicalBase={...raw,name:'Physical Base Poison'};
+ f.brewData[path].item=[raw,...rejected];f.brewData[path].baseitem=[physicalBase];
+ const rows=[...f.body.rows,...f.brewData[path].item.map((e:any,index:number)=>({...base,kind:'item',index,valueFingerprint:digest(e)})),{...base,kind:'baseitem',index:0,valueFingerprint:digest(physicalBase)}];
+ const body={...f.body,rows},plan={...body,fingerprint:digest(body)},before=JSON.stringify(f.brewData);
+ const r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3),result=assembleReviewConversion(plan,[r],stageImportV3),items=result.packs.flatMap((p:any)=>p.items),item=items.find((i:any)=>i.name===raw.name);
+ const {verifyUntypedPoisonOutput,marker}=require('../../scripts/5etools/functional-homebrew-untyped-poison'),{identity}=require('../../scripts/5etools/resolver'),{physicalCandidateId}=require('../../scripts/5etools/homebrew-policy');
+ const row=rows.find(v=>v.kind==='item'&&v.index===0);
+ expect(item).toMatchObject({id:physicalCandidateId({kind:'item',key:identity('item',raw)}),kind:'equipment',payload:{equipmentCategory:'Poison',cost:{amount:125,unit:'CP'},mechanics:{upstreamItem:raw,classificationEvidence:{field:'poison',status:'review-required',poisonTypes:raw.poisonTypes}}},metadata:{homebrewUntypedPoisonReview:{basis:'explicitPoisonDeclarationWithoutType',inputFingerprint:digest(raw),activation:'review-required',runtimeEligible:false}}});
+ expect(item.payload.mechanics.typeReference).toBeUndefined();
+ expect(verifyUntypedPoisonOutput(row,item)).toBe(true);
+ expect(items.some((i:any)=>[...rejected,physicalBase].some(e=>e.name===i.name))).toBe(false);
+ expect(result.manifest.ledger.find((l:any)=>JSON.parse(l.coordinate)[2]==='item'&&JSON.parse(l.coordinate)[3]===0)).toMatchObject({status:'partialReview',diagnostics:expect.arrayContaining([marker])});
+ expect(result.manifest.counts.validationBlocked).toBe(0);
+ for(const mutate of [(i:any)=>delete i.metadata.homebrewUntypedPoisonReview,(i:any)=>i.payload.mechanics.classificationEvidence.poisonTypes=['contact'],(i:any)=>i.payload.mechanics.upstreamItem.poisonTypes=['contact'],(i:any)=>i.payload.mechanics.typeReference={uid:'Invented',resolved:true},(i:any)=>i.metadata.reviewCodes=i.metadata.reviewCodes.filter((c:string)=>c!==marker)]){
+  const changed=JSON.parse(JSON.stringify(r)),target=changed.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.id===item.id);
+  mutate(target);
+  expect(verifyUntypedPoisonOutput(row,target)).toBe(false);
+  expect(()=>assembleReviewConversion(plan,[changed],stageImportV3)).toThrow('functionalHomebrewUntypedPoisonEvidenceMismatch');
+ }
+ expect(result.manifest.runtimeEligible).toBe(false);
+ expect(JSON.stringify(f.brewData)).toBe(before);
+});
