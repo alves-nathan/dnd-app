@@ -24,4 +24,21 @@ function itemClassificationShape(e,{kind,knownType,magicEvidence,magical}){
  }
  return 'homebrewItemClassificationShapeOtherRarity';
 }
-module.exports={itemTypeUidShape,itemClassificationShape};
+// Presence of declarations is only an observation, not a type inference.
+// Keep codes bounded and separate from the primary shape partition.
+function itemBlockContext(e,shape){
+ const codes=[];
+ if(shape==='homebrewItemClassificationShapeUnknownTypeUnresolved'){
+  codes.push(itemTypeUidShape(e).replace('homebrewItemTypeShape','homebrewItemUnknownTypeContext'));
+ }
+ if(shape==='homebrewItemTypeShapeMissing'||shape==='homebrewItemClassificationShapeUnknownTypeUnresolved'){
+  const prefix=shape==='homebrewItemTypeShapeMissing'?'homebrewItemMissingTypeEvidence':'homebrewItemUnknownTypeEvidence';
+  const weapon=e.weapon===true,armor=e.armor===true;
+  codes.push(prefix+(weapon&&armor?'ConflictingFlags':weapon?'WeaponFlag':armor?'ArmorFlag':'NoTruePhysicalFlag'));
+  if(['weaponCategory','dmg1','dmg2','dmgType','range','property','mastery'].some(k=>Object.hasOwn(e,k)))codes.push(prefix+'WeaponFields');
+  if(Object.hasOwn(e,'ac'))codes.push(prefix+'ACField');
+  if(Object.hasOwn(e,'baseItem'))codes.push(prefix+'BaseItemField');
+ }
+ return codes;
+}
+module.exports={itemTypeUidShape,itemClassificationShape,itemBlockContext};

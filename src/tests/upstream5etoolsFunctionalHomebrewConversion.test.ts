@@ -1200,7 +1200,11 @@ test('reports bounded item block shapes without changing conversion or blocked a
   [{rarity:'unknown',type:'CUSTOM'},'homebrewItemClassificationPending','homebrewItemClassificationShapeUnknownTypeUnresolved'],
   [{rarity:'unknown',type:'G',wondrous:true},'homebrewItemClassificationPending','homebrewItemClassificationShapeUnknownMagicEvidence'],
   [{rarity:'unknown',type:'G',mundane:false},'homebrewItemClassificationPending','homebrewItemClassificationShapeUnknownExplicitNonMundane'],
-  [{rarity:'PRIVATE_UNKNOWN_LABEL',type:'G'},'homebrewItemClassificationPending','homebrewItemClassificationShapeOtherRarity']
+  [{rarity:'PRIVATE_UNKNOWN_LABEL',type:'G'},'homebrewItemClassificationPending','homebrewItemClassificationShapeOtherRarity'],
+  [{rarity:'none',weapon:true,dmg1:'1d8'},'homebrewItemTypePending','homebrewItemTypeShapeMissing'],
+  [{rarity:'none',armor:true,ac:14},'homebrewItemTypePending','homebrewItemTypeShapeMissing'],
+  [{rarity:'unknown',type:'PRIVATE_CUSTOM|FIX',baseItem:'PRIVATE_BASE'},'homebrewItemClassificationPending','homebrewItemClassificationShapeUnknownTypeUnresolved'],
+  [{rarity:'unknown',weaponCategory:'simple'},'homebrewItemClassificationPending','homebrewItemClassificationShapeUnknownTypeUnresolved']
  ];
  const values=cases.map(([e],index)=>({...e,name:'Blocked '+index,source:'FIX'}));
  const accepted={name:'Accepted Equipment',source:'FIX',rarity:'none',type:'G|PHB',value:150};
@@ -1215,6 +1219,16 @@ test('reports bounded item block shapes without changing conversion or blocked a
   expect(codes).toContain(primary);
   expect(codes.filter((code:string)=>/^homebrewItem(?:Type|Classification)Shape/.test(code))).toEqual([shape]);
  }
+ const context=(index:number)=>r.result.diagnostics.filter((d:any)=>d.kind==='item'&&d.index===index&&/^homebrewItem(?:MissingTypeEvidence|UnknownType(?:Context|Evidence))/.test(d.code)).map((d:any)=>d.code).sort();
+ expect(context(0)).toEqual(['homebrewItemMissingTypeEvidenceNoTruePhysicalFlag']);
+ expect(context(1)).toEqual([]);
+ expect(context(10)).toEqual(['homebrewItemUnknownTypeContextUnqualified','homebrewItemUnknownTypeEvidenceNoTruePhysicalFlag']);
+ expect(context(14)).toEqual(['homebrewItemMissingTypeEvidenceWeaponFields','homebrewItemMissingTypeEvidenceWeaponFlag']);
+ expect(context(15)).toEqual(['homebrewItemMissingTypeEvidenceACField','homebrewItemMissingTypeEvidenceArmorFlag']);
+ expect(context(16)).toEqual(['homebrewItemUnknownTypeContextQualified','homebrewItemUnknownTypeEvidenceBaseItemField','homebrewItemUnknownTypeEvidenceNoTruePhysicalFlag']);
+ expect(context(17)).toEqual(['homebrewItemUnknownTypeContextMissing','homebrewItemUnknownTypeEvidenceNoTruePhysicalFlag','homebrewItemUnknownTypeEvidenceWeaponFields']);
+ expect(JSON.stringify(r.result.diagnostics)).not.toContain('PRIVATE_CUSTOM');
+ expect(JSON.stringify(r.result.diagnostics)).not.toContain('PRIVATE_BASE');
  const items=r.result.packs.flatMap((p:any)=>p.items);
  expect(items.filter((i:any)=>i.kind==='equipment').map((i:any)=>i.name)).toEqual([accepted.name]);
  expect(items.some((i:any)=>values.some(e=>e.name===i.name))).toBe(false);
