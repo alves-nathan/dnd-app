@@ -1203,9 +1203,12 @@ test('reports bounded item block shapes without changing conversion or blocked a
   [{rarity:'PRIVATE_UNKNOWN_LABEL',type:'G'},'homebrewItemClassificationPending','homebrewItemClassificationShapeOtherRarity']
  ];
  const values=cases.map(([e],index)=>({...e,name:'Blocked '+index,source:'FIX'}));
- const accepted={name:'Accepted Equipment',source:'FIX',rarity:'none',type:'G'};
+ const accepted={name:'Accepted Equipment',source:'FIX',rarity:'none',type:'G|PHB',value:150};
  f.brewData[path].item=[...values,accepted];
- const body={...f.body,rows:[...f.body.rows,...f.brewData[path].item.map((e:any,index:number)=>({...base,kind:'item',index,valueFingerprint:digest(e)}))]},plan={...body,fingerprint:digest(body)};
+ // The converter only consumes definitions explicitly selected by the plan.
+ const definition=f.main.readJson('data/items-base.json').itemType[0];
+ const mainRow={origin:'main',path:'data/items-base.json',blob,kind:'itemType',index:0,rootArray:true,lane:'resolverEntity',sourceId:JSON.stringify(['main',definition.source]),attribution:'explicitRecord',disposition:'included',valueFingerprint:digest(definition)};
+ const body={...f.body,rows:[...f.body.rows,mainRow,...f.brewData[path].item.map((e:any,index:number)=>({...base,kind:'item',index,valueFingerprint:digest(e)}))]},plan={...body,fingerprint:digest(body)};
  const before=JSON.stringify(f.brewData),r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);
  for(const [index,[,primary,shape]] of cases.entries()){
   const codes=r.result.diagnostics.filter((d:any)=>d.kind==='item'&&d.index===index).map((d:any)=>d.code);
