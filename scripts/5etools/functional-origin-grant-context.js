@@ -2,6 +2,7 @@
 // Physical declarations only. Alternatives are separate; no union of grants,
 // inherited subrace grants, resource consumption, or state mutation.
 const {digest}=require('./integrated-review');
+const {exposePrepared}=require('./functional-prepared-report');
 const {normalizeSchedule,scheduledCount}=require('./semantic-eligibility');
 const assert=(ok,c='functionalOriginGrantBindingMismatch')=>{if(!ok)throw Error(c);};
 const seal=b=>({...b,fingerprint:digest(b)});
@@ -78,7 +79,7 @@ function projectOriginGrantFields(raw,kind){
  for(const k of ['additionalSpells','consumes','feats','startingEquipment','prerequisite','fromFeature','resist','immune','vulnerable','conditionImmune','creatureTypes','entries'])if(Object.hasOwn(raw,k))add('/'+k,raw[k],null);
  return fields;
 }
-function buildOriginGrantContext(plan,manifest,packs,snapshots,rows){
+function buildOriginGrantContext(plan,manifest,packs,snapshots,rows,{sharedReadOnly=false}={}){
  const target=manifest.ledger.filter(l=>l.status==='partialReview'&&l.diagnostics.some(d=>Object.hasOwn(actions,d)));
  const ids=new Set(target.flatMap(l=>l.outputs.map(o=>o.id))),items=new Map();
  for(const pack of packs)for(const item of pack.items)if(ids.has(item.id)){assert(!items.has(item.id));items.set(item.id,{item,packId:pack.id});}
@@ -130,6 +131,6 @@ function buildOriginGrantContext(plan,manifest,packs,snapshots,rows){
   }
   return seal({schemaVersion:'dnd-upstream-origin-grant-result.v1',contextFingerprint:prepared.fingerprint,requestFingerprint:digest(q),status,reason,...(result?{result}:{}),grantAuthorized:false,selectionAuthorized:false,allocationAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false});
  }
- return {prepared:clone(prepared),evaluate};
+ return {prepared:exposePrepared(prepared,sharedReadOnly),evaluate};
 }
 module.exports={buildOriginGrantContext,projectOriginGrantFields};

@@ -174,7 +174,7 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,sharedRea
  const collectionSession=rawDependencies?require('./functional-collection-context').buildCollectionContext(plan,m,ownerItems,rawDependencies.fileDependencies,rows,ledger):undefined;
  const publicationAccessSession=snapshots?require('./functional-publication-access-context').buildPublicationAccessContext(plan,m,ownerItems,snapshots,dependencies,rows,expectedItems):undefined;
  const residualContractSession=snapshots?require('./functional-residual-contract-context').buildResidualContractContext(plan,m,ownerItems,snapshots,dependencies,rows,ledger,expectedItems):undefined;
- const originGrantSession=snapshots?require('./functional-origin-grant-context').buildOriginGrantContext(plan,m,canonicalPacks,snapshots,rows):undefined;
+ const originGrantSession=snapshots?require('./functional-origin-grant-context').buildOriginGrantContext(plan,m,canonicalPacks,snapshots,rows,{sharedReadOnly:sharedReadOnlyMechanicalReports}):undefined;
  const classChoiceSession=snapshots?require('./functional-class-choice-context').buildClassChoiceContext(plan,m,canonicalPacks,snapshots,dependencies,optionalOwners,rows,expectedItems,{sharedReadOnly:sharedReadOnlyMechanicalReports}):undefined;
  const derivedCreatureSession=snapshots?require('./functional-derived-creature-context').buildDerivedCreatureContext(plan,m,canonicalPacks,snapshots,rows,ledger,{sharedReadOnly:sharedReadOnlyMechanicalReports}):undefined;
  const itemMechanicalSession=snapshots?require('./functional-item-mechanical-context').buildItemMechanicalContext(plan,m,canonicalPacks,snapshots,{sharedReadOnly:sharedReadOnlyMechanicalReports}):undefined;
