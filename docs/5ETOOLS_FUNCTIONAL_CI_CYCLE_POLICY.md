@@ -19,3 +19,6 @@ Quality 48155868204 e audit fast 48155851926 verdes; audit PR 48155868254 skippe
 
 ## 14q validada e último intermediário 14r
 Quality 48158317196 verde (~3m55s), audit fast 48158304362 verde (~54s), PR audit 48158317107 skipped. Corpus deliberadamente skipped. 14r é intermediário 3/3 e fecha as alterações diagnósticas do ciclo; o próximo commit deve ser exclusivamente checkpoint de corpus (marker [functional-corpus-audit], handoff de reconciliação), sem novo desenvolvimento dependente dos dados até aprovação. Não confundir este terceiro fast com checkpoint. Último corpus verde continua 4a886dc404c1686c056a239e2075622e09b39c1a.
+
+## 14r validada — checkpoint 14s solicitado
+Quality 48171080623 verde (~190.0s), audit fast 48171072994 verde (~57.6s), PR audit 48171080617 skipped. Corpus deliberadamente skipped; SQLite real e fixtures verdes. Intermediários 3/3 concluídos, checkpoint 14s pendente no novo HEAD com marker [functional-corpus-audit], sem alteração de código ou coorte. Não abrir ciclo seguinte até confirmar os checks e reconciliar evidência real. Último corpus aprovado continua 4a886dc404c1686c056a239e2075622e09b39c1a. Handoff: [5ETOOLS_FUNCTIONAL_DIAGNOSTICS_CYCLE_CHECKPOINT.md](5ETOOLS_FUNCTIONAL_DIAGNOSTICS_CYCLE_CHECKPOINT.md).
