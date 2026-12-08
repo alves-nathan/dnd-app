@@ -1142,7 +1142,32 @@ test('retains locally bound custom currency as V3 evidence without official coin
  }
  const stale=JSON.parse(JSON.stringify(first.r));stale.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.id===item.id).metadata.homebrewCustomCurrencyReview.table[0].mult=10;
  expect(()=>assembleReviewConversion(first.plan,[stale],stageImportV3)).toThrow('functionalHomebrewCurrencyEvidenceMismatch');
- expect(run(rows.map(r=>r.kind==='_meta'?{...r,disposition:'excluded'}:r)).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'homebrewCurrencyConversionPending'})]));
+ const excluded=run(rows.map(r=>r.kind==='_meta'?{...r,disposition:'excluded'}:r));
+ expect(excluded.r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'homebrewCurrencyConversionPending'}),expect.objectContaining({code:'homebrewCurrencyMetadataBindingPending'})]));
+ expect(excluded.r.result.packs.flatMap((p:any)=>p.items).some((i:any)=>i.name===raw.name)).toBe(false);
+ const {inspectCurrencyDeclaration,currencyEvidence}=require('../../scripts/5etools/functional-homebrew-custom-currency');
+ const index=new Map(rows.map(r=>[JSON.stringify([r.origin,r.path,r.kind,r.index]),r]));
+ expect(inspectCurrencyDeclaration(raw,row,meta,index)).toEqual({evidence:currencyEvidence(raw,row,meta,index)});
+ const check=(e:any,m:any,reason:string,boundRow:any={...row,valueFingerprint:digest(e)},boundRows=index)=>{
+  expect(inspectCurrencyDeclaration(e,boundRow,m,boundRows)).toEqual({reason});
+  expect(currencyEvidence(e,boundRow,m,boundRows)).toBeNull();
+ };
+ check({...raw,currencyConversion:' '},meta,'homebrewCurrencyKeyShapePending');
+ check(raw,meta,'homebrewCurrencyDirectBindingPending',{...row,valueFingerprint:'stale'});
+ check({...raw,weapon:true},meta,'homebrewCurrencyEquipmentKindPending');
+ check(raw,{...meta,sources:[]},'homebrewCurrencyMetadataScopePending');
+ check(raw,{...meta,currencyConversions:{}},'homebrewCurrencyLocalDefinitionPending');
+ check(raw,{...meta,currencyConversions:{FIXC:[{coin:'PRIVATE_COIN',mult:0}]}},'homebrewCurrencyTableShapePending');
+ check(raw,{...meta,currencyConversions:{FIXC:[{coin:'PRIVATE_COIN',mult:1},{coin:'private_coin',mult:2}]}},'homebrewCurrencyDuplicateCoinPending');
+ check(raw,{...meta,currencyConversions:{FIXC:[{coin:'first',mult:1,isFallback:true},{coin:'second',mult:2,isFallback:true}]}},'homebrewCurrencyFallbackAmbiguousPending');
+ check(raw,meta,'homebrewCurrencyMetadataBindingPending',row,new Map());
+ // An ordinary undeclared currency remains blocked, never a CP cost.
+ const blockedRaw={...raw,currencyConversion:'PRIVATE_CURRENCY'};
+ f.brewData[path].item=[blockedRaw];
+ const blocked=run(rows.map(r=>r===row?{...r,valueFingerprint:digest(blockedRaw)}:r));
+ expect(blocked.r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'item',code:'homebrewCurrencyConversionPending'}),expect.objectContaining({kind:'item',code:'homebrewCurrencyLocalDefinitionPending'})]));
+ expect(JSON.stringify(blocked.r.result.diagnostics)).not.toContain('PRIVATE_CURRENCY');
+ expect(blocked.r.result.packs.flatMap((p:any)=>p.items).some((i:any)=>i.name===raw.name)).toBe(false);
 });
 
 test('retains a bound custom school code without inventing a missing local definition',()=>{

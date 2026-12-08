@@ -16,3 +16,6 @@ Próximo: até dois intermediários independentes com testes rápidos (diagnóst
 
 ## Confirmação do proprietário e medição (14p)
 Quality 48155868204 e audit fast 48155851926 verdes; audit PR 48155868254 skipped. Logs dos jobs 147794909675 e 147794854726: aproximadamente 221.8s e 73.8s, respectivamente. Audit anterior 147777159158: 1254.5s; diferença aproximada de 94.1% no job audit, pois corpus/snapshots foram intencionalmente adiados, não por execução equivalente mais rápida. Diretiva reforçada no roadmap e CI milestones. Checkpoint de corpus ainda é 4a886dc404c1686c056a239e2075622e09b39c1a. A etapa 14q é intermediária 2/3.
+
+## 14q validada e último intermediário 14r
+Quality 48158317196 verde (~3m55s), audit fast 48158304362 verde (~54s), PR audit 48158317107 skipped. Corpus deliberadamente skipped. 14r é intermediário 3/3 e fecha as alterações diagnósticas do ciclo; o próximo commit deve ser exclusivamente checkpoint de corpus (marker [functional-corpus-audit], handoff de reconciliação), sem novo desenvolvimento dependente dos dados até aprovação. Não confundir este terceiro fast com checkpoint. Último corpus verde continua 4a886dc404c1686c056a239e2075622e09b39c1a.
