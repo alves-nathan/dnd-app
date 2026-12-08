@@ -25,3 +25,6 @@ Quality 48171080623 verde (~190.0s), audit fast 48171072994 verde (~57.6s), PR a
 
 ## Checkpoint 14s confirmado — novo ciclo
 Quality 48173822088 e audit corpus 48173810312 verdes, duplicado skipped. SHA 739ec567a5d1551e350ae316f1186e9cb0cd58e7 é o novo último corpus aprovado; contagens primárias idênticas à 14o, 0 validationBlocked. Corpus 941711ms; audit total ~1087.9s. 14t inicia ciclo 1/3, sem marker, usando rota de projeção de poison já existente e teste de evidência específico no assembler; readback/staging, identidade, pins e autorização inalterados. Se houver dúvida sobre a projeção, antecipar checkpoint antes de usar contagens para decisão. Handoff: [5ETOOLS_FUNCTIONAL_UNTYPED_POISON_REVIEW.md](5ETOOLS_FUNCTIONAL_UNTYPED_POISON_REVIEW.md).
+
+## 14t validada — 14u intermediário 2/3
+Quality 48178548098 verde (~273.8s), audit fast 48178538214 verde (~89.1s), duplicado 48178547879 skipped. Corpus deliberadamente skipped. Último corpus aprovado 739ec567a5d1551e350ae316f1186e9cb0cd58e7. 14u otimiza alocação e índice privado da sessão neutral, sem remover validações nem alterar conversão. Não usar resultados de recuperação poison antes do checkpoint. Próximo até um intermediário independente, depois corpus obrigatório.

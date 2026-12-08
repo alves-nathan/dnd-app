@@ -620,8 +620,29 @@ test('requires explicit bound disposition for neutral support and never retires 
  expect(()=>session.applyBatches(proposal,{...template,decisions:[{batchId:mech.batchId,batchFingerprint:mech.fingerprint,disposition:'retainTechnicalEvidence',reviewer:'fixture',reason:'invalid'}]})).toThrow('functionalNeutralDispositionNotAuthorized');
  expect(()=>session.applyBatches({...proposal,fingerprint:'stale'},template)).toThrow('functionalNeutralBatchProposalStale');
  expect(()=>session.applyBatches(proposal,{...selected,decisions:[...selected.decisions,selected.decisions[0]]})).toThrow('functionalNeutralBatchDecisionBindingMismatch');
- const changed=session.apply(choose(technical,'retainTechnicalEvidence'));changed.summary.technicalEvidenceRows=99;
+ const changed=session.apply(choose(technical,'retainTechnicalEvidence'));
+ changed.summary.technicalEvidenceRows=99;
+ changed.summary.byDisposition.retainTechnicalEvidence=99;
+ changed.commits.main='tampered';
+ changed.groups.find((g:any)=>g.decision).decision.reason='tampered';
+ session.prepared.worksheet.commits.main='tampered';
+ session.prepared.worksheet.candidates[0].rows[0].inputFingerprint='tampered';
+ session.prepared.decisionsTemplate.decisions[0].rowFingerprint='tampered';
  expect(session.apply(choose(technical,'retainTechnicalEvidence'))).toEqual(report);
+ const batchDetached=session.applyBatches(proposal,selected);
+ batchDetached.commits.main='tampered';
+ batchDetached.groups.find((g:any)=>g.decision).decision.reason='tampered';
+ batchDetached.summary.byDisposition.retainTechnicalEvidence=99;
+ expect(session.applyBatches(proposal,selected)).toEqual(report);
+ // The private worksheet also owns its commit header rather than borrowing
+ // the mutable plan object. Changing that object cannot invalidate its seal.
+ const originalMain=next.commits.main,expectedDetached=JSON.parse(JSON.stringify(report));
+ try{
+  next.commits.main='tampered';
+  expect(session.apply(choose(technical,'retainTechnicalEvidence'))).toEqual(expectedDetached);
+  expect(session.applyBatches(proposal,selected)).toEqual(expectedDetached);
+ }finally{next.commits.main=originalMain;}
+ expect(session.prepareBatches()).toEqual(batches);
 });
 
 test('retains recovered unindexed mechanics as non-executable pending reference evidence',()=>{

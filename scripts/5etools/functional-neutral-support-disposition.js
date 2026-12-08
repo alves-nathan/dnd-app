@@ -133,7 +133,19 @@ function applyNeutralDisposition(plan,manifest,snapshots,worksheet,doc){
 function createNeutralDispositionSession(plan,manifest,snapshots,evidence){
  const prepared=prepareNeutralDisposition(plan,manifest,snapshots,evidence);
  const clone=v=>JSON.parse(JSON.stringify(v));
- const worksheet=clone(prepared.worksheet);
+ // prepareNeutralDisposition constructs fresh candidates, rows, summary and
+ // template from the validated evidence. Only commits borrow caller data.
+ // Keep those fresh objects private rather than cloning the entire worksheet
+ // twice; the exported prepared object remains a full detached copy.
+ const worksheet=prepared.worksheet;
+ worksheet.commits=clone(worksheet.commits);
+ const byId=new Map(worksheet.candidates.map(g=>[g.groupId,g]));
+ function evaluate(doc){
+  const report=applyVerifiedWorksheet(worksheet,doc,byId);
+  // Groups, decisions and summary are newly allocated for every evaluation.
+  // Only commits are shared with the private worksheet.
+  return {...report,commits:clone(report.commits)};
+ }
  // Lazily rebuild and verify membership once per private worksheet. Nothing
  // from this cache escapes without cloning; callers' proposals are still
  // compared in full, and every decision is independently evaluated.
@@ -145,17 +157,17 @@ function createNeutralDispositionSession(plan,manifest,snapshots,evidence){
   }
   return cached;
  }
- return {prepared:clone(prepared),apply(doc){return clone(applyVerifiedWorksheet(worksheet,doc));},
+ return {prepared:clone(prepared),apply:evaluate,
   prepareBatches(){return clone(batches().result);},
   applyBatches(proposal,doc){
    const {result,proposalDigest}=batches();
    assert(digest(proposal)===proposalDigest,'functionalNeutralBatchProposalStale');
-   return clone(applyVerifiedWorksheet(worksheet,expandVerifiedBatchDecisions(worksheet,result.proposal,doc)));
+   return evaluate(expandVerifiedBatchDecisions(worksheet,result.proposal,doc));
   }};
 }
-function applyVerifiedWorksheet(worksheet,doc){
+function applyVerifiedWorksheet(worksheet,doc,verifiedIndex){
  assert(doc?.schemaVersion==='dnd-upstream-neutral-support-decisions.v1'&&doc.worksheetFingerprint===worksheet.fingerprint&&Array.isArray(doc.decisions),'functionalNeutralDispositionDecisionsInvalid');
- const byId=new Map(worksheet.candidates.map(g=>[g.groupId,g])),decisions=new Map();
+ const byId=verifiedIndex??new Map(worksheet.candidates.map(g=>[g.groupId,g])),decisions=new Map();
  for(const d of doc.decisions){
   const g=byId.get(d?.groupId);
   assert(g&&!decisions.has(d.groupId)&&d.rowFingerprint===g.rowFingerprint,'functionalNeutralDispositionDecisionBindingMismatch');
