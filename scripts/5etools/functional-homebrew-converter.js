@@ -72,7 +72,7 @@ function spellProjection(raw,s,meta,index,commit,copyEvidence,row,fileMetadata,r
  const alternatives=Object.keys(access??{}).filter(k=>k!=='fromClassList').sort(cmp);
  const otherAccess=['races','backgrounds','optionalfeatures','feats','subclasses','classList','additionalSpells'].filter(k=>Object.hasOwn(e,k));
  const missingComponents=!copyEvidence&&row?.homebrewReview&&digest(e)===row.valueFingerprint&&!Object.hasOwn(e,'components');
- const schoolContext=copyEvidence?{reason:'homebrewSpellSchoolDirectBindingPending'}:require('./functional-homebrew-custom-spell-school').inspectSchoolDeclaration(e,row,fileMetadata,rows);
+ const schoolContext=copyEvidence?{reason:'homebrewSpellSchoolDirectBindingPending'}:require('./functional-homebrew-custom-spell-school').inspectSchoolDeclaration(e,row,fileMetadata,rows,{retainUnresolvedLocalCode:true});
  const customSchool=schoolContext.evidence;
  let item;
  try{item=convertSpell(raw,{entity:e,lineage:[]},{},source,{classSources:[]},commit,{classes:[...new Set(direct.map(c=>c.name))].sort(cmp),direct,all:access??{}},{reviewMissingComponents:missingComponents===true,reviewCustomSchool:!!customSchool});}
@@ -101,7 +101,10 @@ function spellReview(item,edges){
  const access=item.metadata.homebrewSpellAccess,codes=new Set();
  if(item.metadata.homebrewSpellPublicationReview)codes.add('homebrewSpellPublicationRelationshipPending');
  if(item.metadata.homebrewSpellComponentsReview)codes.add('homebrewSpellComponentsReviewPending');
- if(item.metadata.homebrewSpellCustomSchoolReview)codes.add('homebrewSpellCustomSchoolReviewPending');
+ if(item.metadata.homebrewSpellCustomSchoolReview){
+  codes.add('homebrewSpellCustomSchoolReviewPending');
+  if(item.metadata.homebrewSpellCustomSchoolReview.status==='localCustomSchoolDefinitionNotObserved')codes.add('homebrewSpellSchoolDefinitionNotObservedReviewPending');
+ }
  if(access.policy==='copyClassAccessNotObserved'||access.policy==='explicitClassIdentityMissing'||access.policy==='directClassListNotObserved'||access.direct.some(v=>v.status!=='resolvedIdentity')||access.alternativeFields.length||access.otherAccessFields.length)codes.add('homebrewSpellAccessReviewPending');
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,
   ...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.status==='resolvedIdentity'&&e.targetId?{targetId:e.targetId}:{}),activation:'review-required'}));

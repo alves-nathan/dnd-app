@@ -1144,3 +1144,42 @@ test('retains locally bound custom currency as V3 evidence without official coin
  expect(()=>assembleReviewConversion(first.plan,[stale],stageImportV3)).toThrow('functionalHomebrewCurrencyEvidenceMismatch');
  expect(run(rows.map(r=>r.kind==='_meta'?{...r,disposition:'excluded'}:r)).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'homebrewCurrencyConversionPending'})]));
 });
+
+test('retains a bound custom school code without inventing a missing local definition',()=>{
+ const f=fixture(),spell={name:'Fixture Unbound School',source:'FIX',level:1,school:'UNBOUND',time:[{number:1,unit:'action'}],range:{type:'point',distance:{type:'feet',amount:30}},components:{v:true},duration:[{type:'instant'}],entries:['Fixture.']};
+ f.brewData[path].spell=[spell];
+ const run=(meta:any,excludeMeta=false)=>{
+  f.brewData[path]._meta=meta;
+  const binding={...f.body.rows[0].homebrewReview,fileMetadataFingerprint:digest(meta)};
+  const row={...f.body.rows[0],kind:'spell',valueFingerprint:digest(spell),homebrewReview:binding};
+  const metadataRow={...row,kind:'_meta',index:null,rootArray:false,lane:'supportMetadata',attribution:'uniqueIndexedFile',valueFingerprint:digest(meta),disposition:excludeMeta?'excluded':'included'};
+  const body={...f.body,rows:[...f.body.rows.map(r=>r.homebrewReview?{...r,homebrewReview:binding}:r),row,metadataRow]},plan={...body,fingerprint:digest(body)};
+  return {plan,r:collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3)};
+ };
+ const meta={sources:[{json:'FIX',full:'Fixture'}],edition:'classic'};
+ const first=run(meta);
+ expect(first.r.result.packs.flatMap((p:any)=>p.items).map((i:any)=>i.name)).toContain(spell.name);
+ const result=assembleReviewConversion(first.plan,[first.r],stageImportV3),pack=result.packs.find((p:any)=>p.items.some((i:any)=>i.name===spell.name));
+ expect(pack).toBeDefined();
+ const item=pack.items.find((i:any)=>i.name===spell.name);
+ expect(item.payload.school).toBeUndefined();
+ expect(item.payload.mechanics.upstreamSpellRecord).toEqual(spell);
+ expect(item.metadata.homebrewSpellCustomSchoolReview).toMatchObject({status:'localCustomSchoolDefinitionNotObserved',code:'UNBOUND',definitionScope:'localFileOnly',schoolIdentityEstablished:false,inputFingerprint:digest(spell),metadata:{inputFingerprint:digest(meta)},runtimeEligible:false});
+ expect(item.metadata.homebrewSpellCustomSchoolReview.definition).toBeUndefined();
+ expect(result.manifest.ledger.find((l:any)=>JSON.parse(l.coordinate)[2]==='spell')).toMatchObject({status:'partialReview',diagnostics:expect.arrayContaining(['homebrewSpellCustomSchoolReviewPending','homebrewSpellSchoolDefinitionNotObservedReviewPending'])});
+ expect(stageImportV3({...pack,items:[item]})).toMatchObject({ok:true,projectionExcludedIds:[item.id],issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_CUSTOM_SCHOOL_REVIEW_REQUIRED'})])});
+ for(const mutate of [
+  (i:any)=>{delete i.metadata.homebrewSpellCustomSchoolReview;i.metadata.reviewCodes=i.metadata.reviewCodes.filter((c:string)=>c!=='homebrewSpellCustomSchoolReviewPending');i.payload.school='Evocation';},
+  (i:any)=>{i.metadata.homebrewSpellCustomSchoolReview.definition={full:'Invented',short:'I'};},
+  (i:any)=>{i.metadata.homebrewSpellCustomSchoolReview.schoolIdentityEstablished=true;},
+  (i:any)=>{i.metadata.homebrewSpellCustomSchoolReview.metadata.value.spellSchools={UNBOUND:{full:'Invented',short:'I'}};}
+ ]){
+  const forged=JSON.parse(JSON.stringify({...pack,items:[item]}));mutate(forged.items[0]);
+  expect(stageImportV3(forged)).toMatchObject({ok:false,issues:expect.arrayContaining([expect.objectContaining({code:'V3_HOMEBREW_CUSTOM_SCHOOL_EVIDENCE_REQUIRED'})])});
+ }
+ const stale=JSON.parse(JSON.stringify(first.r));stale.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.id===item.id).metadata.homebrewSpellCustomSchoolReview.metadata.inputFingerprint='f'.repeat(64);
+ expect(()=>assembleReviewConversion(first.plan,[stale],stageImportV3)).toThrow('functionalHomebrewCustomSchoolEvidenceMismatch');
+ expect(run(meta,true).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'homebrewSpellSchoolMetadataBindingPending'})]));
+ expect(run({...meta,spellSchools:null}).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unknownSchool'})]));
+ expect(run({...meta,spellSchools:{UNBOUND:{full:'Malformed'}}}).r.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'homebrewSpellSchoolDefinitionShapePending'})]));
+});

@@ -308,10 +308,15 @@ function isReviewOnlyIncompleteSpell(pack:CompendiumImportV3Input,item:Compendiu
   }else{
     const standard=new Set(['A','C','D','E','V','I','N','T','ABJURATION','CONJURATION','DIVINATION','ENCHANTMENT','EVOCATION','ILLUSION','NECROMANCY','TRANSMUTATION']);
     const m=record(evidence.metadata),meta=record(m?.value),defs=record(meta?.spellSchools),def=record(evidence.definition),source=Array.isArray(meta?.sources)&&meta.sources.length===1?record(meta.sources[0]):undefined;
-    if(evidence.status!=='localCustomSchoolDefinitionReview'||typeof raw.school!=='string'||!/^[A-Za-z0-9_-]+$/.test(raw.school)||standard.has(raw.school.toUpperCase())||evidence.code!==raw.school||
-       !def||typeof def.full!=='string'||!def.full||def.full.trim()!==def.full||standard.has(def.full.toUpperCase())||typeof def.short!=='string'||!def.short||def.short.trim()!==def.short||
-       !defs||!Object.hasOwn(defs,raw.school)||JSON.stringify(defs[raw.school])!==JSON.stringify(def)||source?.json!==raw.source||
+    if(typeof raw.school!=='string'||!/^[A-Za-z0-9_-]+$/.test(raw.school)||standard.has(raw.school.toUpperCase())||evidence.code!==raw.school||source?.json!==raw.source||
        m?.coordinate!==JSON.stringify(['homebrew',item.provenance.path,'_meta',null])||m?.inputFingerprint!==review.fileMetadataFingerprint||typeof m?.inputFingerprint!=='string'||!(/^[a-f0-9]{64}$/).test(m.inputFingerprint)||!codes.includes('homebrewSpellCustomSchoolReviewPending'))return false;
+    if(evidence.status==='localCustomSchoolDefinitionReview'){
+      if(!def||typeof def.full!=='string'||!def.full||def.full.trim()!==def.full||standard.has(def.full.toUpperCase())||typeof def.short!=='string'||!def.short||def.short.trim()!==def.short||
+         !defs||!Object.hasOwn(defs,raw.school)||JSON.stringify(defs[raw.school])!==JSON.stringify(def))return false;
+    }else if(evidence.status==='localCustomSchoolDefinitionNotObserved'){
+      if(!meta||Object.hasOwn(meta,'spellSchools')&&!defs||defs&&Object.hasOwn(defs,raw.school)||Object.hasOwn(evidence,'definition')||
+         evidence.definitionScope!=='localFileOnly'||evidence.schoolIdentityEstablished!==false)return false;
+    }else return false;
   }
   // An omitted spell must still retain the exact direct membership evidence.
   const classes=record(raw.classes);
