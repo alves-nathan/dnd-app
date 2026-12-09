@@ -61,6 +61,11 @@ function buildClassChoiceContext(plan,manifest,packs,snapshots,typed,optionalOwn
   if(!r||r.disposition!=='included'||!rec(raw)||i.provenance?.lineage?.length!==0||i.metadata?.homebrewCopyReview||digest(raw)!==r.valueFingerprint)return null;
   return {r,raw};
  }
+ const retainedGrants=new Map();
+ for(const g of typed.crossOwnerGrantContract?.records??[]){
+  if(g.basis!=='explicitHomebrewSameClassReference')continue;
+  const key=JSON.stringify([g.recipientId,g.index]);assert(!retainedGrants.has(key));retainedGrants.set(key,g);
+ }
  const owners=[],fields=new Map(),byId=new Map(),summary={physicalRows:target.length,outputRecords:0,byAction:{},byStatus:{},fields:0,literalVerified:0,fieldPending:0,byFieldKind:{},semanticClosureEstablished:0,runtimeEligible:false};
  for(const l of target){
   const r=rows.get(l.coordinate);assert(r?.origin==='homebrew'&&r.disposition==='included'&&r.valueFingerprint===l.inputFingerprint&&r.sourceId===l.sourceId&&l.outputs.length);
@@ -75,14 +80,30 @@ function buildClassChoiceContext(plan,manifest,packs,snapshots,typed,optionalOwn
    if(d&&work.includes('classProgression')){
     if(['class','subclass'].includes(i.kind)){
      const property=i.kind==='class'?'classFeatures':'subclassFeatures',values=raw[property],links=i.payload.mechanics.featureGrantReferences;
-     assert(Array.isArray(values)&&Array.isArray(links)&&values.length===links.length);
+     const retained=i.payload.mechanics.explicitCrossOwnerFeatureGrantReferences??[];
+     assert(Array.isArray(values)&&Array.isArray(links)&&Array.isArray(retained)&&values.length===links.length+retained.length&&(!retained.length||i.kind==='subclass'));
+     let directIndex=0,retainedIndex=0;
      for(const [n,v] of values.entries()){
-      const link=links[n],t=all.get(link.featureId)?.item;
-      assert(digest(link.raw)===digest(v));
+      const fingerprint=digest(v),link=links[directIndex],grant=retained[retainedIndex];
+      const directMatch=!!link&&digest(link.raw)===fingerprint,retainedMatch=!!grant&&digest(grant.raw)===fingerprint;
+      // Each raw occurrence belongs to exactly one ordered stream. A retained
+      // declaration has no progressionFeature edge and is never a direct grant.
+      assert(directMatch!==retainedMatch);
+      const path='/'+property+'/'+n;
+      if(retainedMatch){
+       const record=retainedGrants.get(JSON.stringify([i.id,retainedIndex]));
+       assert(record&&record.field==='explicitCrossOwnerFeatureGrantReferences'&&record.status==='structureVerified'&&record.runtimeEligible===false&&record.semanticClosure==='notEstablished'&&record.grantFingerprint===digest(grant)&&record.ownerId===grant.ownerId&&record.featureId===grant.featureId);
+       retainedIndex++;
+       add(path,'classProgression',r,path,v,null);
+       continue;
+      }
+      directIndex++;
+      const t=all.get(link.featureId)?.item;
       const witness=classifyGrantDeclaration(link,i.kind,t?.payload?.levelGained);
       const ready=edgeVerified(i,'progressionFeature',t)&&['literal','literalObject','subclassMilestone'].includes(witness.declaration)&&int(link.level,1,20);
-      add('/'+property+'/'+n,'classProgression',r,'/'+property+'/'+n,v,ready?{kind:'declaredProgression',targetId:t.id,level:link.level,declaration:witness.declaration,selectionSemantics:'notEstablished'}:null);
+      add(path,'classProgression',r,path,v,ready?{kind:'declaredProgression',targetId:t.id,level:link.level,declaration:witness.declaration,selectionSemantics:'notEstablished'}:null);
      }
+     assert(directIndex===links.length&&retainedIndex===retained.length);
     }else if(i.kind==='feature'&&Object.hasOwn(raw,'level')){
      const cls=all.get(i.payload.classId)?.item,sub=all.get(i.payload.subclassId)?.item;
      const ready=int(Number(raw.level),1,20)&&Number(raw.level)===i.payload.levelGained&&edgeVerified(i,'classOwner',cls)&&(r.kind!=='subclassFeature'||edgeVerified(i,'subclassOwner',sub)&&sub.payload.classId===cls.id);

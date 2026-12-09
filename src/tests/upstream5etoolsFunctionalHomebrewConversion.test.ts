@@ -1412,6 +1412,18 @@ test('retains qualified same-class Homebrew subclass feature reuse without chang
  const {buildTypedDependencyReport}=require('../../scripts/5etools/functional-typed-dependencies');
  const typed=buildTypedDependencyReport(result.manifest,result.packs);
  expect(typed.crossOwnerGrantContract.records).toEqual([expect.objectContaining({recipientId:rec.id,ownerId:o.id,featureId:feat.id,status:'structureVerified',runtimeEligible:false,semanticClosure:'notEstablished'})]);
+ const {buildClassChoiceContext}=require('../../scripts/5etools/functional-class-choice-context');
+ const context=(p:any,result:any,t:any)=>buildClassChoiceContext(p,result.manifest,result.packs,{main:f.main,homebrew:f.brew},t,new Map());
+ const choices=context(plan,result,typed);
+ const pending=choices.prepared.owners.find((x:any)=>x.ownerId===rec.id).fields[0];
+ expect(pending).toMatchObject({path:'/subclassFeatures/0',kind:'classProgression',rawFingerprint:digest(uid),status:'fieldPending',grantAuthorized:false});
+ expect(pending.projection).toBeUndefined();
+ const q={schemaVersion:'dnd-upstream-class-choice-request.v1',contextFingerprint:choices.prepared.fingerprint,ownerId:rec.id,path:pending.path,rulesEra:'2014',operation:'lookup'};
+ expect(choices.evaluate(q)).toMatchObject({status:'contextPending',reason:'fieldEvidencePending',grantAuthorized:false,selectionAuthorized:false,writeAuthorized:false});
+ const noContract={...typed,crossOwnerGrantContract:{...typed.crossOwnerGrantContract,records:[]}};
+ expect(()=>context(plan,result,noContract)).toThrow('functionalClassChoiceBindingMismatch');
+ const alteredContract={...typed,crossOwnerGrantContract:{...typed.crossOwnerGrantContract,records:typed.crossOwnerGrantContract.records.map((g:any)=>({...g,grantFingerprint:'stale'}))}};
+ expect(()=>context(plan,result,alteredContract)).toThrow('functionalClassChoiceBindingMismatch');
  for(const alter of [
   (i:any)=>{delete i.payload.mechanics.explicitCrossOwnerFeatureGrantReferences;i.metadata.reviewCodes=i.metadata.reviewCodes.filter((c:string)=>c!=='explicitCrossOwnerGrantPending');},
   (i:any)=>{i.payload.mechanics.explicitCrossOwnerFeatureGrantReferences[0].ownerId=i.id;},
@@ -1420,6 +1432,21 @@ test('retains qualified same-class Homebrew subclass feature reuse without chang
   const forged=JSON.parse(JSON.stringify(r)),i=forged.result.packs.flatMap((p:any)=>p.items).find((v:any)=>v.name===recipient.name);alter(i);
   expect(()=>assembleReviewConversion(plan,[forged],stageImportV3)).toThrow('functionalHomebrewCrossOwnerGrantEvidenceMismatch');
  }
+ // Mixed declarations retain original physical order in class-choice readback.
+ const ownUid='Own Feature|Shared Class|FIX|Recipient|FIX|4|FIX';
+ const ownFeature={...feature,name:'Own Feature',subclassShortName:'Recipient',level:4};
+ specs[2].values.push(ownFeature);
+ recipient.subclassFeatures=[uid,ownUid,uid];
+ const mixed=run(),mixedResult=assembleReviewConversion(mixed.plan,[mixed.r],stageImportV3);
+ const mixedTyped=buildTypedDependencyReport(mixedResult.manifest,mixedResult.packs);
+ const mixedChoices=context(mixed.plan,mixedResult,mixedTyped);
+ const mixedOwner=mixedChoices.prepared.owners.find((x:any)=>x.ownerId===rec.id);
+ expect(mixedOwner.fields.map((x:any)=>[x.path,x.status,x.rawFingerprint])).toEqual([
+  ['/subclassFeatures/0','fieldPending',digest(uid)],
+  ['/subclassFeatures/1','literalVerified',digest(ownUid)],
+  ['/subclassFeatures/2','fieldPending',digest(uid)]
+ ]);
+ expect(mixedOwner.fields[1].projection).toMatchObject({kind:'declaredProgression',level:4});
  original.subclassFeatures=[];
  const invalid=run().r;
  expect(invalid.result.packs.flatMap((p:any)=>p.items).some((i:any)=>i.name===recipient.name)).toBe(false);
