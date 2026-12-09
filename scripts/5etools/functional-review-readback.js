@@ -17,6 +17,9 @@ const coordinate=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
 const pendingStatus=new Set(['partialReview','conversionPending','homebrewPending','auxiliaryPending','validationBlocked','mechanicalReferencePending']);
 const unselected=new Set(['excluded','sourcePending','sharedSupportPending']);
 const bump=(o,k)=>o[k]=(Object.hasOwn(o,k)?o[k]:0)+1;
+// Preserve digest equivalence for all non-null evidence. A missing/missing
+// comparison is identical by construction, without two SHA-256 allocations.
+const sameEvidence=(a,b)=>a===null&&b===null||digest(a)===digest(b);
 function buildPendingReport(manifest){
  const groups=new Map(),sourceDecisions=new Map(),owners=Object.create(null);
  let pendingRows=0,unpreservedRows=0,auxiliaryPreserved=0;
@@ -43,7 +46,9 @@ function buildPendingReport(manifest){
   undecidedOrExcluded:[...sourceDecisions.values()].sort((a,b)=>cmp(a.sourceId,b.sourceId)),summary:{pendingRows,unpreservedRows,auxiliaryPreserved,byOwner:owners},complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};
 }
-function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,sharedReadOnlyMechanicalReports=false,includeVariantOutputs=false}={}){
+function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,sharedReadOnlyMechanicalReports=false,includeVariantOutputs=false,observePhase=()=>{}}={}){
+ // Emit fixed internal phase labels only, never input, IDs or values.
+ observePhase('manifestLedger');
  const stat=fs.lstatSync(dir);assert(stat.isDirectory()&&!stat.isSymbolicLink(),'functionalReadbackDirectoryInvalid');
  const {fingerprint:pf,...pb}=plan;
  assert(plan.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&plan.scope==='privateConversionInputs'&&plan.executable===false&&digest(pb)===pf,'functionalReadbackPlanInvalid');
@@ -80,6 +85,7 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,sharedRea
  for(const key of ['excluded','sourcePending','sharedSupportPending','convertedReview','partialReview','conversionPending','homebrewPending','auxiliaryPending','validationBlocked','consultationReview','definitionSupportReview','mechanicalReferencePending'])assert((counts[key]||0)===m.counts[key],'functionalReadbackCountsMismatch');
  assert(expectedItems.size===m.counts.emittedItems&&expectedRefs.size===m.counts.referenceRecords,'functionalReadbackCountsMismatch');
  assert(digest(buildCoverage(plan,m.ledger,m.counts))===digest(m.coverage),'functionalReadbackCoverageMismatch');
+ observePhase('canonicalPacks');
  const seenItems=new Set(),packIds=new Set(),canonicalPacks=[];
  for(const f of m.files){
   assert(f.file==='pack-'+sha(f.packId)+'.v3.json'&&!packIds.has(f.packId),'functionalReadbackPackInvalid');packIds.add(f.packId);
@@ -102,6 +108,7 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,sharedRea
   }
  }
  assert(seenItems.size===m.counts.exportedItems&&(m.validation.status==='stagingValid'?seenItems.size===expectedItems.size:seenItems.size===0),'functionalReadbackExportMismatch');
+ observePhase('referencePacks');
  const references=[];
  for(const f of m.referenceFiles){
   assert(f.file==='reference-'+sha(f.packId)+'.json'&&!packIds.has(f.packId),'functionalReadbackPackInvalid');packIds.add(f.packId);
@@ -138,7 +145,7 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,sharedRea
   const qualify=require('./functional-homebrew-definition-dependencies').createDefinitionDependencyReview(plan,actual,canonicalOutputs);
   for(const p of canonicalPacks)for(const i of p.items){
    const expected=qualify(i),evidence=i.metadata?.homebrewDependencyDefinitionReview??null;
-   assert(digest(expected)===digest(evidence),'functionalReadbackDefinitionDependencyEvidenceMismatch');
+   assert(sameEvidence(expected,evidence),'functionalReadbackDefinitionDependencyEvidenceMismatch');
    if(expected){
     const l=expectedItems.get(i.id).l;
     assert(i.metadata.homebrewDependencyReview.materialization==='definitionEndpointsVerifiedReviewPending'&&i.metadata.reviewCodes.includes('homebrewDependencyDefinitionReviewPending')&&l.diagnostics.includes('homebrewDependencyDefinitionReviewPending'),'functionalReadbackDefinitionDependencyEvidenceMismatch');
@@ -146,11 +153,12 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,sharedRea
   }
  }else assert(m.referenceValidation==='notRun'&&!references.length&&!expectedRefs.size&&m.canonicalFallback===undefined&&m.physicalFallback===undefined,'functionalReadbackReferenceMismatch');
  assert(fs.readdirSync(dir).length===seenFiles.size&&fs.readdirSync(dir).every(f=>seenFiles.has(f)),'functionalReadbackUnexpectedFile');
+ observePhase('includeAndOptionalOwners');
  const ownerItems=canonicalPacks.flatMap(p=>p.items);
  const includeReview=require('./functional-homebrew-include-collections').createIncludeCollectionReview(plan,ownerItems);
  for(const p of canonicalPacks)for(const i of p.items){
   const expected=includeReview(i),actual=i.metadata?.homebrewIncludeCollectionReview??null;
-  assert(digest(expected)===digest(actual),'functionalReadbackIncludeCollectionEvidenceMismatch');
+  assert(sameEvidence(expected,actual),'functionalReadbackIncludeCollectionEvidenceMismatch');
   if(expected){
    const l=expectedItems.get(i.id).l;
    assert(i.metadata.homebrewDependencyReview.materialization==='includeCollectionVerifiedReviewPending'&&i.metadata.reviewCodes.includes('homebrewIncludeCollectionReviewPending')&&l.diagnostics.includes('homebrewIncludeCollectionReviewPending'),'functionalReadbackIncludeCollectionEvidenceMismatch');
@@ -160,29 +168,40 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,sharedRea
  const optionalOwners=ownerModule.buildOptionalFeatureOwnerEvidence(ownerItems,rows,references);
  for(const item of ownerItems)if(item.provenance?.origin==='homebrew'){
   const expected=optionalOwners.get(item.id)??null;
-  assert(digest(item.metadata?.homebrewOptionalFeatureOwnerReview??null)===digest(expected),'functionalReadbackOptionalOwnerEvidenceMismatch');
+  assert(sameEvidence(item.metadata?.homebrewOptionalFeatureOwnerReview??null,expected),'functionalReadbackOptionalOwnerEvidenceMismatch');
   if(expected?.links.some(l=>l.dependencyWitness)){
    const l=expectedItems.get(item.id).l;
    assert(item.metadata.reviewCodes.includes('homebrewOptionalFeatureOwnerContextReviewPending')&&l.diagnostics.includes('homebrewOptionalFeatureOwnerContextReviewPending'),'functionalReadbackOptionalOwnerEvidenceMismatch');
   }
  }
  const crossFileOptionalOwners=ownerModule.summarizeCrossFileOwners(ownerItems);
+ observePhase('deckCardAndVariantIndex');
  const deckCardSession=require('./functional-deck-card-context').createDeckCardSession(plan,m,references);
  // Construct once and share the independently bound variant index with
  // item-group lookup and the specialist rehearsal; no duplicate scan.
  const variantOutputs=(includeVariantOutputs||snapshots)?require('./functional-main-variant-output-evidence').buildVariantOutputIndex(plan,m,canonicalPacks):undefined;
  const itemGroupSession=snapshots?require('./functional-item-group-context').createItemGroupSession(plan,m,canonicalPacks,references,snapshots.main,variantOutputs):undefined;
+ observePhase('pendingReport');
  const report=buildPendingReport(m);
+ observePhase('rawAndTypedDependencies');
  const combined=snapshots?require('./functional-raw-dependencies').buildDependencyReadback(plan,m,canonicalPacks,snapshots,references):null;
  const dependencies=combined?combined.typed:require('./functional-typed-dependencies').buildTypedDependencyReport(m,canonicalPacks);
  const rawDependencies=combined?.raw;
+ observePhase('collectionContext');
  const collectionSession=rawDependencies?require('./functional-collection-context').buildCollectionContext(plan,m,ownerItems,rawDependencies.fileDependencies,rows,ledger):undefined;
+ observePhase('publicationAccessContext');
  const publicationAccessSession=snapshots?require('./functional-publication-access-context').buildPublicationAccessContext(plan,m,ownerItems,snapshots,dependencies,rows,expectedItems):undefined;
+ observePhase('residualContractContext');
  const residualContractSession=snapshots?require('./functional-residual-contract-context').buildResidualContractContext(plan,m,ownerItems,snapshots,dependencies,rows,ledger,expectedItems):undefined;
+ observePhase('originGrantContext');
  const originGrantSession=snapshots?require('./functional-origin-grant-context').buildOriginGrantContext(plan,m,canonicalPacks,snapshots,rows,{sharedReadOnly:sharedReadOnlyMechanicalReports}):undefined;
+ observePhase('classChoiceContext');
  const classChoiceSession=snapshots?require('./functional-class-choice-context').buildClassChoiceContext(plan,m,canonicalPacks,snapshots,dependencies,optionalOwners,rows,expectedItems,{sharedReadOnly:sharedReadOnlyMechanicalReports}):undefined;
+ observePhase('derivedCreatureContext');
  const derivedCreatureSession=snapshots?require('./functional-derived-creature-context').buildDerivedCreatureContext(plan,m,canonicalPacks,snapshots,rows,ledger,{sharedReadOnly:sharedReadOnlyMechanicalReports}):undefined;
+ observePhase('itemMechanicalContext');
  const itemMechanicalSession=snapshots?require('./functional-item-mechanical-context').buildItemMechanicalContext(plan,m,canonicalPacks,snapshots,{sharedReadOnly:sharedReadOnlyMechanicalReports}):undefined;
+ observePhase('completed');
  return {manifest:m,report,dependencies,deckCardSession,...(collectionSession?{collectionSession}:{}),...(publicationAccessSession?{publicationAccessSession}:{}),...(residualContractSession?{residualContractSession}:{}),...(originGrantSession?{originGrantSession}:{}),...(classChoiceSession?{classChoiceSession}:{}),...(derivedCreatureSession?{derivedCreatureSession}:{}),...(itemMechanicalSession?{itemMechanicalSession}:{}),...(combined?{rewardSpellSession:combined.rewardSpellSession,referenceRuleSession:combined.referenceRuleSession,qualifiedReferenceSession:combined.qualifiedReferenceSession}:{}),...(itemGroupSession?{itemGroupSession}:{}),...(includeVariantOutputs&&variantOutputs?{variantOutputs}:{}),...(rawDependencies?{rawDependencies}:{}),summary:{files:seenFiles.size,items:seenItems.size,references:expectedRefs.size,hashesVerified:true,inputBound:true,crossFileOptionalOwners,deckCardContext:deckCardSession.prepared.summary,...(itemGroupSession?{itemGroupContext:itemGroupSession.prepared.summary}:{}),pending:report.summary,typedDependencies:dependencies.summary,...(rawDependencies?{rawDependencies:rawDependencies.summary}:{}),referenceValidation:m.referenceValidation,complete:false,runtimeEligible:false}};
 }
 function run(args){

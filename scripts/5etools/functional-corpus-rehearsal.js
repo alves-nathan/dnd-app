@@ -184,7 +184,15 @@ function main(args){
   observe('readback');
   const plan=require('./functional-input-plan').buildFunctionalInputPlan(main,brew,inventory,draft,selection);
   assert(plan.rows.every(r=>JSON.parse(r.sourceId)[1]===null?r.disposition!=='excluded':r.disposition==='included'),'functionalRehearsalOwnerScopeMismatch');
-  const verified=require('./functional-review-readback').verifyReviewDirectory(out,plan,{expectedFingerprint:manifest.fingerprint,snapshots:{main,homebrew:brew},includeVariantOutputs:true,sharedReadOnlyMechanicalReports:true}),readback=verified.summary,summary=summarizeLedger(manifest);
+  // Separate readback subphases without changing the existing top-level
+  // readback timer, result schema, fingerprints or verification path.
+  let readbackPhase,readbackStart,readbackCpu;
+  function observeReadbackPhase(next){
+   const now=process.hrtime.bigint(),cpu=process.cpuUsage(),usage=process.resourceUsage();
+   if(readbackPhase!==undefined)console.log(JSON.stringify({metric:'functionalReadbackPhaseTiming',phase:readbackPhase,next,elapsedMs:Number((now-readbackStart)/1000000n),cpuMs:Math.round((cpu.user-readbackCpu.user+cpu.system-readbackCpu.system)/1000),maxRssKiB:usage.maxRSS,heapUsedMiB:Math.round(process.memoryUsage().heapUsed/1048576)}));
+   readbackPhase=next;readbackStart=now;readbackCpu=cpu;
+  }
+  const verified=require('./functional-review-readback').verifyReviewDirectory(out,plan,{expectedFingerprint:manifest.fingerprint,snapshots:{main,homebrew:brew},includeVariantOutputs:true,sharedReadOnlyMechanicalReports:true,observePhase:observeReadbackPhase}),readback=verified.summary,summary=summarizeLedger(manifest);
   const editionSession=require('./functional-edition-review').createEditionReviewSession(verified.dependencies);
   const editionTemplate=editionSession.prepared.decisionsTemplate;
   const editionEmpty=editionSession.apply(editionTemplate);

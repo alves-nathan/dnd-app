@@ -726,7 +726,18 @@ test('preserves reviewed canonical conversion gaps as reference-only without cle
  try{
   writePrivateReviewConversion(result,out,process.cwd());
   const {verifyReviewDirectory}=require('../../scripts/5etools/functional-review-readback');
-  expect(verifyReviewDirectory(out,plan,{expectedFingerprint:result.manifest.fingerprint}).summary).toMatchObject({references:2,items:0,inputBound:true,runtimeEligible:false});
+  const options={expectedFingerprint:result.manifest.fingerprint};
+  const baseline=verifyReviewDirectory(out,plan,options),phases:string[]=[];
+  const observed=verifyReviewDirectory(out,plan,{...options,observePhase:(phase:string)=>phases.push(phase)});
+  expect(observed.summary).toMatchObject({references:2,items:0,inputBound:true,runtimeEligible:false});
+  expect(observed.summary).toEqual(baseline.summary);
+  expect(observed.manifest).toEqual(baseline.manifest);
+  expect(observed.report).toEqual(baseline.report);
+  expect(observed.dependencies).toEqual(baseline.dependencies);
+  expect(phases).toEqual(['manifestLedger','canonicalPacks','referencePacks','includeAndOptionalOwners','deckCardAndVariantIndex','pendingReport','rawAndTypedDependencies','collectionContext','publicationAccessContext','residualContractContext','originGrantContext','classChoiceContext','derivedCreatureContext','itemMechanicalContext','completed']);
+  const invalidPhases:string[]=[];
+  expect(()=>verifyReviewDirectory(out,plan,{expectedFingerprint:'stale',observePhase:(phase:string)=>invalidPhases.push(phase)})).toThrow('functionalReadbackManifestInvalid');
+  expect(invalidPhases).toEqual(['manifestLedger']);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 
