@@ -1462,3 +1462,40 @@ test('retains qualified same-class Homebrew subclass feature reuse without chang
  expect(invalid.result.packs.flatMap((p:any)=>p.items).some((i:any)=>i.name===recipient.name)).toBe(false);
  expect(invalid.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'subclass',code:'homebrewClassFeatureOwnerMismatch'}),expect.objectContaining({kind:'subclass',code:'homebrewClassBlockShapeOriginalDeclarationOrBindingPending'})]));
 });
+
+test('retains literal template publication declarations on generated variants without assigning editorial identity',()=>{
+ const f=fixture(),baseRow=f.body.rows[0],type={abbreviation:'M',source:'PHB',name:'Melee Weapon'};
+ f.main.readJson('data/items-base.json').itemType=[type];
+ const base={name:'Publication Base',source:'FIX',type:'M',rarity:'none',weapon:true,weaponCategory:'martial',dmg1:'1d8',dmgType:'S',otherSources:[{source:'BASE',page:1}]};
+ const observed={reprintedAs:['Other|FIX'],additionalSources:[{source:'FIX',page:7}]};
+ const template={name:'Publication Template',type:'GV',requires:[{weapon:true}],inherits:{source:'FIX',rarity:'rare',namePrefix:'Magic ',entries:['Fixture.'],...observed}};
+ const run=(t:any)=>{
+  f.brewData[path].baseitem=[base];f.brewData[path].magicvariant=[t];
+  const rows=[...f.body.rows,{origin:'main',path:'data/items-base.json',blob,kind:'itemType',index:0,rootArray:true,lane:'resolverEntity',sourceId:JSON.stringify(['main','PHB']),attribution:'explicitRecord',disposition:'included',valueFingerprint:digest(type)},{...baseRow,kind:'baseitem',index:0,valueFingerprint:digest(base)},{...baseRow,kind:'magicvariant',index:0,valueFingerprint:digest(t)}];
+  const body={...f.body,rows},plan={...body,fingerprint:digest(body)},r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);return {plan,r,rows};
+ };
+ const {plan,r,rows}=run(template),result=assembleReviewConversion(plan,[r],stageImportV3);
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ const items=result.packs.flatMap((p:any)=>p.items),item=items.find((i:any)=>i.metadata.homebrewVariantReview);
+ expect(item).toBeDefined();
+ expect(item.payload.mechanics.upstreamItem.otherSources).toBeUndefined();
+ expect(item.metadata.homebrewItemPublicationReview).toEqual({status:'publicationRelationshipPending',observed,basis:'literalVariantInheritance',inputFingerprint:digest(template),expandedFingerprint:item.metadata.homebrewVariantReview.expandedFingerprint,activation:'review-required',runtimeEligible:false});
+ expect(item.precedence).toMatchObject({relation:'unresolved',supersedes:[],reprints:[],coexistsWith:[]});
+ expect(item.metadata.reviewCodes).toContain('homebrewItemPublicationRelationshipPending');
+ const {verifyVariantPublicationOutput}=require('../../scripts/5etools/functional-homebrew-variants');
+ const row=rows.find(v=>v.kind==='magicvariant');
+ expect(verifyVariantPublicationOutput(row,item)).toBe(true);
+ for(const mutate of [(i:any)=>delete i.metadata.homebrewItemPublicationReview,(i:any)=>i.metadata.homebrewItemPublicationReview.observed.additionalSources[0].page=99,(i:any)=>i.metadata.homebrewItemPublicationReview.expandedFingerprint='stale']){
+  const changed=JSON.parse(JSON.stringify(r)),target=changed.result.packs.flatMap((p:any)=>p.items).find((i:any)=>i.id===item.id);mutate(target);
+  expect(verifyVariantPublicationOutput(row,target)).toBe(false);
+  expect(()=>assembleReviewConversion(plan,[changed],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
+ }
+ const {buildTypedDependencyReport}=require('../../scripts/5etools/functional-typed-dependencies');
+ const {buildPublicationAccessContext}=require('../../scripts/5etools/functional-publication-access-context');
+ const context=buildPublicationAccessContext(plan,result.manifest,items,{main:f.main,homebrew:f.brew},buildTypedDependencyReport(result.manifest,result.packs));
+ const entry=context.prepared.records.find((v:any)=>v.ownerId===item.id&&v.action==='publicationRelationship');
+ expect(entry.fields.map((v:any)=>[v.path,v.status])).toEqual([[['inherits','reprintedAs',0],'contextPending'],[['inherits','additionalSources',0],'contextPending']]);
+ const invalid=run({...template,inherits:{...template.inherits,reprintedAs:'invalid'}}).r.result;
+ expect(invalid.packs.flatMap((p:any)=>p.items).some((i:any)=>i.metadata.homebrewVariantReview)).toBe(false);
+ expect(invalid.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'homebrewVariantPublicationBindingPending'})]));
+});

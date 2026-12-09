@@ -8,7 +8,7 @@ const {readBrewManifest,physicalCandidateId}=require('./homebrew-policy');
 const {packFor,sourceProjection}=require('./homebrew-pilot');
 const {buildDependencyScope,createQualifiedReviewIndex,createDependencyMaterializationReview}=require('./functional-homebrew-dependencies');
 const {createApprovedCopyResolver}=require('./functional-homebrew-copy');
-const {buildVariantCandidates,createVariantBaseIndex,pendingCodes,variantBlockShapes}=require('./functional-homebrew-variants');
+const {buildVariantCandidates,createVariantBaseIndex,pendingCodes,variantBlockShapes,variantPublicationEvidence}=require('./functional-homebrew-variants');
 const {classKinds,buildHomebrewClassGraph,classGraphReview}=require('./functional-homebrew-classes');
 const {originKinds,originProjection,originReview}=require('./functional-homebrew-origins');
 const {creatureProjection,creatureReview}=require('./functional-homebrew-creatures');
@@ -117,10 +117,10 @@ function spellReview(item,edges){
  access.links=links;
  return [...codes].sort(cmp);
 }
-function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeReview,fileMetadata,rows}={}){
+function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeReview,fileMetadata,rows,variantEvidence}={}){
  const e=raw.entity;
  if(['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k)))fail('copyOrVariantPending');
- const publication=directPublicationEvidence(raw,row,copyEvidence,'homebrewItemPublicationStructurePending');
+ const publication=variantEvidence?variantPublicationEvidence(row,variantEvidence,e):directPublicationEvidence(raw,row,copyEvidence,'homebrewItemPublicationStructurePending');
  // Currency declarations are review-only; never interpret their values as CP.
  const currencyContext=Object.hasOwn(e,'currencyConversion')&&!copyEvidence&&rows?require('./functional-homebrew-custom-currency').inspectCurrencyDeclaration(e,row,fileMetadata,rows):{reason:'homebrewCurrencyDirectBindingPending'};
  const currency=currencyContext.evidence;
@@ -341,7 +341,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
     }
     for(const candidate of variants.candidates){
      try{
-      const item=itemProjection({...raw,kind:'item',entity:candidate.expanded},s,declaration.metadata,defs,brew.commit);
+      const item=itemProjection({...raw,kind:'item',entity:candidate.expanded},s,declaration.metadata,defs,brew.commit,{row,variantEvidence:candidate.evidence});
       item.id=candidate.id;item.provenance.resolverVersion='19A.3c.6';item.metadata.homebrewReview=binding;
       item.metadata.homebrewVariantReview=candidate.evidence;item.metadata.variantTemplateKey=raw.key;
       const pending=(candidate.evidence.pendingExpressions??[]).map(p=>pendingCodes[p.field]);

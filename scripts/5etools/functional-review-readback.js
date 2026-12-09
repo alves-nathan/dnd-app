@@ -99,6 +99,11 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,sharedRea
    const {r}=match,origin=prov?.origin==='5etools'?'main':prov?.origin==='homebrew'?'homebrew':null;
    assert(origin===r.origin&&prov.commit===plan.commits[origin]&&prov.path===r.path&&prov.index===r.index&&prov.blob===r.blob&&JSON.parse(prov.entityKey)[0]===r.kind&&i.source.id===p.source.id&&i.source.status==='needsReview','functionalReadbackItemProvenanceMismatch');
    if(origin==='homebrew')assert((r.lane==='resolverEntity'||require('./functional-homebrew-physical-route').isRecoveredCanonicalRoot(r))&&r.homebrewReview&&digest(i.metadata?.homebrewReview)===digest(r.homebrewReview)&&p.metadata.distribution==='blocked'&&p.metadata.localOnly===true,'functionalReadbackHomebrewBindingMismatch');
+   if(origin==='homebrew'&&r.kind==='magicvariant'){
+    const variant=require('./functional-homebrew-variants');
+    assert(variant.verifyVariantPublicationOutput(r,i),'functionalReadbackVariantPublicationEvidenceMismatch');
+    if(i.metadata?.homebrewItemPublicationReview)assert(match.l.status==='partialReview'&&match.l.diagnostics.includes('homebrewItemPublicationRelationshipPending'),'functionalReadbackVariantPublicationEvidenceMismatch');
+   }
    if(origin==='homebrew'&&['item','baseitem'].includes(r.kind)){
     const magicalBase=require('./functional-homebrew-magical-baseitem');
     assert(magicalBase.verifyMagicalBaseItem(r,i),'functionalReadbackMagicalBaseItemEvidenceMismatch');

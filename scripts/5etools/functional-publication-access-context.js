@@ -58,8 +58,10 @@ function buildPublicationAccessContext(plan,manifest,items,snapshots,typed,rows=
      for(const field of editorialFields){
       if(!Object.hasOwn(observed,field))continue;
       assert(Array.isArray(observed[field])&&observed[field].length>0);
+      const variant=evidence.basis==='literalVariantInheritance';
+      if(variant)assert(row.kind==='magicvariant'&&i.metadata?.variantTemplateKey&&evidence.inputFingerprint===row.valueFingerprint&&evidence.expandedFingerprint===i.metadata.homebrewVariantReview?.expandedFingerprint&&Array.isArray(raw.inherits?.[field])&&digest(raw.inherits[field])===digest(observed[field]));
       const literal=direct(i)&&Array.isArray(raw[field])&&digest(raw[field])===digest(observed[field]);
-      for(const [n,v] of observed[field].entries())add(field,[field,n],v,literal?publicationProjection(field,v):null);
+      for(const [n,v] of observed[field].entries())add(field,variant?['inherits',field,n]:[field,n],v,literal?publicationProjection(field,v):null);
      }
     }else if(code==='homebrewSpellAccessReviewPending'){
      assert(row.origin==='homebrew'&&i.kind==='spell');

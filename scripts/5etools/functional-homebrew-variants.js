@@ -177,6 +177,32 @@ function buildVariantCandidates({raw,template,row,records,rows,frequency,scope,i
  if(!selectedMatches)observe('noSelectedMatch');
  return {candidates:candidates.sort((a,b)=>cmp(a.id,b.id)),diagnostics:[...diagnostics].sort(cmp),transformDiagnostics:publicTransformCounts(transformDiagnostics),blockShapes:[...blockShapes].sort(cmp)};
 }
+// Expansion removes base publication annotations before applying inherits.
+// Only the literal template declaration may be retained. Never reinterpret
+// it as a reprint, alias, or precedence decision for the generated item.
+function variantPublicationEvidence(row,variant,expanded){
+ if(row?.kind!=='magicvariant'||!row.homebrewReview||!variant||digest(variant.template)!==row.valueFingerprint||
+    !rec(variant.template.inherits)||digest(expanded)!==variant.expandedFingerprint)fail('homebrewVariantPublicationBindingPending');
+ const observed={},inherits=variant.template.inherits;
+ for(const field of ['reprintedAs','additionalSources','otherSources']){
+  const declared=Object.hasOwn(inherits,field),present=Object.hasOwn(expanded,field);
+  if(declared!==present||declared&&(!Array.isArray(inherits[field])||digest(inherits[field])!==digest(expanded[field])))fail('homebrewVariantPublicationBindingPending');
+  if(declared&&inherits[field].length)observed[field]=clone(inherits[field]);
+ }
+ return Object.keys(observed).length?{status:'publicationRelationshipPending',observed,basis:'literalVariantInheritance',inputFingerprint:row.valueFingerprint,expandedFingerprint:variant.expandedFingerprint,activation:'review-required',runtimeEligible:false}:null;
+}
+function verifyVariantPublicationOutput(row,item){
+ const evidence=item.metadata?.homebrewItemPublicationReview,expanded=item.payload?.mechanics?.upstreamItem,variant=item.metadata?.homebrewVariantReview;
+ // Most variants have no editorial fields. The existing expansion verifier
+ // covers their complete contents; here require absence of the new evidence.
+ if(!variant||!rec(expanded)||!rec(variant.template?.inherits))return false;
+ const fields=['reprintedAs','additionalSources','otherSources'];
+ const marked=item.metadata.reviewCodes?.includes('homebrewItemPublicationRelationshipPending')===true;
+ if(!fields.some(f=>Object.hasOwn(expanded,f)||Object.hasOwn(variant.template.inherits,f)))return evidence===undefined&&!marked;
+ let expected;try{expected=variantPublicationEvidence(row,variant,expanded);}catch{return false;}
+ return digest(evidence??null)===digest(expected)&&marked===!!expected&&(!expected||
+  item.provenance.lineage?.length===0&&item.precedence.relation==='unresolved'&&item.precedence.supersedes.length===0&&item.precedence.reprints.length===0&&item.precedence.coexistsWith.length===0);
+}
 function verifyVariantOutput(row,item,rows,commits){
  const e=item.metadata?.homebrewVariantReview,b=e?.base;
  if(!e||e.activation!=='review-required'||e.runtimeEligible!==false||row.kind!=='magicvariant'||!b||b.kind!=='baseitem'||
@@ -202,9 +228,9 @@ function verifyVariantOutput(row,item,rows,commits){
     if(digest(item.payload[payloadFields[field]]??null)!==digest(expected))return false;
    }
   }
-  return identity('magicvariant',e.template)===item.provenance.entityKey&&identity('baseitem',b.raw)===b.key&&
+  return verifyVariantPublicationOutput(row,item)&&identity('magicvariant',e.template)===item.provenance.entityKey&&identity('baseitem',b.raw)===b.key&&
     digest(expanded)===e.expandedFingerprint&&digest(item.payload.mechanics?.upstreamItem)===e.expandedFingerprint&&
     item.name===expanded.name&&item.metadata.variantBase?.name===b.raw.name&&item.metadata.variantBase?.source===b.raw.source;
  }catch{return false;}
 }
-module.exports={buildVariantCandidates,verifyVariantOutput,createVariantBaseIndex,verifyNewBaseEndpoint,verifyVariantBaseEndpoint,pendingCodes,payloadFields,publicTransformCounts,variantBlockShapes};
+module.exports={buildVariantCandidates,verifyVariantOutput,createVariantBaseIndex,verifyNewBaseEndpoint,verifyVariantBaseEndpoint,pendingCodes,payloadFields,publicTransformCounts,variantBlockShapes,variantPublicationEvidence,verifyVariantPublicationOutput};
