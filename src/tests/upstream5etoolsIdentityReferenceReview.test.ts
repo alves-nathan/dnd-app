@@ -90,3 +90,30 @@ test('coordinates identity and attribution decisions without granting source sel
  expect(()=>createScopeDecisionMatrix(plan,{...manifest,counts:{sourcePending:1,sharedSupportPending:0}},identityReview,attributionSession)).toThrow('functionalScopeMatrixAccountingMismatch');
  expect(JSON.stringify(matrix.summary)).not.toContain('Fixture');
 });
+
+test('compact identity guide preserves full decision membership and groups literal evidence without resolving aliases',()=>{
+ const {buildIdentityDecisionGuide}=require('../../scripts/5etools/functional-identity-decision-guide');
+ const f=fixture(),{fingerprint:old,...body}=f.identity;
+ const identity=seal({...body,summary:{...body.summary,selectedRows:0}});
+ const prepared=buildIdentityReferenceReview(f.plan,f.manifest,f.snapshots,identity);
+ const guide=buildIdentityDecisionGuide(identity,prepared);
+ expect(guide.summary).toMatchObject({sources:3,occurrences:10,sourcesWithOccurrences:2,selectedRoots:0,decisionsRequired:3});
+ expect(guide.summary.witnesses).toBeLessThanOrEqual(10);
+ expect(guide.decisionsTemplate).toEqual(prepared.decisionsTemplate);
+ for(const c of guide.cases){
+  const original=prepared.worksheet.records.find((r:any)=>r.selectionId===c.selectionId);
+  expect(c.recordFingerprint).toBe(original.fingerprint);
+  expect(c.occurrenceGroups.reduce((n:number,g:any)=>n+g.count,0)).toBe(original.occurrences.length);
+  for(const g of c.occurrenceGroups)expect(original.occurrences.map(digest)).toContain(g.witnessFingerprint);
+  expect(c).toMatchObject({identityEstablished:false,approval:false,representativeOnly:true});
+ }
+ expect(guide.cases.at(-1)).toMatchObject({route:'unobservedInCoveredChannelsReview',occurrenceCount:0});
+ expect(guide.absenceEstablished).toBe(false);
+ expect(JSON.stringify(guide.summary)).not.toContain('Fixture');
+ expect(()=>buildIdentityDecisionGuide(identity,{...prepared,decisionsTemplate:{...prepared.decisionsTemplate,decisions:[]}})).toThrow('functionalIdentityGuideBindingMismatch');
+ const approved={...guide.decisionsTemplate,decisions:guide.decisionsTemplate.decisions.map((d:any)=>({...d,disposition:'retainUnresolvedEvidence',reviewer:'fixture',reason:'reviewed original worksheet'}))};
+ expect(applyIdentityReferenceReview(prepared,approved).summary).toMatchObject({retainedUnresolved:3,identityPending:3});
+ guide.decisionsTemplate.decisions[0].reason='mutated';
+ expect(prepared.decisionsTemplate.decisions[0].reason).toBe('');
+ expect(()=>buildIdentityDecisionGuide({...identity,fingerprint:'stale'},prepared)).toThrow('functionalIdentityGuideBindingMismatch');
+});
