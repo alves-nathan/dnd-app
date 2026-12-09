@@ -8,6 +8,7 @@ const {sourceProjection,packFor}=require('./homebrew-pilot');
 const {digest}=require('./integrated-review');
 const {createReferenceIndex}=require('./reference-index');
 const {createQualifiedReviewIndex}=require('./functional-homebrew-dependencies');
+const {endpointCause,closureCauses}=require('./functional-homebrew-class-block-causes');
 const kinds=new Set(['class','subclass','classFeature','subclassFeature']);
 const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
@@ -75,12 +76,19 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
  }
  const provisional=[...mainItems,...[...nodes.values()].map(n=>n.item)],index=createReferenceIndex(records,provisional);
  const mainIds=new Set(mainItems.map(i=>i.id));
- const remove=(node,code)=>{nodes.delete(node.item.id);block(node.row,code);};
+ const removed=new Map(),dependencies=new Map([...nodes].map(([id,node])=>[id,node.deps]));
+ const remove=(node,code,detail)=>{
+  nodes.delete(node.item.id);block(node.row,code);
+  removed.set(node.item.id,{row:node.row,code,detail});
+ };
  function endpoint(node,kind,target){
   const local=createQualifiedReviewIndex(records,provisional,scope,node.row.path,node.item.source.rulesEra,index);
   const result=local.lookup('homebrew',[kind],target);
   const item=index.byId.get(result.targetId);
-  if(result.status!=='resolvedIdentity'||!item||item.source.rulesEra!==node.item.source.rulesEra)fail('homebrewClassEndpointPending');
+  if(result.status!=='resolvedIdentity'||!item||item.source.rulesEra!==node.item.source.rulesEra){
+   const status=result.status==='resolvedIdentity'&&item&&item.source.rulesEra!==node.item.source.rulesEra?'dependencyEditionPending':result.status;
+   throw Object.assign(Error('homebrewClassEndpointPending'),{code:'homebrewClassEndpointPending',classEndpointCause:endpointCause(kind,status)});
+  }
   node.deps.add(item.id);return item;
  }
  // Resolve feature ownership first so the progression pass can verify it.
@@ -95,7 +103,7 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
     const owner=endpoint(node,'subclass',{name:e.subclassShortName,shortName:e.subclassShortName,source:e.subclassSource,className:e.className,classSource:e.classSource});
     item.payload.subclassId=owner.id;
    }
-  }catch(e){remove(node,e.code||'homebrewClassOwnerPending');}
+  }catch(e){remove(node,e.code||'homebrewClassOwnerPending',e.classEndpointCause);}
  }
  for(const node of [...nodes.values()]){
   const {raw,item}=node,e=raw.entity;
@@ -121,7 +129,7 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
    }
    item.payload.featureIds=[...seen];item.payload.progression=[...levels].sort((a,b)=>a[0]-b[0]).map(([level,featureIds])=>({level,featureIds}));
    item.payload.mechanics.featureGrantReferences=links;
-  }catch(e){remove(node,e.code||'homebrewClassProgressionPending');}
+  }catch(e){remove(node,e.code||'homebrewClassProgressionPending',e.classEndpointCause);}
  }
  // Validate the typed projection before exposing any class endpoint. Local
  // owner links are checked above, and joint staging rechecks the whole graph.
@@ -142,6 +150,14 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
  for(let i=0;i<queue.length;i++){
   const n=nodes.get(queue[i]);if(!n)continue;
   remove(n,'homebrewClassGraphNotClosed');for(const id of reverse.get(queue[i])||[])if(nodes.has(id))queue.push(id);
+ }
+ const causes=closureCauses(removed,dependencies);
+ for(const [id,r] of removed){
+  // Primary failure codes and blocked counts remain unchanged. Direct
+  // endpoint failures and transitive graph failures receive secondary labels.
+  if(r.code!=='homebrewClassEndpointPending'&&r.code!=='homebrewClassGraphNotClosed')continue;
+  for(const code of [...(causes.get(id)||new Set(['homebrewClassClosureRootOther']))].sort(cmp))
+   diagnostics.push({row:r.row,code,blocked:false});
  }
  return {nodes:[...nodes.values()].sort((a,b)=>cmp(coord(a.row),coord(b.row))),diagnostics};
 }

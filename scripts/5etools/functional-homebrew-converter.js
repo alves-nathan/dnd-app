@@ -293,7 +293,7 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
  const used=new Set(mainItems.map(i=>i.id)),groups=new Map(),emitted=[];
  const graph=buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKeys,manifest,scope:dependencyScope,mainItems,commit:brew.commit,validate});
  counts.attempted+=eligible.filter(r=>classKinds.has(r.kind)).length;
- for(const {row,code} of graph.diagnostics)diagnostic(row,code);
+ for(const {row,code,blocked=true} of graph.diagnostics)diagnostic(row,code,blocked);
  for(const {row,item} of graph.nodes){
   const group=groups.get(item.source.id)||{...packFor(item),id:item.source.id+':functional',metadata:{stage:'19A.3b',activation:'review-required',distribution:'blocked',localOnly:true},items:[]};
   group.items.push(item);groups.set(item.source.id,group);used.add(item.id);counts.emitted++;

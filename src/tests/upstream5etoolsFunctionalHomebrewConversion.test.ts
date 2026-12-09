@@ -281,6 +281,16 @@ test('builds a closed qualified class graph before spell projection and blocks i
  const remaining=incomplete.result.packs.flatMap((p:any)=>p.items);
  expect(remaining.some((i:any)=>['class','subclass','spell'].includes(i.kind))).toBe(false);
  expect(incomplete.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'class',code:'homebrewClassEndpointPending'})]));
+ const directCause=incomplete.result.diagnostics.find((d:any)=>d.kind==='class'&&d.code.startsWith('homebrewClassEndpointCauseClassFeature'));
+ expect(directCause).toBeDefined();
+ expect(incomplete.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'subclass',code:directCause.code}),expect.objectContaining({kind:'subclass',code:'homebrewClassGraphNotClosed'})]));
+ const original=cls.classFeatures;
+ cls.classFeatures=['Malformed'];
+ try{
+  const malformed=run(rows.map(v=>v.kind==='class'?{...v,valueFingerprint:digest(cls)}:v)).r;
+  expect(malformed.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'class',code:'invalidFeatureUid'}),expect.objectContaining({kind:'subclass',code:'homebrewClassClosureRootInvalidFeatureUid'}),expect.objectContaining({kind:'subclass',code:'homebrewClassGraphNotClosed'})]));
+  expect(malformed.result.packs.flatMap((p:any)=>p.items).some((i:any)=>['class','subclass','spell'].includes(i.kind))).toBe(false);
+ }finally{cls.classFeatures=original;}
 });
 
 test('binds explicit optional feature owner contexts without granting them or interpreting prose and selectors',()=>{
