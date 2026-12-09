@@ -72,7 +72,10 @@ function buildQualifiedReferenceContext(plan,manifest,items,referenceEndpoints,i
   endpoints.set(id,result);return result;
  }
  const owners=[],lookups=new Map(),summary={physicalRows:target.length,obligations:0,outputRecords:0,edges:0,byDiagnostic:{},byFamily:{},byStatus:{},byReason:{},ownersWithoutEdges:0,fileDependencyOwners:0,semanticClosureEstablished:0,runtimeEligible:false};
- const simpleStructured=new Set(['magicBaseItem','itemAttachedSpell','ammunition','spellConditionInflict','spellConditionImmunity','creatureConditionImmunity','speciesConditionImmunity','startingEquipment']);
+ // These prerequisite leaves are extracted from the normalized tree's raw
+ // array with an explicit name|source UID, never from a boolean/choice node.
+ // Identity lookup is independent of prerequisite satisfaction.
+ const simpleStructured=new Set(['magicBaseItem','itemAttachedSpell','ammunition','spellConditionInflict','spellConditionImmunity','creatureConditionImmunity','speciesConditionImmunity','startingEquipment','prerequisite:feat','prerequisite:optionalfeature','prerequisite:spell','prerequisite:item','prerequisite:race','prerequisite:background']);
  for(const l of target){
   const r=rows.get(l.coordinate);assert(r?.origin==='homebrew'&&r.disposition==='included'&&r.valueFingerprint===l.inputFingerprint&&l.outputs.length);
   const work=l.diagnostics.filter(d=>diagnostics.has(d));work.forEach(d=>{bump(summary.byDiagnostic,d);summary.obligations++;});

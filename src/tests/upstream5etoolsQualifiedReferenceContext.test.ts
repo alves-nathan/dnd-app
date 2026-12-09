@@ -64,4 +64,31 @@ test('shares a complete file group fingerprint across owners without aliasing th
  expect(build().owners[0].fileEvidence.fingerprint).toBe(digest(group));
  expect(digest(group)).not.toBe(expected.fingerprint);
 });
+test('explicit prerequisite UID witnesses establish only reviewed identity, never eligibility',()=>{
+ const commit='commit',blob='blob',path='fixture.json';
+ const rows=['feat','feat','spell'].map((kind,index)=>({origin:'homebrew',path,kind,index,blob,disposition:'included',valueFingerprint:'input'+index}));
+ const items=rows.map((r,index)=>({id:'item-'+index,kind:r.kind,source:{rulesEra:index===2?'2024':'2014'},provenance:{origin:'homebrew',path,index,blob,commit,lineage:[]},payload:{mechanics:index===0?{prerequisiteTree:{op:'and',children:[{op:'referenceRequirement',referenceType:'feat',raw:['Known|BREW','Known','Known|BREW|qualifier']},{op:'referenceRequirement',referenceType:'spell',raw:['Other|BREW']},{op:'referenceRequirement',referenceType:'unknown',raw:['Known|BREW']}]}}:{}},metadata:{}}));
+ const ledger=rows.map((r,i)=>({coordinate:JSON.stringify([r.origin,r.path,r.kind,r.index]),inputFingerprint:r.valueFingerprint,status:i?'convertedReview':'partialReview',diagnostics:i?[]:['homebrewFeatureReferencePending'],outputs:[{id:items[i].id,fingerprint:digest(items[i])}]}));
+ const index={byId:new Map(items.map(i=>[i.id,i])),lookup:(origin:string,kinds:string[],target:any)=>{
+  if(origin==='homebrew'&&target.source==='BREW'&&kinds.length===1){
+   if(kinds[0]==='feat'&&target.name==='Known')return {status:'resolvedIdentity',targetId:'item-1',targetEra:'2014'};
+   if(kinds[0]==='spell'&&target.name==='Other')return {status:'resolvedIdentity',targetId:'item-2',targetEra:'2024'};
+  }
+  return {status:'missingUpstreamIdentity'};
+ }};
+ const s=buildQualifiedReferenceContext({fingerprint:'plan',commits:{homebrew:commit},rows},{fingerprint:'manifest',ledger},items,[],index,[],{fingerprint:'file',groups:[]});
+ const edges=s.prepared.owners[0].edges;
+ expect(edges).toHaveLength(5);
+ const f=edges.find((e:any)=>e.path.endsWith('/children/0/raw/0'));
+ expect(f).toMatchObject({status:'identityLookupReady',reason:'sameFileSameEra',rawFingerprint:digest('Known|BREW'),semanticClosure:'notEstablished',runtimeEligible:false});
+ expect(edges.find((e:any)=>e.path.endsWith('/children/0/raw/1'))).toMatchObject({status:'identityPending',reason:'sourceRequired'});
+ expect(edges.find((e:any)=>e.path.endsWith('/children/0/raw/2'))).toMatchObject({status:'identityPending',reason:'unsupportedExpression'});
+ expect(edges.find((e:any)=>e.path.endsWith('/children/1/raw/0'))).toMatchObject({status:'editionPending'});
+ expect(edges.find((e:any)=>e.path.endsWith('/children/2'))).toMatchObject({status:'identityPending',reason:'selectorPending'});
+ const q={schemaVersion:'dnd-upstream-qualified-reference-request.v1',contextFingerprint:s.prepared.fingerprint,edgeFingerprint:f.fingerprint,rulesEra:'2014'};
+ const review={edgeFingerprint:f.fingerprint,rulesEra:'2014',scope:'literalReferenceIdentityOnly',ownerOutputFingerprint:f.ownerOutputFingerprint,endpointOutputFingerprint:f.endpoint.outputFingerprint,compatible:true,reviewer:'fixture',reason:'fixture',ruleReference:'fixture'};
+ expect(s.evaluate(q).reason).toBe('editionReviewPending');
+ expect(s.evaluate({...q,review})).toMatchObject({status:'contextSatisfied',result:{endpoint:{id:'item-1'}},dependencyClosureAuthorized:false,grantAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false});
+ expect(s.prepared.summary.semanticClosureEstablished).toBe(0);
+});
 export {};
