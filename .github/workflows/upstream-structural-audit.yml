@@ -24,12 +24,17 @@ permissions:
 jobs:
   audit:
     if: github.event_name != 'pull_request' || (github.head_ref == 'feature/5etools-integration' && !github.event.pull_request.draft)
+    strategy:
+      fail-fast: false
+      matrix:
+        standalone_partition: ${{ fromJSON(github.event_name == 'push' && contains(github.event.head_commit.message, '[standalone-partition-audit]') && '["1,2,3,4,5,6,7,8,9","10,11,12,13,14,15,16,17","18,19,20,21,22,23,24"]' || '["default"]') }}
+    name: ${{ matrix.standalone_partition == 'default' && 'audit' || format('audit (classic {0})', matrix.standalone_partition) }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[incremental-rehearsal]') && 45 || 25 }}
     env:
       GIT_TERMINAL_PROMPT: '0'
       FULL_UPSTREAM_AUDIT: ${{ (github.event_name != 'push' && !(github.event_name == 'workflow_dispatch' && inputs.standalone_wave_2014 != '')) || contains(github.event.head_commit.message, '[full-upstream-audit]') }}
-      FUNCTIONAL_CORPUS_AUDIT: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[functional-corpus-audit]') || contains(github.event.head_commit.message, '[pending-archive-rehearsal]') || contains(github.event.head_commit.message, '[incremental-rehearsal]') || contains(github.event.head_commit.message, '[review-reproduction]') || contains(github.event.head_commit.message, '[full-upstream-audit]') }}
+      FUNCTIONAL_CORPUS_AUDIT: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[functional-corpus-audit]') || contains(github.event.head_commit.message, '[standalone-partition-audit]') || contains(github.event.head_commit.message, '[pending-archive-rehearsal]') || contains(github.event.head_commit.message, '[incremental-rehearsal]') || contains(github.event.head_commit.message, '[review-reproduction]') || contains(github.event.head_commit.message, '[full-upstream-audit]') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -42,6 +47,11 @@ jobs:
         run: find scripts/5etools -type f -name '*.js' -print0 | xargs -0 -r -n 1 node --check
       - name: Audit mode
         run: |
+          if [ "${{ matrix.standalone_partition }}" != default ]; then
+            test "$FUNCTIONAL_CORPUS_AUDIT" = true
+            test "$FULL_UPSTREAM_AUDIT" = false
+            echo 'Partitioned standalone corpus audit; not a joint conversion or final full gate' >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ "$FULL_UPSTREAM_AUDIT" = true ]; then
             echo 'Full upstream audit (milestone / non-draft PR)' >> "$GITHUB_STEP_SUMMARY"
           elif [ "$FUNCTIONAL_CORPUS_AUDIT" = true ]; then
@@ -83,7 +93,8 @@ jobs:
         env:
           DND_INCREMENTAL_REHEARSAL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[incremental-rehearsal]') && '1' || '0' }}
           DND_PENDING_ARCHIVE_REHEARSAL: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[pending-archive-rehearsal]') && '1' || '0' }}
-          DND_STANDALONE_WAVE_2014: ${{ github.event_name == 'workflow_dispatch' && inputs.standalone_wave_2014 || (github.event_name == 'push' && contains(github.event.head_commit.message, '[standalone-wave-2]') && '2' || (github.event_name == 'push' && '1,2,3,4,5,6,7,8,9' || '1')) }}
+          DND_STANDALONE_PARTITION: ${{ matrix.standalone_partition != 'default' && matrix.standalone_partition || '' }}
+          DND_STANDALONE_WAVE_2014: ${{ matrix.standalone_partition != 'default' && matrix.standalone_partition || (github.event_name == 'workflow_dispatch' && inputs.standalone_wave_2014 || (github.event_name == 'push' && contains(github.event.head_commit.message, '[standalone-wave-2]') && '2' || (github.event_name == 'push' && '1,2,3,4,5,6,7,8,9' || '1'))) }}
           DND_REVIEW_REPRODUCTION: ${{ ((github.event_name == 'workflow_dispatch' && inputs.standalone_wave_2014 == '') || contains(github.event.head_commit.message, '[review-reproduction]') || contains(github.event.head_commit.message, '[full-upstream-audit]')) && '1' || '0' }}
         run: node --max-old-space-size=6144 scripts/5etools/functional-corpus-rehearsal.js "$RUNNER_TEMP/5etools-main" "$RUNNER_TEMP/5etools-homebrew"
       - name: Rehearse real SQLite engine (disposable memory only)

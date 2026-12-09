@@ -1188,3 +1188,7 @@ Ver [5ETOOLS_FUNCTIONAL_MECHANICAL_TABLE_CONTEXT.md](5ETOOLS_FUNCTIONAL_MECHANIC
 ## Handoff 19A.12a–b — reconciliação dos contratos referenciais
 
 Ver [5ETOOLS_FUNCTIONAL_REFERENCE_CONTRACT_RECONCILIATION.md](5ETOOLS_FUNCTIONAL_REFERENCE_CONTRACT_RECONCILIATION.md). Consolidar etapas 10–11 sem atribuir fechamento a consultas sintéticas. Corpus anterior 28310 registros/46251 obrigações (unidades distintas); dos 2574 mechanicalReferencePending, 2112 já têm consumidor de revisão delimitado e 462 ainda não têm contrato correspondente (387 creatureConstruction +75 lootTableContract), sujeito à reconciliação física. Próximo: contratos de construção de criatura e tabelas de loot, depois revisão de semântica/escopo dos contratos parciais e decisões privadas. O gate19A continua bloqueado; não avançar bootstrap por porcentagem de cobertura.
+
+## Handoff 19A.15b — caminho crítico e exposição por partição
+
+Ver [5ETOOLS_FUNCTIONAL_STANDALONE_PARTITION_AUDIT.md](5ETOOLS_FUNCTIONAL_STANDALONE_PARTITION_AUDIT.md). Ainda 19A; sete marcos posteriores, 19 unidades planejadas após 19A (incluindo extensões incrementais), não número de commits. Agrupar as ondas restantes em auditorias por partição no mesmo SHA, avançar por famílias de bloqueios e gates, sem declarar autorização, fechamento ou prontidão a partir de contagens de conversão. Nenhuma alteração no requisito de teste manual após 20B.
