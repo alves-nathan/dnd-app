@@ -130,16 +130,18 @@ function itemProjection(raw,s,meta,defs,commit,{row,copyEvidence,customTypeRevie
  const knownType=typeKey!==null&&!!defs.types.get(typeKey);
  const magicEvidence=e.wondrous===true||e.magic===true||e.reqAttune===true||typeof e.reqAttune==='string'&&e.reqAttune.trim().length>0;
  const mundane=e.rarity==='none'||e.mundane===true&&e.rarity===undefined;
- const unknown=e.rarity==='unknown'&&knownType&&!magicEvidence&&e.mundane!==false;
+ const unknownCustom=e.rarity==='unknown'&&!knownType&&type.length===2&&typeKey!==null&&!defs.types.has(typeKey)&&!magicEvidence&&e.mundane!==false&&customTypeReview
+  ?customTypeReview(raw,row,copyEvidence,source.rulesEra):null;
+ const unknown=e.rarity==='unknown'&&(knownType||!!unknownCustom?.evidence)&&!magicEvidence&&e.mundane!==false;
  const magical=magicalRarities.has(e.rarity)||e.rarity===undefined&&magicEvidence;
  if((mundane||unknown)&&magicEvidence||magical&&e.mundane===true||e.weapon===true&&e.armor===true)fail('homebrewItemClassificationConflict');
  const magicalBaseEvidence=magical&&raw.kind==='baseitem'&&!copyEvidence?magicalBase.evidence(row,e):null;
  const poisonEvidence=mundane&&raw.kind==='item'&&!copyEvidence?untypedPoison.evidence(row,e):null;
- let item,customType,damageReview;
+ let item,customType=unknownCustom?.evidence?unknownCustom:undefined,damageReview;
  if(mundane||unknown){
   // A legacy unqualified type uses the canonical PHB default only for
   // reviewed classic records; other editions require an explicit UID.
-  if(!poisonEvidence&&(!knownType||type.length===1&&source.rulesEra!=='2014')){
+  if(!poisonEvidence&&!customType&&(!knownType||type.length===1&&source.rulesEra!=='2014')){
    const reason=!typeKey||type.some(v=>!v.trim())?'homebrewItemTypeUidPending':type.length===1&&source.rulesEra!=='2014'?'homebrewItemTypeEditionPending':defs.types.has(typeKey)?'homebrewItemTypeAmbiguousPending':'homebrewItemTypeDefinitionPending';
    const custom=reason==='homebrewItemTypeDefinitionPending'&&mundane&&customTypeReview?customTypeReview(raw,row,copyEvidence,source.rulesEra):null;
    if(!custom?.evidence){

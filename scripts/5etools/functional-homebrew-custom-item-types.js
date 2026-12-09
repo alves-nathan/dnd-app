@@ -1,7 +1,8 @@
 'use strict';
 // A custom itemType is a reference definition, not a weapon/armor classifier.
-// Only a direct, explicitly mundane generic equipment record may consume its
-// name as review-only category text; no property/effect/grant interpretation.
+// A direct explicitly mundane record or a tightly bound ordinary item with
+// literal unknown rarity may consume the name as review-only category text.
+// No property/effect/grant interpretation or variant-base expansion.
 const {digest}=require('./integrated-review');
 const {referenceUsage}=require('./functional-reference-pack');
 const {identity}=require('./resolver');
@@ -14,11 +15,22 @@ function explicitUid(e){
  const p=e.type.split('|');
  return p.length===2&&p.every(nonempty)?p.map(v=>v.trim()):null;
 }
-function mundaneGeneric(e){
- return (e.rarity==='none'||e.mundane===true&&e.rarity===undefined)&&
-  require('./equipment-converter').classify(e)==='equipment'&&e.weapon!==true&&e.armor!==true&&
+function generic(e){
+ return require('./equipment-converter').classify(e)==='equipment'&&e.weapon!==true&&e.armor!==true&&
   e.wondrous!==true&&e.magic!==true&&e.reqAttune!==true&&!(typeof e.reqAttune==='string'&&e.reqAttune.trim())&&
   !['_copy','_versions','_templates','_mod','currencyConversion'].some(k=>Object.hasOwn(e,k));
+}
+function mundaneGeneric(e){
+ return (e.rarity==='none'||e.mundane===true&&e.rarity===undefined)&&generic(e);
+}
+// The pinned renderer treats literal unknown as mundane for display. Require
+// a qualified, same-file/source type witness and retain the unknown rarity.
+// This exception never establishes a baseitem or infers weapon/armor semantics.
+function unknownGeneric(e,row){
+ return e?.rarity==='unknown'&&e.mundane!==false&&generic(e)&&!!explicitUid(e)&&
+  row?.origin==='homebrew'&&row.kind==='item'&&row.rootArray===true&&row.attribution==='explicitRecord'&&row.disposition==='included'&&
+  row.sourceId===JSON.stringify(['homebrew',e.source])&&(e.reqAttune===undefined||e.reqAttune===false)&&
+  !['baseItem','ac','weaponCategory','dmg1','dmg2','dmgType','property','mastery','range','poison','poisonTypes'].some(k=>Object.hasOwn(e,k));
 }
 function shape(e){return e&&nonempty(e.abbreviation)&&nonempty(e.source)&&nonempty(e.name)&&!['_copy','_versions','_templates','_mod'].some(k=>Object.hasOwn(e,k));}
 function bindingMatches(r,era){
@@ -67,7 +79,8 @@ function createCustomItemTypeReview(records,rows,scope,snapshots){
   if(!explicit&&!legacy)return {reason:'homebrewItemTypeCustomUnqualifiedUid'};
   const uid=explicit??[legacy,e.source];
   if(!row?.homebrewReview||copyEvidence||!['item','baseitem'].includes(raw.kind)||row.kind!==raw.kind||digest(e)!==row.valueFingerprint)return {reason:'homebrewItemTypeCustomNonDirect'};
-  if(!mundaneGeneric(e))return {reason:'homebrewItemTypeCustomNonGeneric'};
+  const unknown=unknownGeneric(e,row);
+  if(!mundaneGeneric(e)&&!unknown)return {reason:'homebrewItemTypeCustomNonGeneric'};
   if(legacy){
    if(!snapshots)return {reason:'homebrewItemTypeCustomUnqualifiedUid'};
    legacyIndex??=indexLegacyTypeDefinitions(rows,snapshots);
@@ -84,9 +97,10 @@ function createCustomItemTypeReview(records,rows,scope,snapshots){
   if(!shape(value)||value.abbreviation!==uid[0]||value.source!==uid[1])return {reason:'homebrewItemTypeCustomShapePending'};
   if(!bindingMatches(d,era)||d.blob!==target.blob||d.sourceId!==JSON.stringify(['homebrew',value.source])||digest(value)!==d.valueFingerprint||target.key!==identity('itemType',value))return {reason:'homebrewItemTypeCustomBindingPending'};
   if(legacy&&!legacyMatches(legacyIndex,e,row,d))return {reason:'homebrewItemTypeCustomUnqualifiedUid'};
+  if(unknown&&(row.path!==d.path||row.sourceId!==d.sourceId||d.blob!==row.blob))return {reason:'homebrewItemTypeCustomUnknownScopePending'};
   const node=scope.nodes.get(row.path);
   if(!scopeMatches(row,d,node?.edges,node?.status==='scopeReady'))return {reason:'homebrewItemTypeCustomScopePending'};
-  const evidence={status:'customDefinitionCategoryReview',uid:e.type,definition:{coordinate:coord(d),sourceId:d.sourceId,blob:d.blob,inputFingerprint:d.valueFingerprint,entityKey:target.key,value:JSON.parse(JSON.stringify(value))},inputFingerprint:row.valueFingerprint,classification:'genericEquipmentOnly',activation:'review-required',runtimeEligible:false,...(legacy?{uidBasis:'uniqueSameFileLegacyAbbreviation'}:{})};
+  const evidence={status:'customDefinitionCategoryReview',uid:e.type,definition:{coordinate:coord(d),sourceId:d.sourceId,blob:d.blob,inputFingerprint:d.valueFingerprint,entityKey:target.key,value:JSON.parse(JSON.stringify(value))},inputFingerprint:row.valueFingerprint,classification:'genericEquipmentOnly',activation:'review-required',runtimeEligible:false,...(legacy?{uidBasis:'uniqueSameFileLegacyAbbreviation'}:{}),...(unknown?{rarityBasis:'literalUnknownWithBoundCustomType'}:{})};
   return {evidence,key:legacy?typeKey(uid[0],'PHB'):typeKey(...uid),value};
  };
 }
@@ -95,13 +109,15 @@ function verifyCustomItemTypeOutput(row,item,rows,referenceOutputs,legacyIndex){
  if(!evidence)return !item.metadata?.reviewCodes?.includes(code);
  const d=evidence.definition,raw=item.payload?.mechanics?.upstreamItem,target=rows.get(d?.coordinate),value=d?.value,era=item.source?.rulesEra;
  const explicit=explicitUid(raw),legacy=!explicit&&era==='2014'&&legacyAbbreviation(raw),uid=explicit??(legacy?[legacy,raw.source]:null);
- if(!uid||!raw||!mundaneGeneric(raw)||!row?.homebrewReview||!['item','baseitem'].includes(row.kind)||digest(raw)!==row.valueFingerprint||item.metadata?.homebrewCopyReview||item.metadata?.homebrewVariantReview||item.kind!=='equipment'||item.provenance.lineage?.length!==0||!bindingMatches(target,era)||!shape(value)||value.abbreviation!==uid[0]||value.source!==uid[1]||target.sourceId!==JSON.stringify(['homebrew',value.source])||digest(value)!==target.valueFingerprint)return false;
+ const unknown=unknownGeneric(raw,row);
+ if(!uid||!raw||(!mundaneGeneric(raw)&&!unknown)||!row?.homebrewReview||!['item','baseitem'].includes(row.kind)||digest(raw)!==row.valueFingerprint||item.metadata?.homebrewCopyReview||item.metadata?.homebrewVariantReview||item.kind!=='equipment'||item.provenance.lineage?.length!==0||!bindingMatches(target,era)||!shape(value)||value.abbreviation!==uid[0]||value.source!==uid[1]||target.sourceId!==JSON.stringify(['homebrew',value.source])||digest(value)!==target.valueFingerprint)return false;
  if(legacy&&(row.path!==target.path||row.sourceId!==target.sourceId||legacyIndex&&!legacyMatches(legacyIndex,raw,row,target)))return false;
+ if(unknown&&(row.path!==target.path||row.sourceId!==target.sourceId||row.blob!==target.blob||item.metadata?.homebrewItemClassification?.basis!=='typedUnknownMundaneReview'||!item.metadata?.reviewCodes?.includes('unknownItemRarityPending')))return false;
  const review=item.metadata?.homebrewDependencyReview;
  // Same-file definitions need no file dependency declaration; cross-file
  // bindings must retain their verified scope edge.
  if(!scopeMatches(row,target,review?.edges,row.path===target.path||review?.scopeStatus==='scopeReady'))return false;
- const expected={status:'customDefinitionCategoryReview',uid:raw.type,definition:{coordinate:coord(target),sourceId:target.sourceId,blob:target.blob,inputFingerprint:target.valueFingerprint,entityKey:identity('itemType',value),value},inputFingerprint:row.valueFingerprint,classification:'genericEquipmentOnly',activation:'review-required',runtimeEligible:false,...(legacy?{uidBasis:'uniqueSameFileLegacyAbbreviation'}:{})};
+ const expected={status:'customDefinitionCategoryReview',uid:raw.type,definition:{coordinate:coord(target),sourceId:target.sourceId,blob:target.blob,inputFingerprint:target.valueFingerprint,entityKey:identity('itemType',value),value},inputFingerprint:row.valueFingerprint,classification:'genericEquipmentOnly',activation:'review-required',runtimeEligible:false,...(legacy?{uidBasis:'uniqueSameFileLegacyAbbreviation'}:{}),...(unknown?{rarityBasis:'literalUnknownWithBoundCustomType'}:{})};
  return digest(expected)===digest(evidence)&&item.metadata.reviewCodes?.includes(code)&&item.payload.equipmentCategory===value.name&&
   item.payload.mechanics.typeReference?.uid===raw.type&&item.payload.mechanics.typeReference?.resolved===true&&
   (!referenceOutputs||referenceOutputs.get(coord(target))?.usage==='definitionSupport');

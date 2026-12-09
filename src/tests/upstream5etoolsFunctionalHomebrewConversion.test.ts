@@ -770,8 +770,12 @@ test('uses a qualified local item type only as a generic equipment category and 
  const f=fixture(),base=f.body.rows[0],definition={name:'Custom Category',abbreviation:'CUSTOM',source:'FIX',entries:['Fixture.']};
  const gear={name:'Custom Gear',source:'FIX',rarity:'none',type:'CUSTOM|FIX',value:150};
  const weapon={...gear,name:'Custom Weapon',weapon:true};
- f.brewData[path].itemType=[definition];f.brewData[path].item=[gear,weapon];
- const rows=[...f.body.rows,{...base,kind:'itemType',valueFingerprint:digest(definition)},... [gear,weapon].map((e,index)=>({...base,kind:'item',index,valueFingerprint:digest(e)}))];
+ const unknown={...gear,name:'Unknown Custom Gear',rarity:'unknown'};
+ const rejected=[{mundane:false},{wondrous:true},{weapon:true},{armor:true},{type:'CUSTOM'},{type:'UNBOUND|FIX'},{baseItem:'Unknown|FIX'},{ac:12},{reqAttune:'fixture'}].map((e,index)=>({...unknown,...e,name:'Rejected Unknown '+index}));
+ const baseUnknown={...unknown,name:'Unknown Physical Base'};
+ const values=[gear,weapon,unknown,...rejected];
+ f.brewData[path].itemType=[definition];f.brewData[path].item=values;f.brewData[path].baseitem=[baseUnknown];
+ const rows=[...f.body.rows,{...base,kind:'itemType',valueFingerprint:digest(definition)},...values.map((e,index)=>({...base,kind:'item',index,valueFingerprint:digest(e)})),{...base,kind:'baseitem',index:0,valueFingerprint:digest(baseUnknown)}];
  const body={...f.body,rows},plan={...body,fingerprint:digest(body)};
  const {buildReferencePacks}=require('../../scripts/5etools/functional-reference-pack');
  const refs=buildReferencePacks(plan,rows.map(r=>({descriptor:r,value:f.brewData[r.path][r.kind][r.index]})));
@@ -781,13 +785,22 @@ test('uses a qualified local item type only as a generic equipment category and 
  expect(i).toMatchObject({kind:'equipment',payload:{equipmentCategory:definition.name,mechanics:{upstreamItem:gear,typeReference:{uid:gear.type,resolved:true}}},metadata:{homebrewCustomItemTypeReview:{status:'customDefinitionCategoryReview',definition:{inputFingerprint:digest(definition),value:definition},classification:'genericEquipmentOnly',runtimeEligible:false}}});
  expect(i.metadata.reviewCodes).toContain('homebrewCustomItemTypeReviewPending');
  expect(items.some((v:any)=>v.name===weapon.name)).toBe(false);
+ const u=items.find((v:any)=>v.name===unknown.name);
+ expect(u).toMatchObject({kind:'equipment',payload:{equipmentCategory:definition.name,mechanics:{upstreamItem:unknown,typeReference:{uid:unknown.type,resolved:true}}},metadata:{homebrewCustomItemTypeReview:{rarityBasis:'literalUnknownWithBoundCustomType',runtimeEligible:false},homebrewItemClassification:{basis:'typedUnknownMundaneReview'},reviewCodes:expect.arrayContaining(['unknownItemRarityPending','homebrewCustomItemTypeReviewPending'])}});
+ expect(items.some((v:any)=>[...rejected,baseUnknown].some(e=>e.name===v.name))).toBe(false);
+ expect(result.manifest.ledger.find((v:any)=>JSON.parse(v.coordinate)[2]==='item'&&JSON.parse(v.coordinate)[3]===2)).toMatchObject({status:'partialReview',diagnostics:expect.arrayContaining(['homebrewCustomItemTypeReviewPending','homebrewItemMechanicsReviewPending'])});
+ for(const mutate of [(v:any)=>delete v.metadata.homebrewCustomItemTypeReview.rarityBasis,(v:any)=>v.metadata.homebrewItemClassification.basis='explicitMundane',(v:any)=>v.metadata.reviewCodes=v.metadata.reviewCodes.filter((c:string)=>c!=='unknownItemRarityPending')]){
+  const forged=JSON.parse(JSON.stringify(run)),target=forged.result.packs.flatMap((p:any)=>p.items).find((v:any)=>v.name===unknown.name);
+  mutate(target);
+  expect(()=>assembleReviewConversion(plan,[forged],stageImportV3,refs)).toThrow('functionalHomebrewCustomItemTypeEvidenceMismatch');
+ }
  expect(result.manifest.ledger.find((v:any)=>JSON.parse(v.coordinate)[2]==='itemType')).toMatchObject({status:'definitionSupportReview',referenceOutput:{usage:'definitionSupport'}});
  const tampered=JSON.parse(JSON.stringify(run));
  delete tampered.result.packs.flatMap((p:any)=>p.items).find((v:any)=>v.name===gear.name).metadata.homebrewCustomItemTypeReview;
  expect(()=>assembleReviewConversion(plan,[tampered],stageImportV3,refs)).toThrow('functionalHomebrewCustomItemTypeEvidenceMismatch');
  const excludedBody={...body,rows:rows.map(r=>r.kind==='itemType'?{...r,disposition:'excluded'}:r)};
  const excluded=collectFunctionalHomebrew(f.main,f.brew,{...excludedBody,fingerprint:digest(excludedBody)},[],stageImportV3);
- expect(excluded.result.packs.flatMap((p:any)=>p.items).some((v:any)=>v.name===gear.name)).toBe(false);
+ expect(excluded.result.packs.flatMap((p:any)=>p.items).some((v:any)=>v.name===gear.name||v.name===unknown.name)).toBe(false);
 });
 
 
