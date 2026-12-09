@@ -77,6 +77,18 @@ function applyExecutionPackages(snapshot,inventory,draft,selection,worksheet,doc
  const result=applyReview(snapshot,inventory,draft,selection,worksheet,composed.decisionsDoc);
  return {...result,executionSummary:composed.summary};
 }
+function applyExecutionPackageSeries(snapshot,inventory,draft,selection,worksheet,doc){
+ const rebuilt=prepareReview(snapshot,inventory,draft,selection);
+ assert(digest(worksheet)===digest(rebuilt.worksheet),'functionalReviewWorksheetStale');
+ const prior=selection.homebrewReviewDecisions??[],scope=context(snapshot,inventory,draft,selection);
+ // Independently validate the initial prior, even when all new decisions
+ // decline. The final selection is verified again against the snapshot.
+ buildHomebrewReviewBindings(snapshot,inventory,draft.commits,scope.decisions,prior);
+ const composed=require('./functional-homebrew-execution-packages').composeExecutionPackageSeries(draft,worksheet,doc,prior);
+ const result=applyReview(snapshot,inventory,draft,selection,worksheet,composed.decisionsDoc);
+ assert(result.reviewSummary.approved===composed.summary.totalApproved&&result.reviewSummary.awaitingReview===composed.summary.awaitingReview&&result.reviewSummary.identityPending===composed.summary.identityPending,'functionalExecutionSeriesAccountingMismatch');
+ return {...result,executionSeriesSummary:composed.summary,executionReceipt:composed.receipt};
+}
 function privateOutput(file,root,value){
  const parent=fs.realpathSync(path.dirname(path.resolve(file))),rel=path.relative(fs.realpathSync(root),parent);
  assert(rel&&(rel==='..'||rel.startsWith('..'+path.sep)||path.isAbsolute(rel)),'functionalReviewOutputMustBeOutsideRepository');
@@ -84,7 +96,7 @@ function privateOutput(file,root,value){
 }
 function run(args){
  const [mode,mainDir,brewDir,draftPath,selectionPath,...rest]=args;
- assert(['prepare','plan'].includes(mode)&&rest.length===1||['apply','apply-waves','apply-groups','apply-packages'].includes(mode)&&rest.length===3,'functionalReviewUsageInvalid');
+ assert(['prepare','plan'].includes(mode)&&rest.length===1||['apply','apply-waves','apply-groups','apply-packages','apply-package-series'].includes(mode)&&rest.length===3,'functionalReviewUsageInvalid');
  const root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json'),read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
  const main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);verifyPinnedInputs(main,brew);
  const draft=read(draftPath),doc=read(selectionPath),selection=doc.selection??doc,inventory=buildInventory(main,brew,lock.asOf);
@@ -106,9 +118,9 @@ function run(args){
    privateOutput(rest[0],root,{...result,reviewQueue,dependencyProposal,multiSourceProposal,standaloneWaves,groupedReview,executionPackages});console.log(JSON.stringify({counts:result.worksheet.counts,reviewQueue:reviewQueue.summary,dependencyProposal:dependencyProposal.summary,multiSourceProposal:multiSourceProposal.summary,standaloneWaves:standaloneWaves.summary,groupedReview:groupedReview.summary,executionPackages:executionPackages.summary,executable:false}));
   }else{privateOutput(rest[0],root,result);console.log(JSON.stringify({...result.worksheet.counts,executable:false}));}
  }else{
-  const worksheetDoc=read(rest[0]),apply=mode==='apply-waves'?applyStandaloneWaves:mode==='apply-groups'?applyGroupedReview:mode==='apply-packages'?applyExecutionPackages:applyReview,result=apply(brew,inventory,draft,selection,worksheetDoc.worksheet??worksheetDoc,read(rest[1]));
-  privateOutput(rest[2],root,result);console.log(JSON.stringify({...result.reviewSummary,...(result.waveSummary?{waves:result.waveSummary}:{}),...(result.groupSummary?{groups:result.groupSummary}:{}),...(result.executionSummary?{executionPackages:result.executionSummary}:{})}));
+  const worksheetDoc=read(rest[0]),apply=mode==='apply-waves'?applyStandaloneWaves:mode==='apply-groups'?applyGroupedReview:mode==='apply-packages'?applyExecutionPackages:mode==='apply-package-series'?applyExecutionPackageSeries:applyReview,result=apply(brew,inventory,draft,selection,worksheetDoc.worksheet??worksheetDoc,read(rest[1]));
+  privateOutput(rest[2],root,result);console.log(JSON.stringify({...result.reviewSummary,...(result.waveSummary?{waves:result.waveSummary}:{}),...(result.groupSummary?{groups:result.groupSummary}:{}),...(result.executionSummary?{executionPackages:result.executionSummary}:{}),...(result.executionSeriesSummary?{executionSeries:result.executionSeriesSummary}:{})}));
  }
 }
-module.exports={prepareReview,prepareReviewReadinessInputs,applyReview,applyStandaloneWaves,applyGroupedReview,applyExecutionPackages,privateOutput};
+module.exports={prepareReview,prepareReviewReadinessInputs,applyReview,applyStandaloneWaves,applyGroupedReview,applyExecutionPackages,applyExecutionPackageSeries,privateOutput};
 if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalReviewFailed');process.exitCode=1;}}

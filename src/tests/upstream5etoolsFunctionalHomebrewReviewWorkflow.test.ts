@@ -334,3 +334,36 @@ test('does not transfer a valid indexed source approval to a pending literal cas
  expect(next.packages).toEqual([]);
  expect(next.identityCases).toEqual(report.identityCases);
 });
+
+test('replays private package rounds in order, preserves declined decisions, and never treats history as approval',()=>{
+ const {prepareExecutionPackages,composeExecutionPackageSeries}=require('../../scripts/5etools/functional-homebrew-execution-packages');
+ const {applyExecutionPackageSeries}=require('../../scripts/5etools/functional-homebrew-review-workflow');
+ const f=fixture(),{fingerprint:old,...body}=f.draft;
+ const enriched={...body,sources:body.sources.map(s=>({...s,observations:{resolverRows:1,otherRootRows:0},coverage:{spell:{observed:1}}}))};
+ const draft={...enriched,fingerprint:digest(enriched)},selection={...f.selection,corpusFingerprint:draft.fingerprint};
+ const args=[f.snapshot,f.inventory,draft,selection],{worksheet}=prepareReview(...args);
+ const proposal=prepareExecutionPackages(draft,worksheet),p=proposal.packages[0];
+ const decline={...p.decisionsTemplate.decisions[0],reviewer:'fixture reviewer',evidence:'explicitly declined for fixture'};
+ const approve={...decline,approved:true,classification:'third-party',rulesEra:'2024',evidence:'independently reconsidered fixture'};
+ const round=(d:any)=>({schemaVersion:'dnd-upstream-source-execution-decisions.v1',proposalFingerprint:proposal.fingerprint,batches:[{packageId:p.packageId,packageFingerprint:p.fingerprint,decisions:{...p.decisionsTemplate,decisions:[d]}}]});
+ const doc={schemaVersion:'dnd-upstream-source-execution-series.v1',worksheetFingerprint:worksheet.fingerprint,rounds:[round(decline),round(approve)]};
+ const before=JSON.stringify(doc),declined=applyExecutionPackageSeries(...args,worksheet,{...doc,rounds:[round(decline)]});
+ expect(declined.selection.homebrewReviewDecisions).toEqual([]);
+ expect(declined.executionSeriesSummary).toMatchObject({rounds:1,latestDeclined:1,awaitingReview:1,totalApproved:0,complete:false,runtimeEligible:false});
+ const result=applyExecutionPackageSeries(...args,worksheet,doc);
+ expect(result.selection.homebrewReviewDecisions).toEqual([approve]);
+ expect(result.executionSeriesSummary).toMatchObject({rounds:2,reviewed:2,approved:1,declined:1,distinctReviewed:1,latestDeclined:0,totalApproved:1,awaitingReview:0,identityPending:0,complete:false,runtimeEligible:false});
+ const receipt=result.executionReceipt,{fingerprint,...sealed}=receipt;
+ expect(fingerprint).toBe(digest(sealed));
+ expect(receipt.rounds.map((x:any)=>x.document)).toEqual(doc.rounds);
+ expect(receipt.rounds[0].resultFingerprint).toBe(receipt.rounds[1].priorFingerprint);
+ expect(JSON.stringify(doc)).toBe(before);
+ expect(composeExecutionPackageSeries(draft,worksheet,doc).receipt).toEqual(receipt);
+ expect(()=>applyExecutionPackageSeries(...args,worksheet,{...doc,worksheetFingerprint:'stale'})).toThrow('functionalExecutionSeriesInvalid');
+ expect(()=>applyExecutionPackageSeries(...args,worksheet,{...doc,rounds:[round(approve),round(decline)]})).toThrow('functionalExecutionPackageDocumentInvalid');
+ const bad={...doc,rounds:[round(decline),round({...approve,evidence:''})]};
+ expect(()=>applyExecutionPackageSeries(...args,worksheet,bad)).toThrow('functionalExecutionPackageEvidenceRequired');
+ expect(JSON.stringify(result.executionSeriesSummary)).not.toContain(decline.evidence);
+ receipt.rounds[0].document.batches[0].decisions.decisions[0].evidence='mutated';
+ expect(JSON.stringify(doc)).toBe(before);
+});

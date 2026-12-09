@@ -105,4 +105,32 @@ function composeExecutionPackageDecisions(draft,worksheet,proposal,doc,priorDeci
  }
  return {decisionsDoc:{...buildDecisionTemplate(draft,worksheet),decisions:sorted(prior.values())},summary:{packages:seen.size,reviewed,approved,declined,priorApproved:priorDecisions.length,totalApproved:prior.size,complete:false,runtimeEligible:false,executable:false}};
 }
-module.exports={prepareExecutionPackages,composeExecutionPackageDecisions};
+// Replay explicitly submitted documents against the proposal rebuilt after
+// each round. A refusal is recorded as review history, not approval or scope
+// exclusion. No round can bypass the existing per-package validation.
+function composeExecutionPackageSeries(draft,worksheet,doc,priorDecisions=[]){
+ assert(doc?.schemaVersion==='dnd-upstream-source-execution-series.v1'&&doc.worksheetFingerprint===worksheet.fingerprint&&Array.isArray(doc.rounds)&&doc.rounds.length>0,'functionalExecutionSeriesInvalid');
+ let current=sorted(priorDecisions),reviewed=0,approved=0,declined=0;
+ const latest=new Map(),rounds=[];
+ const initialPriorFingerprint=digest(current);
+ for(const [index,round] of doc.rounds.entries()){
+  const proposal=prepareExecutionPackages(draft,worksheet,current);
+  const priorFingerprint=digest(current);
+  const composed=composeExecutionPackageDecisions(draft,worksheet,proposal,round,current);
+  // Only retain decisions from a fully validated round. Store private
+  // literal decisions, including declines, without exposing them in logs.
+  const decisions=round.batches.flatMap(b=>b.decisions.decisions);
+  for(const d of decisions)latest.set(d.sourceId,d.approved?'approved':'declined');
+  current=composed.decisionsDoc.decisions;
+  reviewed+=composed.summary.reviewed;approved+=composed.summary.approved;declined+=composed.summary.declined;
+  const body={ordinal:index+1,proposalFingerprint:proposal.fingerprint,documentFingerprint:digest(round),priorFingerprint,resultFingerprint:digest(current),summary:composed.summary,document:JSON.parse(JSON.stringify(round))};
+  rounds.push({...body,fingerprint:digest(body)});
+ }
+ const finalProposal=prepareExecutionPackages(draft,worksheet,current);
+ const latestDeclined=[...latest.values()].filter(v=>v==='declined').length;
+ const summary={rounds:rounds.length,reviewed,approved,declined,distinctReviewed:latest.size,latestDeclined,priorApproved:priorDecisions.length,totalApproved:current.length,awaitingReview:finalProposal.summary.reviewSources,identityPending:finalProposal.summary.identityPending,remainingPackages:finalProposal.summary.packages,complete:false,runtimeEligible:false,executable:false};
+ assert(summary.reviewed===approved+declined&&summary.totalApproved===summary.priorApproved+approved&&latestDeclined<=summary.awaitingReview,'functionalExecutionSeriesAccountingMismatch');
+ const receipt={schemaVersion:'dnd-upstream-source-execution-receipt.v1',bindings:{corpus:draft.fingerprint,worksheet:worksheet.fingerprint,initialPrior:initialPriorFingerprint,finalPrior:digest(current),finalProposal:finalProposal.fingerprint},rounds,summary,approval:false,complete:false,runtimeEligible:false,executable:false};
+ return {decisionsDoc:{...buildDecisionTemplate(draft,worksheet),decisions:current},receipt:{...receipt,fingerprint:digest(receipt)},summary};
+}
+module.exports={prepareExecutionPackages,composeExecutionPackageDecisions,composeExecutionPackageSeries};
