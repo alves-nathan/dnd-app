@@ -461,12 +461,19 @@ test('retains every unattributed observation privately without inventing ownersh
  expect(JSON.stringify(disposition.summary)).not.toContain('PRIVATE-FIXTURE-CONTENT');
  expect(apply(choice)).toEqual(disposition);
  const privateResidual=createResidualDispositionSession(next,m,snapshots);
+ expect(privateResidual.prepareDecisions()).toEqual(template);
+ const exposedTemplate=privateResidual.prepareDecisions();
+ exposedTemplate.reviewFingerprint='tampered';
+ exposedTemplate.decisions[0].recordFingerprint='tampered';
+ exposedTemplate.decisions[0].action='approve';
+ expect(privateResidual.prepareDecisions()).toEqual(template);
  expect(privateResidual.apply(template)).toEqual(apply(template));
  expect(privateResidual.apply(choice)).toEqual(disposition);
  // Public raw evidence and returned headers/records must not poison the
  // verified private membership index or future reports.
  privateResidual.prepared.residualReview.records[0].inputFingerprint='tampered';
  privateResidual.prepared.residualReview.commits={...privateResidual.prepared.residualReview.commits,main:'tampered'};
+ expect(privateResidual.prepareDecisions()).toEqual(template);
  const detached=privateResidual.apply(choice);
  detached.commits.main='tampered';
  detached.bindings.inputPlan='tampered';
@@ -496,6 +503,8 @@ test('retains every unattributed observation privately without inventing ownersh
  const empty=session.apply();
  expect(empty).toMatchObject({summary:{observedPending:3,classified:1,unclassified:2,neutralDecisionsRecorded:0,residualDecisionsRecorded:0,neutralUndecidedOrPending:1,technicalEvidenceRetained:0,requiredSpecialistWork:0,residualBlocked:2,pendingAttributionWork:3},gate:{status:'blocked',reviewActionsRecorded:false},approval:false,complete:false,runtimeEligible:false,executable:false});
  const nt=session.templates.neutral,rt=session.templates.residual;
+ expect(rt).toEqual(template);
+ expect(session.residual.prepareDecisions()).toEqual(template);
  const nd={...nt,decisions:nt.decisions.map((d:any)=>({...d,disposition:'requireMechanicalSupport',reviewer:'fixture',reason:'specialist work'}))};
  const rd={...rt,decisions:rt.decisions.map((d:any)=>({...d,action:'keepPending',reviewer:'fixture',reason:'insufficient evidence'}))};
  const combined=session.apply(nd,rd);
@@ -511,6 +520,11 @@ test('retains every unattributed observation privately without inventing ownersh
  expect(work.report).toEqual(combined);
  expect(work.queue).toMatchObject({bindings:{attributionDisposition:combined.fingerprint},summary:{rows:3,pending:3,byRoute:{mechanicalSupport:1,residualEvidence:2}},approval:false,runtimeEligible:false,complete:false});
  expect(work.queue.items.every((i:any)=>i.blocked&&i.approval===false&&i.executable===false)).toBe(true);
+ // Compare each reused binding against an independent raw-record digest.
+ for(const record of residual.records){
+  const workItem=work.queue.items.find((i:any)=>i.rows.some((r:any)=>r.coordinate===record.coordinate));
+  expect(workItem).toMatchObject({binding:digest(record),rows:[{coordinate:record.coordinate,inputFingerprint:record.inputFingerprint}]});
+ }
  expect(new Set(work.queue.items.flatMap((i:any)=>i.rows.map((r:any)=>r.coordinate))).size).toBe(3);
  expect(JSON.stringify(work.queue.summary)).not.toContain('PRIVATE-FIXTURE-CONTENT');
  expect(session.prepareWorkQueue(nd,rd)).toEqual(work);
@@ -532,7 +546,10 @@ test('retains every unattributed observation privately without inventing ownersh
  expect(()=>session.apply({...nd,worksheetFingerprint:'stale'},rd)).toThrow('functionalNeutralDispositionDecisionsInvalid');
  expect(()=>session.apply(nd,{...rd,reviewFingerprint:'stale'})).toThrow('functionalResidualDecisionsInvalid');
  session.templates.neutral.decisions.length=0;
+ session.templates.residual.decisions[0].recordFingerprint='tampered';
+ session.residual.prepareDecisions().decisions.length=0;
  session.residual.prepared.residualReview.records.length=0;
+ expect(session.residual.prepareDecisions()).toEqual(template);
  expect(session.prepareReviewBundle()).toEqual(bundle);
  expect(session.prepareWorkQueue(nd,rd)).toEqual(work);
  expect(session.apply(nd,rd)).toEqual(combined);

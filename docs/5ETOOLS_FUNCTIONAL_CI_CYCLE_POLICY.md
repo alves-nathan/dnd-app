@@ -28,3 +28,6 @@ Quality 48173822088 e audit corpus 48173810312 verdes, duplicado skipped. SHA 73
 
 ## 14t validada — 14u intermediário 2/3
 Quality 48178548098 verde (~273.8s), audit fast 48178538214 verde (~89.1s), duplicado 48178547879 skipped. Corpus deliberadamente skipped. Último corpus aprovado 739ec567a5d1551e350ae316f1186e9cb0cd58e7. 14u otimiza alocação e índice privado da sessão neutral, sem remover validações nem alterar conversão. Não usar resultados de recuperação poison antes do checkpoint. Próximo até um intermediário independente, depois corpus obrigatório.
+
+## 14u validada — 14v último intermediário 3/3
+Quality 48180703056 verde (~220.1s), audit fast 48180691140 verde (~83.6s), duplicado 48180703023 skipped. Corpus deliberadamente skipped. 14v reutiliza template e fingerprints residuais da sessão privada já verificada na montagem de atribuição; mantém verificação standalone e comparações independentes do rehearsal. Último corpus aprovado 739ec567a5d1551e350ae316f1186e9cb0cd58e7. Depois de Quality e fast verdes no 14v, próximo commit exclusivamente checkpoint [functional-corpus-audit] com mesma coorte; não iniciar ciclo novo até reconciliação do efeito de 14t e performance de 14u/v.

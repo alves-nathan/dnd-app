@@ -3,7 +3,7 @@
 // ownership, semantic closure or the initial catalog's activation blockers.
 const {digest}=require('./integrated-review');
 const {createNeutralDispositionSession}=require('./functional-neutral-support-disposition');
-const {createResidualDispositionSession,prepareResidualDecisions}=require('./functional-residual-disposition');
+const {createResidualDispositionSession}=require('./functional-residual-disposition');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const seal=body=>({...body,fingerprint:digest(body)});
 const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
@@ -41,7 +41,7 @@ function createAttributionDispositionSession(plan,manifest,snapshots,neutralEvid
  const residual=createResidualDispositionSession(plan,manifest,snapshots);
  const {worksheet,decisionsTemplate:neutralTemplate}=neutral.prepared;
  const {evidence,residualReview}=residual.prepared;
- const residualTemplate=prepareResidualDecisions(residualReview);
+ const residualTemplate=residual.prepareDecisions();
  const expected=new Map(),classified=new Map(),unclassified=new Map();
  for(const r of plan.rows){
   if(r.sourceId===JSON.stringify([r.origin,null])&&['sourcePending','sharedSupportPending'].includes(r.disposition)){
@@ -69,7 +69,16 @@ function createAttributionDispositionSession(plan,manifest,snapshots,neutralEvid
  const namedRows=plan.rows.filter(r=>r.disposition==='sourcePending'&&r.sourceId!==JSON.stringify([r.origin,null])).map(r=>({coordinate:coord(r),inputFingerprint:r.valueFingerprint,origin:r.origin}));
  assert(namedRows.length===namedPending,'functionalAttributionDispositionPartitionMismatch');
  const groupIndex=new Map(worksheet.candidates.map(g=>[g.groupId,clone(g)]));
- const residualIndex=new Map(residualReview.records.map(r=>[r.coordinate,{recordFingerprint:digest(r),origin:r.origin,inputFingerprint:r.inputFingerprint}]));
+ // The detached template contains the exact record fingerprints calculated
+ // during the private review's seal, raw hash and membership verification.
+ // The public prepared review is still untouched during construction.
+ const residualFingerprints=new Map(residualTemplate.decisions.map(d=>[d.coordinate,d.recordFingerprint]));
+ assert(residualFingerprints.size===residualReview.records.length,'functionalAttributionDispositionPartitionMismatch');
+ const residualIndex=new Map(residualReview.records.map(r=>{
+  const recordFingerprint=residualFingerprints.get(r.coordinate);
+  assert(recordFingerprint,'functionalAttributionDispositionPartitionMismatch');
+  return [r.coordinate,{recordFingerprint,origin:r.origin,inputFingerprint:r.inputFingerprint}];
+ }));
  const bindings={inputPlan:plan.fingerprint,manifest:manifest.fingerprint,unattributedEvidence:evidence.fingerprint,neutralWorksheet:worksheet.fingerprint,residualReview:residualReview.fingerprint};
  // Capture only verified counts and bindings. The exposed templates and
  // worksheets cannot modify the closed-over evaluators.

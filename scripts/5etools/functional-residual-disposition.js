@@ -56,9 +56,14 @@ function createResidualDispositionSession(plan,manifest,snapshots){
  // The private review never escapes. Verify its seal and per-row raw hashes
  // once, then reuse only its decision template and membership index.
  let verified;
- return {prepared:{evidence,residualReview},apply(doc){
+ function verifiedReview(){
   verified??=prepareVerifiedReview(review);
-  const result=evaluateVerifiedReview(review,doc,verified);
+  return verified;
+ }
+ return {prepared:{evidence,residualReview},
+  prepareDecisions(){return clone(verifiedReview().template);},
+  apply(doc){
+  const result=evaluateVerifiedReview(review,doc,verifiedReview());
   // The result is new except for commits/binding values borrowed from the
   // review. Detach these before returning to a potentially mutable caller.
   return {...result,commits:clone(result.commits),bindings:clone(result.bindings)};
