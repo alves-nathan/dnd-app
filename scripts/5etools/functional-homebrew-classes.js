@@ -9,6 +9,7 @@ const {digest}=require('./integrated-review');
 const {createReferenceIndex}=require('./reference-index');
 const {createQualifiedReviewIndex}=require('./functional-homebrew-dependencies');
 const {endpointCause,closureCauses}=require('./functional-homebrew-class-block-causes');
+const crossOwner=require('./functional-homebrew-cross-owner-grants');
 const kinds=new Set(['class','subclass','classFeature','subclassFeature']);
 const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
@@ -115,13 +116,17 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
    if(item.kind==='feature')continue;
    const field=raw.kind==='class'?'classFeatures':'subclassFeatures',targetKind=raw.kind==='class'?'classFeature':'subclassFeature';
    if(!Array.isArray(e[field]))fail('homebrewClassFeatureListPending');
-   const seen=new Set(),levels=new Map(),links=[];
+   const seen=new Set(),levels=new Map(),links=[],retained=[];
    for(const value of e[field]){
     const uid=typeof value==='string'?value:value?.[targetKind];
     const t=featureTarget(targetKind,uid),target=endpoint(node,targetKind,t),level=Number(t.level);
     if(target.kind!=='feature'||target.payload.levelGained!==level||
-       target.payload.classId!==(raw.kind==='class'?item.id:item.payload.classId)||
-       raw.kind==='subclass'&&target.payload.subclassId!==item.id)fail('homebrewClassFeatureOwnerMismatch');
+       target.payload.classId!==(raw.kind==='class'?item.id:item.payload.classId))fail('homebrewClassFeatureOwnerMismatch');
+    if(raw.kind==='subclass'&&target.payload.subclassId!==item.id){
+     const original=index.byId.get(target.payload.subclassId),grant=crossOwner.candidate(item,original,target,value,level);
+     if(!grant)fail('homebrewClassFeatureOwnerMismatch');
+     node.deps.add(original.id);retained.push(grant);continue;
+    }
     links.push({uid,featureId:target.id,level,raw:clone(value)});
     if(!seen.has(target.id)){
      seen.add(target.id);const at=levels.get(level)||[];at.push(target.id);levels.set(level,at);
@@ -129,7 +134,18 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
    }
    item.payload.featureIds=[...seen];item.payload.progression=[...levels].sort((a,b)=>a[0]-b[0]).map(([level,featureIds])=>({level,featureIds}));
    item.payload.mechanics.featureGrantReferences=links;
+   if(retained.length){
+    item.payload.mechanics.explicitCrossOwnerFeatureGrantReferences=retained;
+    item.metadata.reviewCodes=[...new Set([...item.metadata.reviewCodes,crossOwner.marker])].sort(cmp);
+   }
   }catch(e){remove(node,e.code||'homebrewClassProgressionPending',e.classEndpointCause);}
+ }
+ // Original owners may sort after the recipient. Check their actual direct
+ // progression only after all nodes have projected it; closure still removes
+ // any dependent of a subsequently rejected node.
+ for(const node of [...nodes.values()]){
+  const i=node.item,grants=i.payload.mechanics.explicitCrossOwnerFeatureGrantReferences;
+  if(grants&&!crossOwner.verifyHomebrewSubclassGrantProjection(i,index.byId))remove(node,'homebrewClassFeatureOwnerMismatch');
  }
  // Validate the typed projection before exposing any class endpoint. Local
  // owner links are checked above, and joint staging rechecks the whole graph.
@@ -164,6 +180,6 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
 function classGraphReview(item,edges){
  const links=edges.filter(e=>!e.category||e.category==='reference'||e.category==='malformed').map(e=>({path:e.path,status:e.status,...(e.relation?{relation:e.relation}:{}),...(e.tag?{tag:e.tag}:{}),...(e.status==='resolvedIdentity'&&e.targetId?{targetId:e.targetId}:{}),activation:'review-required'}));
  item.metadata.homebrewClassGraphReview={activation:'review-required',runtimeEligible:false,links};
- return ['homebrewClassGraphReviewPending',...(item.metadata.homebrewClassPublicationReview?['homebrewClassPublicationRelationshipPending']:[]),...(links.some(e=>e.status!=='resolvedIdentity')?['homebrewClassReferencePending']:[])];
+ return ['homebrewClassGraphReviewPending',...(item.payload.mechanics.explicitCrossOwnerFeatureGrantReferences?[crossOwner.marker]:[]),...(item.metadata.homebrewClassPublicationReview?['homebrewClassPublicationRelationshipPending']:[]),...(links.some(e=>e.status!=='resolvedIdentity')?['homebrewClassReferencePending']:[])];
 }
 module.exports={classKinds:kinds,buildHomebrewClassGraph,classGraphReview,verifyClassPublicationOutput};

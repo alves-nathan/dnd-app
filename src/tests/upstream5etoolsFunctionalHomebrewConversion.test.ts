@@ -1384,3 +1384,44 @@ test('projects only explicitly declared direct untyped poison without inventing 
  expect(result.manifest.runtimeEligible).toBe(false);
  expect(JSON.stringify(f.brewData)).toBe(before);
 });
+
+test('retains qualified same-class Homebrew subclass feature reuse without changing the original owner or granting progression',()=>{
+ const f=fixture(),base=f.body.rows[0],code='FIX';
+ const cls={name:'Shared Class',source:code,hd:{number:1,faces:8},proficiency:['str','wis'],classFeatures:[]};
+ const uid='Shared Feature|Shared Class|FIX|Original|FIX|3|FIX';
+ const original={name:'Z Original',shortName:'Original',source:code,className:cls.name,classSource:code,subclassFeatures:[uid]};
+ const recipient={name:'A Recipient',shortName:'Recipient',source:code,className:cls.name,classSource:code,subclassFeatures:[uid]};
+ const feature={name:'Shared Feature',source:code,className:cls.name,classSource:code,subclassShortName:'Original',subclassSource:code,level:3,entries:['Fixture.']};
+ const specs=[{kind:'class',values:[cls]},{kind:'subclass',values:[recipient,original]},{kind:'subclassFeature',values:[feature]}];
+ const run=()=>{
+  for(const {kind,values} of specs)f.brewData[path][kind]=values;
+  const body={...f.body,rows:[...f.body.rows,...specs.flatMap(({kind,values})=>values.map((e,index)=>({...base,kind,index,valueFingerprint:digest(e)})))]},plan={...body,fingerprint:digest(body)};
+  const r=collectFunctionalHomebrew(f.main,f.brew,plan,[],stageImportV3);return {plan,r};
+ };
+ const {plan,r}=run(),result=assembleReviewConversion(plan,[r],stageImportV3);
+ expect(result.manifest.validation.status).toBe('stagingValid');
+ const items=result.packs.flatMap((p:any)=>p.items),find=(name:string)=>items.find((i:any)=>i.name===name);
+ const o=find(original.name),rec=find(recipient.name),feat=find(feature.name);
+ expect(o.payload.featureIds).toEqual([feat.id]);
+ expect(feat.payload.subclassId).toBe(o.id);
+ expect(rec.payload.featureIds).toEqual([]);
+ expect(rec.payload.progression).toEqual([]);
+ const grant=rec.payload.mechanics.explicitCrossOwnerFeatureGrantReferences[0];
+ expect(grant).toMatchObject({ownerId:o.id,featureId:feat.id,declaringOwnerId:rec.id,basis:'explicitHomebrewSameClassReference',status:'explicitCrossOwnerGrantReviewPending',uid,level:3,raw:uid});
+ expect(rec.metadata.reviewCodes).toContain('explicitCrossOwnerGrantPending');
+ const {buildTypedDependencyReport}=require('../../scripts/5etools/functional-typed-dependencies');
+ const typed=buildTypedDependencyReport(result.manifest,result.packs);
+ expect(typed.crossOwnerGrantContract.records).toEqual([expect.objectContaining({recipientId:rec.id,ownerId:o.id,featureId:feat.id,status:'structureVerified',runtimeEligible:false,semanticClosure:'notEstablished'})]);
+ for(const alter of [
+  (i:any)=>{delete i.payload.mechanics.explicitCrossOwnerFeatureGrantReferences;i.metadata.reviewCodes=i.metadata.reviewCodes.filter((c:string)=>c!=='explicitCrossOwnerGrantPending');},
+  (i:any)=>{i.payload.mechanics.explicitCrossOwnerFeatureGrantReferences[0].ownerId=i.id;},
+  (i:any)=>{i.payload.featureIds=[feat.id];}
+ ]){
+  const forged=JSON.parse(JSON.stringify(r)),i=forged.result.packs.flatMap((p:any)=>p.items).find((v:any)=>v.name===recipient.name);alter(i);
+  expect(()=>assembleReviewConversion(plan,[forged],stageImportV3)).toThrow('functionalHomebrewCrossOwnerGrantEvidenceMismatch');
+ }
+ original.subclassFeatures=[];
+ const invalid=run().r;
+ expect(invalid.result.packs.flatMap((p:any)=>p.items).some((i:any)=>i.name===recipient.name)).toBe(false);
+ expect(invalid.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'subclass',code:'homebrewClassFeatureOwnerMismatch'})]));
+});

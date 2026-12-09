@@ -1,9 +1,10 @@
 'use strict';
-// Review only the retained Main cross-owner grant declarations. Keep the
+// Review retained Main and narrowly qualified Homebrew cross-owner declarations. Keep the
 // original feature owner and explicit direct progression untouched.
 const {digest}=require('./integrated-review');
 const {identity,makeResolver}=require('./resolver');
 const {featureTarget}=makeResolver([]);
+const brew=require('./functional-homebrew-cross-owner-grants');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const bump=(o,k)=>o[k]=(o[k]||0)+1;
@@ -22,15 +23,19 @@ function buildCrossOwnerGrantContract(manifest,items){
  for(const l of manifest.ledger)for(const o of l.outputs)outputs.set(o.id,l);
  function bound(i,kind,key){
   const p=i?.provenance,l=outputs.get(i?.id);
-  if(!p||!l||!['partialReview','convertedReview'].includes(l.status)||p.origin!=='5etools'||p.commit!==manifest.commits.main||p.entityKey!==key||l.coordinate!==JSON.stringify(['main',p.path,kind,p.index])||l.sourceId!==JSON.stringify(['main',p.sourceCode])||raw(i)?.source!==p.sourceCode||i.metadata?.versionOrigin)return false;
+  const origin=p?.origin==='5etools'?'main':p?.origin==='homebrew'?'homebrew':null;
+  if(!p||!l||!origin||!['partialReview','convertedReview'].includes(l.status)||p.commit!==manifest.commits[origin]||p.entityKey!==key||l.coordinate!==JSON.stringify([origin,p.path,kind,p.index])||l.sourceId!==JSON.stringify([origin,p.sourceCode])||raw(i)?.source!==p.sourceCode||i.metadata?.versionOrigin)return false;
+  if(origin==='homebrew'&&(!raw(i)||digest(raw(i))!==l.inputFingerprint||p.lineage?.length!==0))return false;
   try{return identity(kind,raw(i))===key;}catch{return false;}
  }
  const summary={owners:0,grants:0,verified:0,pending:0,eraReviewPending:0,semanticPending:0,byBasis:{},byIssue:{}},records=[];
  for(const i of items.values()){
   const m=i.payload?.mechanics;
   const fields=['inheritedFeatureGrantReferences','explicitCrossOwnerFeatureGrantReferences'];
+  const homebrew=i.provenance?.origin==='homebrew';
+  if(homebrew&&i.kind==='subclass')assert(brew.verifyHomebrewSubclassGrantProjection(i,items),'functionalHomebrewCrossOwnerGrantEvidenceMismatch');
   if(!fields.some(f=>m?.[f]!==undefined))continue;
-  assert(i.provenance?.origin==='5etools'&&['class','subclass'].includes(i.kind)&&fields.every(f=>m[f]===undefined||Array.isArray(m[f])),'functionalCrossOwnerGrantDeclarationMismatch');
+  assert((i.provenance?.origin==='5etools'||homebrew&&i.kind==='subclass'&&m[fields[0]]===undefined)&&['class','subclass'].includes(i.kind)&&fields.every(f=>m[f]===undefined||Array.isArray(m[f])),'functionalCrossOwnerGrantDeclarationMismatch');
   summary.owners++;
   const kind=i.kind,featureKind=kind==='class'?'classFeature':'subclassFeature',field=kind==='class'?'classFeatures':'subclassFeatures';
   const values=raw(i)?.[field],available=new Map();
@@ -40,7 +45,7 @@ function buildCrossOwnerGrantContract(manifest,items){
   for(const f of fields)for(const [index,g] of (m[f]??[]).entries()){
    const issues=new Set(),owner=items.get(g?.ownerId),feature=items.get(g?.featureId),declaring=items.get(g?.declaringOwnerId),inherited=f===fields[0];
    const basis=g?.basis;
-   const allowedBasis=inherited?basis==='copyAncestry':['explicitSameClassReference','inheritedExplicitSameClassReference'].includes(basis);
+   const allowedBasis=homebrew?!inherited&&basis===brew.basis:inherited?basis==='copyAncestry':['explicitSameClassReference','inheritedExplicitSameClassReference'].includes(basis);
    if(!allowedBasis||g?.status!==(inherited?'inheritedGrantReviewPending':'explicitCrossOwnerGrantReviewPending'))issues.add('grantBasisPending');
    if(!bound(i,kind,i.provenance.entityKey)||!bound(owner,kind,g?.ownerKey)||!bound(feature,featureKind,g?.featureKey)||!bound(declaring,kind,g?.declaringOwnerKey)||owner?.kind!==kind||declaring?.kind!==kind||feature?.kind!=='feature')issues.add('grantEndpointPending');
    const uid=g?.uid,rawKey=g?.raw===undefined?null:digest(g.raw);
@@ -56,6 +61,8 @@ function buildCrossOwnerGrantContract(manifest,items){
     if(kind!=='subclass'||!owner||!declaring||declaring.id===owner.id||declaring.payload.classId!==owner.payload.classId||!listsTarget(declaring,field,featureKind,g?.featureKey)||
       (basis==='explicitSameClassReference'?declaring.id!==i.id:declaring.id===i.id||!isAncestor(g?.declaringOwnerKey)))issues.add('explicitDeclarationPending');
    }
+   if(homebrew)assert(allowedBasis&&issues.size===0&&brew.verified(i,owner,feature,g),'functionalHomebrewCrossOwnerGrantEvidenceMismatch');
+   else if([owner,feature,declaring].some(x=>x&&x.provenance?.origin!=='5etools'))issues.add('grantEndpointPending');
    const eras=[i,owner,feature,declaring].map(x=>x?.source?.rulesEra);
    const eraCompatibility=eras.every(era)&&new Set(eras).size===1?'notEstablished':'reviewRequired';
    const status=issues.size?'structurePending':'structureVerified';

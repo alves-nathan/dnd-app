@@ -187,6 +187,9 @@ function assembleReviewConversion(plan,runs,validate,referencePacks=null,{preser
  // independently validated private metadata reference packs.
  const ownerModule=require('./functional-homebrew-optional-owners');
  const localItems=packs.flatMap(p=>p.items),optionalOwners=ownerModule.buildOptionalFeatureOwnerEvidence(localItems,rows);
+ const subclassGrantVerifier=require('./functional-homebrew-cross-owner-grants').verifyHomebrewSubclassGrantProjection;
+ const classItemsById=new Map(localItems.filter(i=>['subclass','feature'].includes(i.kind)).map(i=>[i.id,i]));
+ for(const i of localItems)if(i.provenance.origin==='homebrew'&&i.kind==='subclass')assert(subclassGrantVerifier(i,classItemsById),'functionalHomebrewCrossOwnerGrantEvidenceMismatch');
  for(const i of localItems)if(i.provenance.origin==='homebrew')assert(digest(i.metadata?.homebrewOptionalFeatureOwnerReview??null)===digest(optionalOwners.get(i.id)??null),'functionalHomebrewOptionalOwnerEvidenceMismatch');
  const crossOwners=ownerModule.buildOptionalFeatureOwnerEvidence(localItems,rows,references);
  for(const pack of packs)pack.items=pack.items.map(item=>{
