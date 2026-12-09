@@ -31,3 +31,6 @@ Quality 48178548098 verde (~273.8s), audit fast 48178538214 verde (~89.1s), dupl
 
 ## 14u validada — 14v último intermediário 3/3
 Quality 48180703056 verde (~220.1s), audit fast 48180691140 verde (~83.6s), duplicado 48180703023 skipped. Corpus deliberadamente skipped. 14v reutiliza template e fingerprints residuais da sessão privada já verificada na montagem de atribuição; mantém verificação standalone e comparações independentes do rehearsal. Último corpus aprovado 739ec567a5d1551e350ae316f1186e9cb0cd58e7. Depois de Quality e fast verdes no 14v, próximo commit exclusivamente checkpoint [functional-corpus-audit] com mesma coorte; não iniciar ciclo novo até reconciliação do efeito de 14t e performance de 14u/v.
+
+## 14v validada — checkpoint 14w solicitado
+Quality 48194329776 verde (~218.2s), audit fast 48194318280 verde (~65.0s), PR audit 48194329807 skipped. Corpus deliberadamente skipped; SQLite real e fixtures verdes. Intermediários 3/3 concluídos; checkpoint 14w solicitado com [functional-corpus-audit] no novo HEAD, sem mudar código, pins ou coorte. Último corpus aprovado permanece 739ec567a5d1551e350ae316f1186e9cb0cd58e7 até confirmação. Handoff: [5ETOOLS_FUNCTIONAL_POISON_AND_PERFORMANCE_CHECKPOINT.md](5ETOOLS_FUNCTIONAL_POISON_AND_PERFORMANCE_CHECKPOINT.md).
