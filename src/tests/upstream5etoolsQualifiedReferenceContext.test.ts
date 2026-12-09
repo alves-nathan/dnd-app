@@ -32,4 +32,36 @@ test('literal lookup is output-bound and review gated',()=>{
  expect(s.evaluate({...q,review:{...review,compatible:false}}).reason).toBe('editionDeclined');
  expect(()=>s.evaluate({...q,review:{...review,endpointOutputFingerprint:'stale'}})).toThrow('functionalQualifiedReferenceReviewMismatch');
 });
+test('shares a complete file group fingerprint across owners without aliasing their evidence',()=>{
+ const commit='commit',blob='blob',path='fixture.json';
+ const rows=[0,1,2,3].map(index=>({origin:'homebrew',path:index===3?'other.json':path,kind:'feat',index,blob,disposition:'included',valueFingerprint:'input'+index}));
+ const items=rows.map(r=>({id:'owner-'+r.index,kind:'feat',source:{rulesEra:r.index===2?'2024':'2014'},provenance:{origin:'homebrew',path:r.path,index:r.index,blob,commit,lineage:[]},payload:{mechanics:{}},metadata:{}}));
+ const ledger=rows.map((r,i)=>({coordinate:JSON.stringify([r.origin,r.path,r.kind,r.index]),inputFingerprint:r.valueFingerprint,status:'partialReview',diagnostics:['homebrewFeatureReferencePending'],outputs:[{id:items[i].id,fingerprint:digest(items[i])}]}));
+ const group={path,era:'2014',consumerIds:['owner-0','owner-1'],edges:[{status:'referenceEndpointsReviewPending',witnesses:[{coordinate:'private-fixture',inputFingerprint:'fp'}]},{status:'directEndpointsReviewPending',witnesses:[]},{status:'referenceEndpointsReviewPending',witnesses:[]}]};
+ const revised={...group,era:'2024',consumerIds:['owner-2'],edges:[{status:'outputOrEditionPending',witnesses:[]}]};
+ const plan={fingerprint:'plan',commits:{homebrew:commit},rows},manifest={fingerprint:'manifest',ledger};
+ const fileDependencies={fingerprint:'file',groups:[group,revised]},before=JSON.stringify(fileDependencies);
+ const build=()=>buildQualifiedReferenceContext(plan,manifest,items,[],{byId:new Map(items.map(i=>[i.id,i])),lookup:()=>({status:'missingUpstreamIdentity'})},[],fileDependencies).prepared;
+ const first=build(),owners=first.owners;
+ expect(first.summary).toMatchObject({physicalRows:4,outputRecords:4,fileDependencyOwners:3,ownersWithoutEdges:4});
+ const expected={fingerprint:digest(group),statuses:['directEndpointsReviewPending','referenceEndpointsReviewPending']};
+ expect(owners[0].fileEvidence).toEqual(expected);
+ expect(owners[1].fileEvidence).toEqual(expected);
+ expect(owners[2].fileEvidence).toEqual({fingerprint:digest(revised),statuses:['outputOrEditionPending']});
+ expect(owners[3].fileEvidence).toBeNull();
+ expect(owners[0].fileEvidence).not.toBe(owners[1].fileEvidence);
+ expect(owners[0].fileEvidence.statuses).not.toBe(owners[1].fileEvidence.statuses);
+ const {fingerprint,...body}=first;
+ expect(fingerprint).toBe(digest(body));
+ expect(build()).toEqual(first);
+ owners[0].fileEvidence.statuses.push('tampered');
+ owners[0].fileEvidence.fingerprint='tampered';
+ expect(owners[1].fileEvidence).toEqual(expected);
+ expect(JSON.stringify(fileDependencies)).toBe(before);
+ expect(build().owners[0].fileEvidence).toEqual(expected);
+ // No cache survives the call: a different group body gets a different hash.
+ group.edges[0].witnesses[0].inputFingerprint='changed';
+ expect(build().owners[0].fileEvidence.fingerprint).toBe(digest(group));
+ expect(digest(group)).not.toBe(expected.fingerprint);
+});
 export {};

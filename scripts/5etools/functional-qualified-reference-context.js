@@ -42,6 +42,17 @@ function buildQualifiedReferenceContext(plan,manifest,items,referenceEndpoints,i
   if(l.referenceOutput)referenceById.set(l.referenceOutput.id,{l,o:l.referenceOutput});
  }
  const refs=new Map(referenceEndpoints.map(r=>[r.id,r])),fileGroups=new Map(fileDependencies.groups.map(g=>[JSON.stringify([g.path,g.era]),g]));
+ // Each group is a freshly built, input-bound readback record. During this
+ // synchronous construction it is never modified. Hash its complete body
+ // once, even when many canonical owners share that file and edition.
+ const fileEvidenceCache=new Map();
+ function fileEvidenceFor(group){
+  if(!group)return null;
+  if(!fileEvidenceCache.has(group))fileEvidenceCache.set(group,{fingerprint:digest(group),statuses:[...new Set(group.edges.map(e=>e.status))].sort(cmp)});
+  const evidence=fileEvidenceCache.get(group);
+  // Preserve detached output objects/arrays for every owner.
+  return {fingerprint:evidence.fingerprint,statuses:[...evidence.statuses]};
+ }
  const grouped=new Map();
  for(const e of edges)if(targetIds.has(e.fromId)){const list=grouped.get(e.fromId)||[];list.push(e);grouped.set(e.fromId,list);}
  const endpoints=new Map();
@@ -84,7 +95,7 @@ function buildQualifiedReferenceContext(plan,manifest,items,referenceEndpoints,i
     observed.push(record);lookups.set(record.fingerprint,{record,owner});summary.edges++;bump(summary.byFamily,e.family);bump(summary.byStatus,record.status);bump(summary.byReason,record.reason);
    }
    if(!observed.length)summary.ownersWithoutEdges++;
-   const fileEvidence=group?{fingerprint:digest(group),statuses:[...new Set(group.edges.map(e=>e.status))].sort(cmp)}:null;
+   const fileEvidence=fileEvidenceFor(group);
    owners.push({ownerId:i.id,coordinate:l.coordinate,inputFingerprint:r.valueFingerprint,outputFingerprint:o.fingerprint,rulesEra:i.source.rulesEra,work,fileEvidence,edges:observed});summary.outputRecords++;
   }
  }
