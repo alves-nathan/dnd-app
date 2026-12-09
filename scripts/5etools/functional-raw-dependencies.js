@@ -96,14 +96,20 @@ function createRawNamespaceIndex(plan,index){
   return {...index.lookup('main',kinds,target),targetOrigin:'main',namespaceBasis:'explicitMainOnlySource'};
  }};
 }
-function buildDependencyReadback(plan,manifest,packs,snapshots,referencePacks=[]){
+function buildDependencyReadback(plan,manifest,packs,snapshots,referencePacks=[],{observePhase=()=>{}}={}){
+ observePhase('bindings');
  const {fingerprint:pf,...pb}=plan,{fingerprint:mf,...mb}=manifest;
  assert(plan.schemaVersion==='dnd-upstream-functional-input-plan.v1'&&plan.executable===false&&digest(pb)===pf&&manifest.schemaVersion==='dnd-upstream-functional-conversion.v1'&&manifest.runtimeEligible===false&&digest(mb)===mf&&manifest.bindings.inputPlan===pf&&digest(manifest.commits)===digest(plan.commits),'functionalRawDependencyBindingMismatch');
  // Validate canonical IDs and fingerprints before using them as endpoints.
+ observePhase('typedReport');
  const typed=require('./functional-typed-dependencies').buildTypedDependencyReport(manifest,packs);
+ observePhase('rootAndReferenceEndpoints');
  const items=packs.flatMap(p=>p.items),roots=selectedRootRecords(plan,snapshots),referenceEndpoints=collectReferenceEndpoints(plan,manifest,roots,referencePacks);
+ observePhase('versionAndNamespaceIndex');
  const versions=collectVersionEndpoints(plan,manifest,roots,items),index=createRawNamespaceIndex(plan,createReferenceIndex([...roots.records,...versions.endpoints.values()],items,{referenceEndpoints,versionEndpoints:versions.endpoints}));
+ observePhase('fileDependencies');
  const fileDependencies=require('./functional-file-dependency-readback').buildFileDependencyReadback(plan,manifest,items,roots,referenceEndpoints,snapshots);
+ observePhase('rawEdges');
  const edges=[],byStatus=Object.create(null),byFamily=Object.create(null);
  for(const item of items){
   const add=(family,e)=>{
@@ -119,14 +125,32 @@ function buildDependencyReadback(plan,manifest,packs,snapshots,referencePacks=[]
   for(const e of spellLists(item,index))add('structuredSpell',e);
  }
  edges.sort((a,b)=>cmp(a.fromId,b.fromId)||cmp(a.family,b.family)||cmp(a.path,b.path)||(a.start??-1)-(b.start??-1)||cmp(a.relation??'',b.relation??''));
+ observePhase('alternativeAndRedirectSpells');
  const alternativeSpellReadback=require('./functional-alternative-spell-readback').buildAlternativeSpellReadback(plan,manifest,typed,roots,referenceEndpoints,edges);
  const spellRedirectEvidence=require('./functional-spell-redirect-evidence').buildSpellRedirectEvidence(plan,manifest,snapshots.main,roots,items,typed,edges);
+ observePhase('rewardAndReferenceRules');
  const rewardSpellSession=require('./functional-reward-spell-context').buildRewardSpellContext(plan,manifest,typed,alternativeSpellReadback,items,index,referenceEndpoints,referencePacks,spellRedirectEvidence);
  const referenceRuleSession=require('./functional-reference-rule-context').buildReferenceRuleContext(plan,manifest,index,referenceEndpoints,referencePacks);
- const summary={referenceRuleContext:referenceRuleSession.prepared.summary,rewardSpellContext:rewardSpellSession.prepared.summary,spellRedirectEvidence:spellRedirectEvidence.summary,alternativeSpellReadback:alternativeSpellReadback.summary,fileDependencies:fileDependencies.summary,items:items.length,selectedRoots:roots.selectedRoots,indexedRoots:roots.records.length,invalidIdentity:roots.invalidIdentity,referenceEndpoints:referenceEndpoints.length,versionEndpoints:versions.endpoints.size,versionParentIdentityPending:versions.pendingParentIdentity,resolvedVersionIdentity:edges.filter(e=>e.status==='resolvedIdentity'&&versions.endpoints.has(e.targetId)).length,defaultVersionIdentityCandidate:edges.filter(e=>e.status==='defaultIdentityCandidate'&&versions.endpoints.has(e.targetId)).length,resolvedReferenceIdentity:edges.filter(e=>e.status==='resolvedReferenceIdentity').length,defaultReferenceIdentityCandidate:edges.filter(e=>e.status==='defaultReferenceIdentityCandidate').length,edges:edges.length,byStatus,byFamily,explicitMainNamespaceEdges:edges.filter(e=>e.namespaceBasis==='explicitMainOnlySource').length,explicitMainNamespaceResolved:edges.filter(e=>e.namespaceBasis==='explicitMainOnlySource'&&['resolvedIdentity','resolvedReferenceIdentity'].includes(e.status)).length,crossEra:edges.filter(e=>e.crossEra).length,resolvedIdentity:edges.filter(e=>e.status==='resolvedIdentity').length};
+ const edgeCounts={resolvedVersionIdentity:0,defaultVersionIdentityCandidate:0,resolvedReferenceIdentity:0,defaultReferenceIdentityCandidate:0,explicitMainNamespaceEdges:0,explicitMainNamespaceResolved:0,crossEra:0,resolvedIdentity:0};
+ for(const e of edges){
+  if(e.status==='resolvedIdentity'){edgeCounts.resolvedIdentity++;if(versions.endpoints.has(e.targetId))edgeCounts.resolvedVersionIdentity++;}
+  if(e.status==='defaultIdentityCandidate'&&versions.endpoints.has(e.targetId))edgeCounts.defaultVersionIdentityCandidate++;
+  if(e.status==='resolvedReferenceIdentity')edgeCounts.resolvedReferenceIdentity++;
+  if(e.status==='defaultReferenceIdentityCandidate')edgeCounts.defaultReferenceIdentityCandidate++;
+  if(e.namespaceBasis==='explicitMainOnlySource'){
+   edgeCounts.explicitMainNamespaceEdges++;
+   if(e.status==='resolvedIdentity'||e.status==='resolvedReferenceIdentity')edgeCounts.explicitMainNamespaceResolved++;
+  }
+  if(e.crossEra)edgeCounts.crossEra++;
+ }
+ const summary={referenceRuleContext:referenceRuleSession.prepared.summary,rewardSpellContext:rewardSpellSession.prepared.summary,spellRedirectEvidence:spellRedirectEvidence.summary,alternativeSpellReadback:alternativeSpellReadback.summary,fileDependencies:fileDependencies.summary,items:items.length,selectedRoots:roots.selectedRoots,indexedRoots:roots.records.length,invalidIdentity:roots.invalidIdentity,referenceEndpoints:referenceEndpoints.length,versionEndpoints:versions.endpoints.size,versionParentIdentityPending:versions.pendingParentIdentity,resolvedVersionIdentity:edgeCounts.resolvedVersionIdentity,defaultVersionIdentityCandidate:edgeCounts.defaultVersionIdentityCandidate,resolvedReferenceIdentity:edgeCounts.resolvedReferenceIdentity,defaultReferenceIdentityCandidate:edgeCounts.defaultReferenceIdentityCandidate,edges:edges.length,byStatus,byFamily,explicitMainNamespaceEdges:edgeCounts.explicitMainNamespaceEdges,explicitMainNamespaceResolved:edgeCounts.explicitMainNamespaceResolved,crossEra:edgeCounts.crossEra,resolvedIdentity:edgeCounts.resolvedIdentity};
+ observePhase('qualifiedReferences');
  const qualifiedReferenceSession=require('./functional-qualified-reference-context').buildQualifiedReferenceContext(plan,manifest,items,referenceEndpoints,index,edges,fileDependencies);
+ observePhase('sealReport');
  const body={schemaVersion:'dnd-upstream-functional-raw-dependencies.v1',commits:plan.commits,inputPlan:pf,manifest:mf,typedDependencies:typed.fingerprint,scope:'selectedRootVersionCanonicalAndReferenceEndpointReview',summary,edges,fileDependencies,alternativeSpellReadback,spellRedirectEvidence,semanticClosure:'notEstablished',complete:false,runtimeEligible:false,executable:false};
- return {typed,rewardSpellSession,referenceRuleSession,qualifiedReferenceSession,raw:{...body,fingerprint:digest(body)}};
+ const result={typed,rewardSpellSession,referenceRuleSession,qualifiedReferenceSession,raw:{...body,fingerprint:digest(body)}};
+ observePhase('completed');
+ return result;
 }
 // Standalone callers still perform the entire validation. Combined readback
 // builds typed evidence once and never accepts a caller-supplied report.

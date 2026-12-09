@@ -178,6 +178,11 @@ test('extracts exactly missing dependency roots as verified private repair input
  expect(JSON.stringify(report.summary)).not.toContain('Private fixture');
  expect(JSON.stringify(report.summary)).not.toContain('unrecognizedPrivateDiagnostic');
  expect(buildFileDependencyReadback(plan,manifest,[consumer('two'),consumer('one')],roots,[ref],snapshots)).toEqual(report);
+ const changed=consumer('two');
+ changed.metadata.homebrewDependencyReview.edges=[{...edge,selectedOccurrences:1}];
+ expect(()=>buildFileDependencyReadback(plan,manifest,[consumer('one'),changed],roots,[ref],snapshots)).toThrow('functionalFileDependencyReadbackGroupMismatch');
+ const other=consumer('two');other.metadata.homebrewDependencyReview.scopeStatus='scopePending';
+ expect(()=>buildFileDependencyReadback(plan,manifest,[consumer('one'),other],roots,[ref],snapshots)).toThrow('functionalFileDependencyReadbackGroupMismatch');
  values[0].name='Changed';
  expect(()=>buildFileDependencyReadback(plan,manifest,[consumer('one')],roots,[ref],snapshots)).toThrow('functionalPendingMaterializationInputMismatch');
 });
@@ -186,10 +191,14 @@ test('combined dependency readback builds the same reports without accepting sup
  const {plan,manifest,packs,snapshots}=fixture();
  const {buildDependencyReadback}=require('../../scripts/5etools/functional-raw-dependencies');
  const {buildTypedDependencyReport}=require('../../scripts/5etools/functional-typed-dependencies');
- const combined=buildDependencyReadback(plan,manifest,packs,snapshots);
+ const phases:string[]=[];
+ const combined=buildDependencyReadback(plan,manifest,packs,snapshots,[],{observePhase:(phase:string)=>phases.push(phase)});
+ expect(phases).toEqual(['bindings','typedReport','rootAndReferenceEndpoints','versionAndNamespaceIndex','fileDependencies','rawEdges','alternativeAndRedirectSpells','rewardAndReferenceRules','qualifiedReferences','sealReport','completed']);
  expect(combined.typed).toEqual(buildTypedDependencyReport(manifest,packs));
  expect(combined.raw).toEqual(buildRawDependencyReport(plan,manifest,packs,snapshots));
  expect(combined.raw.typedDependencies).toBe(combined.typed.fingerprint);
+ const edges=combined.raw.edges;
+ expect(combined.raw.summary).toMatchObject({resolvedIdentity:edges.filter((e:any)=>e.status==='resolvedIdentity').length,resolvedReferenceIdentity:edges.filter((e:any)=>e.status==='resolvedReferenceIdentity').length,defaultReferenceIdentityCandidate:edges.filter((e:any)=>e.status==='defaultReferenceIdentityCandidate').length,crossEra:edges.filter((e:any)=>e.crossEra).length,explicitMainNamespaceEdges:edges.filter((e:any)=>e.namespaceBasis==='explicitMainOnlySource').length,explicitMainNamespaceResolved:edges.filter((e:any)=>e.namespaceBasis==='explicitMainOnlySource'&&['resolvedIdentity','resolvedReferenceIdentity'].includes(e.status)).length});
  packs[0].items[0].payload.mechanics.upstreamSpell.name='Tampered';
  expect(()=>buildDependencyReadback(plan,manifest,packs,snapshots)).toThrow('functionalTypedDependencyItemMismatch');
 });

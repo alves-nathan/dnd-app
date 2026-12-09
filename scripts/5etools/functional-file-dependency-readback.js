@@ -23,10 +23,13 @@ function buildFileDependencyReadback(plan,manifest,items,roots,referenceEndpoint
   const review=item.metadata?.homebrewDependencyReview;
   if(!review)continue;
   assert(item.provenance?.origin==='homebrew'&&review.runtimeEligible===false&&review.activation==='review-required'&&Array.isArray(review.edges),'functionalFileDependencyReadbackReviewInvalid');
-  const k=JSON.stringify([item.provenance.path,item.source.rulesEra]),g=groups.get(k)||{path:item.provenance.path,era:item.source.rulesEra,review,consumerIds:[]};
-  // Copy-specific materialization labels may differ, but edges must agree.
-  assert(digest(g.review.edges)===digest(review.edges)&&g.review.scopeStatus===review.scopeStatus,'functionalFileDependencyReadbackGroupMismatch');
-  g.consumerIds.push(item.id);groups.set(k,g);
+  const k=JSON.stringify([item.provenance.path,item.source.rulesEra]),edgeFingerprint=digest(review.edges);
+  let g=groups.get(k);
+  // Every consumer's complete edge list is still independently hashed.
+  // The first consumer's digest is retained as the private group witness.
+  if(g)assert(g.edgeFingerprint===edgeFingerprint&&g.review.scopeStatus===review.scopeStatus,'functionalFileDependencyReadbackGroupMismatch');
+  else{g={path:item.provenance.path,era:item.source.rulesEra,review,edgeFingerprint,consumerIds:[]};groups.set(k,g);}
+  g.consumerIds.push(item.id);
  }
  const summary={consumerItems:0,groups:groups.size,edges:0,byStatus:{},targetOccurrences:{},consumerItemsByStatus:{},runtimeEligible:false};
  const results=[];

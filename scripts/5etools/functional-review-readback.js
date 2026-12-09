@@ -46,7 +46,7 @@ function buildPendingReport(manifest){
   undecidedOrExcluded:[...sourceDecisions.values()].sort((a,b)=>cmp(a.sourceId,b.sourceId)),summary:{pendingRows,unpreservedRows,auxiliaryPreserved,byOwner:owners},complete:false,runtimeEligible:false,executable:false};
  return {...body,fingerprint:digest(body)};
 }
-function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,sharedReadOnlyMechanicalReports=false,includeVariantOutputs=false,observePhase=()=>{}}={}){
+function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,sharedReadOnlyMechanicalReports=false,includeVariantOutputs=false,observePhase=()=>{},observeDependencyPhase=()=>{}}={}){
  // Emit fixed internal phase labels only, never input, IDs or values.
  observePhase('manifestLedger');
  const stat=fs.lstatSync(dir);assert(stat.isDirectory()&&!stat.isSymbolicLink(),'functionalReadbackDirectoryInvalid');
@@ -184,7 +184,7 @@ function verifyReviewDirectory(dir,plan,{expectedFingerprint,snapshots,sharedRea
  observePhase('pendingReport');
  const report=buildPendingReport(m);
  observePhase('rawAndTypedDependencies');
- const combined=snapshots?require('./functional-raw-dependencies').buildDependencyReadback(plan,m,canonicalPacks,snapshots,references):null;
+ const combined=snapshots?require('./functional-raw-dependencies').buildDependencyReadback(plan,m,canonicalPacks,snapshots,references,{observePhase:observeDependencyPhase}):null;
  const dependencies=combined?combined.typed:require('./functional-typed-dependencies').buildTypedDependencyReport(m,canonicalPacks);
  const rawDependencies=combined?.raw;
  observePhase('collectionContext');

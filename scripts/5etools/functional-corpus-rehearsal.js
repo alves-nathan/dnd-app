@@ -192,7 +192,13 @@ function main(args){
    if(readbackPhase!==undefined)console.log(JSON.stringify({metric:'functionalReadbackPhaseTiming',phase:readbackPhase,next,elapsedMs:Number((now-readbackStart)/1000000n),cpuMs:Math.round((cpu.user-readbackCpu.user+cpu.system-readbackCpu.system)/1000),maxRssKiB:usage.maxRSS,heapUsedMiB:Math.round(process.memoryUsage().heapUsed/1048576)}));
    readbackPhase=next;readbackStart=now;readbackCpu=cpu;
   }
-  const verified=require('./functional-review-readback').verifyReviewDirectory(out,plan,{expectedFingerprint:manifest.fingerprint,snapshots:{main,homebrew:brew},includeVariantOutputs:true,sharedReadOnlyMechanicalReports:true,observePhase:observeReadbackPhase}),readback=verified.summary,summary=summarizeLedger(manifest);
+  let dependencyPhase,dependencyStart,dependencyCpu;
+  function observeDependencyPhase(next){
+   const now=process.hrtime.bigint(),cpu=process.cpuUsage();
+   if(dependencyPhase!==undefined)console.log(JSON.stringify({metric:'functionalDependencyPhaseTiming',phase:dependencyPhase,next,elapsedMs:Number((now-dependencyStart)/1000000n),cpuMs:Math.round((cpu.user-dependencyCpu.user+cpu.system-dependencyCpu.system)/1000),maxRssKiB:process.resourceUsage().maxRSS}));
+   dependencyPhase=next;dependencyStart=now;dependencyCpu=cpu;
+  }
+  const verified=require('./functional-review-readback').verifyReviewDirectory(out,plan,{expectedFingerprint:manifest.fingerprint,snapshots:{main,homebrew:brew},includeVariantOutputs:true,sharedReadOnlyMechanicalReports:true,observePhase:observeReadbackPhase,observeDependencyPhase}),readback=verified.summary,summary=summarizeLedger(manifest);
   const editionSession=require('./functional-edition-review').createEditionReviewSession(verified.dependencies);
   const editionTemplate=editionSession.prepared.decisionsTemplate;
   const editionEmpty=editionSession.apply(editionTemplate);
