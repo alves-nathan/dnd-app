@@ -91,7 +91,16 @@ function buildQualifiedReferenceContext(plan,manifest,items,referenceEndpoints,i
     const to=e.targetId?endpoint(e.targetId):null;
     const path=e.family==='structuredReference'&&e.path.startsWith('/mechanics/')?'/payload'+e.path:e.path;
     const v=pointer(i,path);
-    const literal=e.family==='inline'?typeof v==='string'&&Number.isSafeInteger(e.start)&&Number.isSafeInteger(e.end)&&v.slice(e.start,e.end)===e.raw:e.family==='structuredSpell'?typeof e.raw==='string'&&e.raw===v:e.family==='structuredReference'&&simpleStructured.has(e.relation)&&typeof e.raw==='string'&&e.raw===v&&e.raw.includes('|');
+    // A structured class descriptor is literal only for the exact two-field
+    // shape. For classLevel the path denotes the node, not its class member.
+    // A feat-map key is itself the UID; its value must be literal true.
+    const descriptor=e.raw&&typeof e.raw==='object'&&!Array.isArray(e.raw)&&Object.keys(e.raw).length===2&&Object.hasOwn(e.raw,'name')&&Object.hasOwn(e.raw,'source')&&text(e.raw.name)&&text(e.raw.source);
+    const structuredLiteral=e.family==='structuredReference'&&(
+     (simpleStructured.has(e.relation)&&typeof e.raw==='string'&&e.raw===v&&e.raw.includes('|'))||
+     (descriptor&&((e.relation==='spellClassAccess'&&v===e.raw)||(e.relation==='prerequisiteClassLevel'&&v?.op==='classLevel'&&v.class===e.raw)))||
+     (e.relation==='originFeatGrant'&&typeof e.raw==='string'&&e.raw.includes('|')&&v===true&&path.slice(path.lastIndexOf('/')+1).replace(/~1/g,'/').replace(/~0/g,'~')===e.raw)
+    );
+    const literal=e.family==='inline'?typeof v==='string'&&Number.isSafeInteger(e.start)&&Number.isSafeInteger(e.end)&&v.slice(e.start,e.end)===e.raw:e.family==='structuredSpell'?typeof e.raw==='string'&&e.raw===v:structuredLiteral;
     const classification=classifyReference(owner,e,to,group);
     if(classification.status==='identityLookupReady'&&!literal){classification.status='declarationPending';classification.reason='literalOutputWitnessUnavailable';delete classification.fileWitnessFingerprint;}
     const record=seal({ownerId:i.id,ownerOutputFingerprint:o.fingerprint,edgeFingerprint:ef,family:e.family,path,...(e.family==='inline'&&Number.isSafeInteger(e.start)&&Number.isSafeInteger(e.end)?{start:e.start,end:e.end}:{}),...(e.raw!==undefined?{rawFingerprint:digest(e.raw)}:{}),sourceStatus:e.status,...(to?{endpoint:clone(to)}:{}),...classification,semanticClosure:'notEstablished',runtimeEligible:false});

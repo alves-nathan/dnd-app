@@ -91,4 +91,36 @@ test('explicit prerequisite UID witnesses establish only reviewed identity, neve
  expect(s.evaluate({...q,review})).toMatchObject({status:'contextSatisfied',result:{endpoint:{id:'item-1'}},dependencyClosureAuthorized:false,grantAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false});
  expect(s.prepared.summary.semanticClosureEstablished).toBe(0);
 });
+test('binds exact class descriptors and literal feat map keys without evaluating access or grants',()=>{
+ const commit='commit',blob='blob',path='fixture.json';
+ const rows=['spell','class','feat','race'].map((kind,index)=>({origin:'homebrew',path,kind,index,blob,disposition:'included',valueFingerprint:'input'+index}));
+ const known={name:'Known',source:'BREW'};
+ const mechanics=[{upstreamSpell:{selectedClassAccess:[known,{...known,qualifier:'extra'},{name:'Known'}]},prerequisiteTree:{op:'classLevel',class:known,level:3}},{},{},{upstreamOrigin:{feats:[{'Feat~/One|BREW':true,'Feat|BREW':false},{any:1}]}}];
+ const items=rows.map((r,i)=>({id:'item-'+i,kind:r.kind,source:{rulesEra:'2014'},provenance:{origin:'homebrew',path,index:i,blob,commit,lineage:[]},payload:{mechanics:mechanics[i]},metadata:{}}));
+ const ledger=rows.map((r,i)=>({coordinate:JSON.stringify([r.origin,r.path,r.kind,r.index]),inputFingerprint:r.valueFingerprint,status:i===0||i===3?'partialReview':'convertedReview',diagnostics:i===0?['homebrewSpellReferencePending']:i===3?['homebrewOriginReferencePending']:[],outputs:[{id:items[i].id,fingerprint:digest(items[i])}]}));
+ const index={byId:new Map(items.map(i=>[i.id,i])),lookup:(origin:string,kinds:string[],target:any)=>{
+  if(origin==='homebrew'&&target.source==='BREW'&&kinds.length===1){
+   if(kinds[0]==='class'&&target.name==='Known')return {status:'resolvedIdentity',targetId:'item-1',targetEra:'2014'};
+   if(kinds[0]==='feat'&&target.name==='Feat~/One')return {status:'resolvedIdentity',targetId:'item-2',targetEra:'2014'};
+  }
+  return {status:'missingUpstreamIdentity'};
+ }};
+ const s=buildQualifiedReferenceContext({fingerprint:'plan',commits:{homebrew:commit},rows},{fingerprint:'manifest',ledger},items,[],index,[],{fingerprint:'file',groups:[]});
+ const spell=s.prepared.owners.find((o:any)=>o.ownerId==='item-0').edges;
+ const race=s.prepared.owners.find((o:any)=>o.ownerId==='item-3').edges;
+ expect(spell).toHaveLength(4);
+ expect(spell.find((e:any)=>e.path.endsWith('/selectedClassAccess/0'))).toMatchObject({status:'identityLookupReady',rawFingerprint:digest(known)});
+ expect(spell.find((e:any)=>e.path.endsWith('/selectedClassAccess/1'))).toMatchObject({status:'declarationPending',reason:'literalOutputWitnessUnavailable'});
+ expect(spell.find((e:any)=>e.path.endsWith('/selectedClassAccess/2'))).toMatchObject({status:'identityPending'});
+ expect(spell.find((e:any)=>e.path.endsWith('/prerequisiteTree'))).toMatchObject({status:'identityLookupReady',rawFingerprint:digest(known)});
+ expect(race).toHaveLength(3);
+ const f=race.find((e:any)=>e.path.endsWith('/Feat~0~1One|BREW'));
+ expect(f).toMatchObject({status:'identityLookupReady',rawFingerprint:digest('Feat~/One|BREW')});
+ expect(race.filter((e:any)=>e.status==='identityLookupReady')).toHaveLength(1);
+ expect(s.prepared.summary.byStatus.identityLookupReady).toBe(3);
+ const q={schemaVersion:'dnd-upstream-qualified-reference-request.v1',contextFingerprint:s.prepared.fingerprint,edgeFingerprint:f.fingerprint,rulesEra:'2014'};
+ const review={edgeFingerprint:f.fingerprint,rulesEra:'2014',scope:'literalReferenceIdentityOnly',ownerOutputFingerprint:f.ownerOutputFingerprint,endpointOutputFingerprint:f.endpoint.outputFingerprint,compatible:true,reviewer:'fixture',reason:'fixture',ruleReference:'fixture'};
+ expect(s.evaluate(q).reason).toBe('editionReviewPending');
+ expect(s.evaluate({...q,review})).toMatchObject({status:'contextSatisfied',dependencyClosureAuthorized:false,grantAuthorized:false,writeAuthorized:false,runtimeEligible:false,executable:false});
+});
 export {};
