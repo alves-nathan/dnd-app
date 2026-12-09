@@ -189,14 +189,14 @@ function applyVerifiedWorksheet(worksheet,doc,verifiedIndex){
 }
 function run(args){
  const [mode,mainDir,brewDir,draftPath,selectionPath,dir,...rest]=args;
- assert(['prepare','prepare-batches','prepare-residual','prepare-residual-decisions','prepare-attribution'].includes(mode)&&rest.length===1||['apply','apply-batches','apply-residual','assess-attribution','plan-attribution-work','prepare-specialist-inputs','verify-main-file-index','verify-main-metadata','verify-brew-index','verify-brew-shared-declarations','verify-main-lookups','verify-main-navigation','verify-brew-metadata','verify-specialist-coverage','prepare-specialist-obligations','prepare-linked-loot-review'].includes(mode)&&rest.length===3||['apply-linked-loot-review','prepare-mechanical-contract-review'].includes(mode)&&rest.length===4||mode==='apply-mechanical-contract-review'&&rest.length===5,'functionalNeutralDispositionUsageInvalid');
+ assert(['prepare','prepare-batches','prepare-residual','prepare-residual-decisions','prepare-attribution'].includes(mode)&&rest.length===1||['apply','apply-batches','apply-residual','assess-attribution','plan-attribution-work','prepare-specialist-inputs','verify-main-file-index','verify-main-metadata','verify-brew-index','verify-brew-shared-declarations','verify-main-lookups','verify-main-navigation','verify-brew-metadata','verify-specialist-coverage','prepare-specialist-obligations','execute-attribution','prepare-linked-loot-review'].includes(mode)&&rest.length===3||['apply-linked-loot-review','prepare-mechanical-contract-review'].includes(mode)&&rest.length===4||mode==='apply-mechanical-contract-review'&&rest.length===5,'functionalNeutralDispositionUsageInvalid');
  const root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json'),read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
  const {openSnapshot,buildInventory}=require('./inventory'),{verifyPinnedInputs}=require('./functional-corpus'),{buildFunctionalInputPlan}=require('./functional-input-plan'),{verifyReviewDirectory}=require('./functional-review-readback'),{privateOutput}=require('./functional-homebrew-review-workflow');
  const main=openSnapshot(mainDir,lock.main.commit,{batchJson:true}),brew=openSnapshot(brewDir,lock.homebrew.commit,{batchJson:true});verifyPinnedInputs(main,brew);
  const draft=read(draftPath),doc=read(selectionPath);
  assert(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===draft.commits.application,'functionalNeutralDispositionApplicationCommitMismatch');
  execFileSync('git',['-C',root,'diff','--quiet','HEAD','--'],{stdio:'ignore'});
- const plan=buildFunctionalInputPlan(main,brew,buildInventory(main,brew,lock.asOf),draft,doc.selection??doc),{manifest,variantOutputs}=verifyReviewDirectory(dir,plan,{includeVariantOutputs:['verify-main-lookups','verify-specialist-coverage','prepare-specialist-obligations','prepare-linked-loot-review','apply-linked-loot-review','prepare-mechanical-contract-review','apply-mechanical-contract-review'].includes(mode)}),snapshots={main,homebrew:brew};
+ const plan=buildFunctionalInputPlan(main,brew,buildInventory(main,brew,lock.asOf),draft,doc.selection??doc),{manifest,variantOutputs}=verifyReviewDirectory(dir,plan,{includeVariantOutputs:['verify-main-lookups','verify-specialist-coverage','prepare-specialist-obligations','execute-attribution','prepare-linked-loot-review','apply-linked-loot-review','prepare-mechanical-contract-review','apply-mechanical-contract-review'].includes(mode)}),snapshots={main,homebrew:brew};
  if(mode==='prepare-attribution'){
   const session=require('./functional-attribution-disposition').createAttributionDispositionSession(plan,manifest,snapshots),bundle=session.prepareReviewBundle();
   privateOutput(rest[0],root,bundle);console.log(JSON.stringify({neutral:bundle.neutral.proposal.summary,residual:bundle.residual.review.summary}));
@@ -221,6 +221,12 @@ function run(args){
    const applied=review.apply(read(rest[3]));
    privateOutput(rest[4],root,applied);console.log(JSON.stringify(applied.summary));
   }
+ }else if(mode==='execute-attribution'){
+  assert(rest[0]!=='-'&&rest[1]!=='-','functionalAttributionExecutionDecisionsRequired');
+  const session=require('./functional-attribution-disposition').createAttributionDispositionSession(plan,manifest,snapshots);
+  const result=session.prepareSpecialistObligations(read(rest[0]),read(rest[1]),variantOutputs);
+  const execution=require('./functional-attribution-execution').assembleAttributionExecution(plan,manifest,result);
+  privateOutput(rest[2],root,execution);console.log(JSON.stringify({summary:execution.summary,transition:execution.transition,executable:false}));
  }else if(mode==='prepare-specialist-obligations'){
   const session=require('./functional-attribution-disposition').createAttributionDispositionSession(plan,manifest,snapshots);
   const result=session.prepareSpecialistObligations(rest[0]==='-'?undefined:read(rest[0]),rest[1]==='-'?undefined:read(rest[1]),variantOutputs);
