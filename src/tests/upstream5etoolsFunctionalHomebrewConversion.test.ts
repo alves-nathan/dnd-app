@@ -1392,7 +1392,8 @@ test('retains qualified same-class Homebrew subclass feature reuse without chang
  const original={name:'Z Original',shortName:'Original',source:code,className:cls.name,classSource:code,subclassFeatures:[uid]};
  const recipient={name:'A Recipient',shortName:'Recipient',source:code,className:cls.name,classSource:code,subclassFeatures:[uid]};
  const feature={name:'Shared Feature',source:code,className:cls.name,classSource:code,subclassShortName:'Original',subclassSource:code,level:3,entries:['Fixture.']};
- const specs=[{kind:'class',values:[cls]},{kind:'subclass',values:[recipient,original]},{kind:'subclassFeature',values:[feature]}];
+ const subclassFeatures: Array<typeof feature>=[feature];
+ const specs=[{kind:'class',values:[cls]},{kind:'subclass',values:[recipient,original]},{kind:'subclassFeature',values:subclassFeatures}];
  const run=()=>{
   for(const {kind,values} of specs)f.brewData[path][kind]=values;
   const body={...f.body,rows:[...f.body.rows,...specs.flatMap(({kind,values})=>values.map((e,index)=>({...base,kind,index,valueFingerprint:digest(e)})))]},plan={...body,fingerprint:digest(body)};
@@ -1435,7 +1436,7 @@ test('retains qualified same-class Homebrew subclass feature reuse without chang
  // Mixed declarations retain original physical order in class-choice readback.
  const ownUid='Own Feature|Shared Class|FIX|Recipient|FIX|4|FIX';
  const ownFeature={...feature,name:'Own Feature',subclassShortName:'Recipient',level:4};
- specs[2].values.push(ownFeature);
+ subclassFeatures.push(ownFeature);
  recipient.subclassFeatures=[uid,ownUid,uid];
  const mixed=run(),mixedResult=assembleReviewConversion(mixed.plan,[mixed.r],stageImportV3);
  const mixedTyped=buildTypedDependencyReport(mixedResult.manifest,mixedResult.packs);
