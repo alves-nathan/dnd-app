@@ -106,6 +106,17 @@ function inspectAndBindHomebrewSources(snapshot,inventory,commits,sourceDecision
  const bindings=bindInspectedSources(snapshot,commits,candidates,decisions);
  return {candidates,bindings};
 }
+// One synchronous transition against immutable snapshot inputs. The
+// callback sees a detached copy, never the authoritative candidate map or
+// a reusable binder. Both prior and final decisions are independently bound.
+function inspectAndBindHomebrewTransition(snapshot,inventory,commits,sourceDecisions,prior,derive){
+ const candidates=inspectHomebrewSources(snapshot,inventory,commits,sourceDecisions);
+ const priorBindings=bindInspectedSources(snapshot,commits,candidates,prior);
+ const detached=new Map([...candidates].map(([k,v])=>[k,JSON.parse(JSON.stringify(v))]));
+ const result=derive(detached);
+ const bindings=bindInspectedSources(snapshot,commits,candidates,result.decisions);
+ return {result,bindings,priorBindings};
+}
 function reviewForRow(row,bindings){
  if(row.origin!=='homebrew'||row.disposition!=='included')return null;
  const b=bindings.get(row.sourceId);
@@ -117,4 +128,4 @@ function reviewForRow(row,bindings){
  if(row.kind==='_meta'&&row.lane==='supportMetadata'&&row.attribution==='uniqueIndexedFile'&&row.rootArray===false&&row.index===null&&b.fileMetadataFingerprint&&row.valueFingerprint===b.fileMetadataFingerprint)return b;
  return null;
 }
-module.exports={buildHomebrewReviewBindings,reviewForRow,inspectHomebrewSources,inspectAndBindHomebrewSources};
+module.exports={buildHomebrewReviewBindings,reviewForRow,inspectHomebrewSources,inspectAndBindHomebrewSources,inspectAndBindHomebrewTransition};

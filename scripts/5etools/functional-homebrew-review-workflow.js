@@ -5,7 +5,7 @@ const {execFileSync}=require('node:child_process');
 const {digest}=require('./integrated-review');
 const {openSnapshot,buildInventory}=require('./inventory');
 const {verifyPinnedInputs,selectFunctionalCorpus}=require('./functional-corpus');
-const {inspectHomebrewSources,buildHomebrewReviewBindings,inspectAndBindHomebrewSources}=require('./functional-homebrew-review');
+const {inspectHomebrewSources,buildHomebrewReviewBindings,inspectAndBindHomebrewSources,inspectAndBindHomebrewTransition}=require('./functional-homebrew-review');
 const {buildDecisionTemplate,decisionBindingMatches,composeStandaloneWaveDecisions}=require('./functional-homebrew-review-decisions');
 const assert=(ok,code)=>{if(!ok)throw Error(code);};
 const seal=b=>({...b,fingerprint:digest(b)});
@@ -33,12 +33,9 @@ function prepareReviewReadinessInputs(snapshot,inventory,draft,selection){
  const {candidates,bindings}=inspectAndBindHomebrewSources(snapshot,inventory,draft.commits,decisions,selection.homebrewReviewDecisions??[]);
  return {scope,worksheet:buildWorksheet(draft,scope,candidates),bindings};
 }
-function applyReview(snapshot,inventory,draft,selection,worksheet,decisionsDoc){
- const {scope,decisions}=context(snapshot,inventory,draft,selection);
- const rebuilt=prepareReview(snapshot,inventory,draft,selection);
- assert(digest(worksheet)===digest(rebuilt.worksheet),'functionalReviewWorksheetStale');
+function validateReviewDecisions(worksheet,template,decisionsDoc){
  assert(decisionsDoc?.schemaVersion==='dnd-upstream-functional-review-decisions.v1'&&decisionsDoc.worksheetFingerprint===worksheet.fingerprint&&Array.isArray(decisionsDoc.decisions),'functionalReviewDecisionsInvalid');
- const allowed=new Map(rebuilt.decisionsTemplate.decisions.map(d=>[d.sourceId,d])),seen=new Set(),approved=[];
+ const allowed=new Map(template.decisions.map(d=>[d.sourceId,d])),seen=new Set(),approved=[];
  for(const d of decisionsDoc.decisions){
   const expected=allowed.get(d?.sourceId);
   assert(decisionBindingMatches(d,expected)&&!seen.has(d.sourceId),'functionalReviewDecisionBindingMismatch');
@@ -46,8 +43,18 @@ function applyReview(snapshot,inventory,draft,selection,worksheet,decisionsDoc){
   if(d.approved)approved.push(d);
  }
  approved.sort((a,b)=>a.sourceId<b.sourceId?-1:a.sourceId>b.sourceId?1:0);
- const bindings=buildHomebrewReviewBindings(snapshot,inventory,draft.commits,decisions,approved);
+ return approved;
+}
+function reviewResult(selection,scope,worksheet,approved,bindings){
  return {selection:{...selection,homebrewReviewDecisions:approved},reviewSummary:{selected:worksheet.counts.selected,approved:bindings.size,identityPending:worksheet.counts.identityPending,awaitingReview:worksheet.counts.reviewRequired-bindings.size,scopeFingerprint:scope.fingerprint,activation:'review-required',executable:false}};
+}
+function applyReview(snapshot,inventory,draft,selection,worksheet,decisionsDoc){
+ const {scope,decisions}=context(snapshot,inventory,draft,selection);
+ const rebuilt=prepareReview(snapshot,inventory,draft,selection);
+ assert(digest(worksheet)===digest(rebuilt.worksheet),'functionalReviewWorksheetStale');
+ const approved=validateReviewDecisions(worksheet,rebuilt.decisionsTemplate,decisionsDoc);
+ const bindings=buildHomebrewReviewBindings(snapshot,inventory,draft.commits,decisions,approved);
+ return reviewResult(selection,scope,worksheet,approved,bindings);
 }
 // Rebuild the private plan before composing waves; never trust a supplied
 // proposal or automatically carry over unvalidated approval.
@@ -78,15 +85,17 @@ function applyExecutionPackages(snapshot,inventory,draft,selection,worksheet,doc
  return {...result,executionSummary:composed.summary};
 }
 function applyExecutionPackageSeries(snapshot,inventory,draft,selection,worksheet,doc){
- const rebuilt=prepareReview(snapshot,inventory,draft,selection);
- assert(digest(worksheet)===digest(rebuilt.worksheet),'functionalReviewWorksheetStale');
- const prior=selection.homebrewReviewDecisions??[],scope=context(snapshot,inventory,draft,selection);
- // Independently validate the initial prior, even when all new decisions
- // decline. The final selection is verified again against the snapshot.
- buildHomebrewReviewBindings(snapshot,inventory,draft.commits,scope.decisions,prior);
- const composed=require('./functional-homebrew-execution-packages').composeExecutionPackageSeries(draft,worksheet,doc,prior);
- const result=applyReview(snapshot,inventory,draft,selection,worksheet,composed.decisionsDoc);
- assert(result.reviewSummary.approved===composed.summary.totalApproved&&result.reviewSummary.awaitingReview===composed.summary.awaitingReview&&result.reviewSummary.identityPending===composed.summary.identityPending,'functionalExecutionSeriesAccountingMismatch');
+ const prior=selection.homebrewReviewDecisions??[],{scope,decisions}=context(snapshot,inventory,draft,selection);
+ const transition=inspectAndBindHomebrewTransition(snapshot,inventory,draft.commits,decisions,prior,candidates=>{
+  const rebuilt=buildWorksheet(draft,scope,candidates);
+  assert(digest(worksheet)===digest(rebuilt),'functionalReviewWorksheetStale');
+  const template=buildDecisionTemplate(draft,rebuilt);
+  const composed=require('./functional-homebrew-execution-packages').composeExecutionPackageSeries(draft,rebuilt,doc,prior);
+  return {composed,decisions:validateReviewDecisions(rebuilt,template,composed.decisionsDoc)};
+ });
+ const {composed,decisions:approved}=transition.result;
+ const result=reviewResult(selection,scope,worksheet,approved,transition.bindings);
+ assert(transition.priorBindings.size===composed.summary.priorApproved&&result.reviewSummary.approved===composed.summary.totalApproved&&result.reviewSummary.awaitingReview===composed.summary.awaitingReview&&result.reviewSummary.identityPending===composed.summary.identityPending,'functionalExecutionSeriesAccountingMismatch');
  return {...result,executionSeriesSummary:composed.summary,executionReceipt:composed.receipt};
 }
 // Reconstruct the complete result against the original inputs, rather than

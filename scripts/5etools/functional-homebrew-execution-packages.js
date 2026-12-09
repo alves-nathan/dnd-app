@@ -82,6 +82,10 @@ function prepareExecutionPackages(draft,worksheet,priorDecisions=[]){
 function composeExecutionPackageDecisions(draft,worksheet,proposal,doc,priorDecisions=[]){
  const rebuilt=prepareExecutionPackages(draft,worksheet,priorDecisions);
  assert(digest(rebuilt)===digest(proposal),'functionalExecutionPackageStale');
+ return composeVerifiedPackageDecisions(draft,worksheet,rebuilt,doc,priorDecisions);
+}
+// Only privately reconstructed proposals enter this path.
+function composeVerifiedPackageDecisions(draft,worksheet,proposal,doc,priorDecisions){
  assert(doc?.schemaVersion==='dnd-upstream-source-execution-decisions.v1'&&doc.proposalFingerprint===proposal.fingerprint&&Array.isArray(doc.batches)&&doc.batches.length>0,'functionalExecutionPackageDocumentInvalid');
  const prior=new Map(priorDecisions.map(d=>[d.sourceId,d])),byId=new Map(proposal.packages.map(p=>[p.packageId,p])),seen=new Set();
  let reviewed=0,approved=0,declined=0;
@@ -113,10 +117,11 @@ function composeExecutionPackageSeries(draft,worksheet,doc,priorDecisions=[]){
  let current=sorted(priorDecisions),reviewed=0,approved=0,declined=0;
  const latest=new Map(),rounds=[];
  const initialPriorFingerprint=digest(current);
+ let proposal=prepareExecutionPackages(draft,worksheet,current);
  for(const [index,round] of doc.rounds.entries()){
-  const proposal=prepareExecutionPackages(draft,worksheet,current);
   const priorFingerprint=digest(current);
-  const composed=composeExecutionPackageDecisions(draft,worksheet,proposal,round,current);
+  assert(proposal.bindings.prior===priorFingerprint,'functionalExecutionSeriesAccountingMismatch');
+  const composed=composeVerifiedPackageDecisions(draft,worksheet,proposal,round,current);
   // Only retain decisions from a fully validated round. Store private
   // literal decisions, including declines, without exposing them in logs.
   const decisions=round.batches.flatMap(b=>b.decisions.decisions);
@@ -125,8 +130,9 @@ function composeExecutionPackageSeries(draft,worksheet,doc,priorDecisions=[]){
   reviewed+=composed.summary.reviewed;approved+=composed.summary.approved;declined+=composed.summary.declined;
   const body={ordinal:index+1,proposalFingerprint:proposal.fingerprint,documentFingerprint:digest(round),priorFingerprint,resultFingerprint:digest(current),summary:composed.summary,document:JSON.parse(JSON.stringify(round))};
   rounds.push({...body,fingerprint:digest(body)});
+  if(body.resultFingerprint!==priorFingerprint)proposal=prepareExecutionPackages(draft,worksheet,current);
  }
- const finalProposal=prepareExecutionPackages(draft,worksheet,current);
+ const finalProposal=proposal;
  const latestDeclined=[...latest.values()].filter(v=>v==='declined').length;
  const summary={rounds:rounds.length,reviewed,approved,declined,distinctReviewed:latest.size,latestDeclined,priorApproved:priorDecisions.length,totalApproved:current.length,awaitingReview:finalProposal.summary.reviewSources,identityPending:finalProposal.summary.identityPending,remainingPackages:finalProposal.summary.packages,complete:false,runtimeEligible:false,executable:false};
  assert(summary.reviewed===approved+declined&&summary.totalApproved===summary.priorApproved+approved&&latestDeclined<=summary.awaitingReview,'functionalExecutionSeriesAccountingMismatch');

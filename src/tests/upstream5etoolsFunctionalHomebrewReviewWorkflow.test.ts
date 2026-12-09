@@ -364,6 +364,20 @@ test('replays private package rounds in order, preserves declined decisions, and
  expect(report).toMatchObject({integrity:'replayedExactResult',reviewerAuthentication:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false,bindings:{receipt:fingerprint,initialSelection:digest(selection),finalSelection:digest(result.selection)}});
  expect(JSON.stringify(report)).not.toContain(decline.evidence);
  expect(check(result)).toEqual(report);
+ // Each top-level operation must freshly inspect the snapshot exactly
+ // once, with no cache shared between application and independent replay.
+ const read=f.snapshot.readJson,spy=jest.spyOn(f.snapshot,'readJson').mockImplementation(read);
+ prepareReview(...args);
+ const singleInspectionReads=spy.mock.calls.length;spy.mockClear();
+ expect(applyExecutionPackageSeries(...args,worksheet,doc)).toEqual(result);
+ expect(spy.mock.calls.length).toBe(singleInspectionReads);spy.mockClear();
+ expect(check(result)).toEqual(report);
+ expect(spy.mock.calls.length).toBe(singleInspectionReads);
+ spy.mockRestore();
+ const originalFull=f.data[f.file]._meta.sources[0].full;
+ f.data[f.file]._meta.sources[0].full='Changed after receipt';
+ expect(()=>check(result)).toThrow('functionalReviewWorksheetStale');
+ f.data[f.file]._meta.sources[0].full=originalFull;
  expect(()=>check(result,'0'.repeat(64))).toThrow('functionalExecutionReceiptFingerprintMismatch');
  const changedSelection=JSON.parse(JSON.stringify(result));changedSelection.selection.homebrewReviewDecisions=[];
  expect(()=>check(changedSelection)).toThrow('functionalExecutionReceiptReplayMismatch');
