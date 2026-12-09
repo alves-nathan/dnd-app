@@ -337,7 +337,7 @@ test('does not transfer a valid indexed source approval to a pending literal cas
 
 test('replays private package rounds in order, preserves declined decisions, and never treats history as approval',()=>{
  const {prepareExecutionPackages,composeExecutionPackageSeries}=require('../../scripts/5etools/functional-homebrew-execution-packages');
- const {applyExecutionPackageSeries}=require('../../scripts/5etools/functional-homebrew-review-workflow');
+ const {applyExecutionPackageSeries,verifyExecutionPackageSeries}=require('../../scripts/5etools/functional-homebrew-review-workflow');
  const f=fixture(),{fingerprint:old,...body}=f.draft;
  const enriched={...body,sources:body.sources.map(s=>({...s,observations:{resolverRows:1,otherRootRows:0},coverage:{spell:{observed:1}}}))};
  const draft={...enriched,fingerprint:digest(enriched)},selection={...f.selection,corpusFingerprint:draft.fingerprint};
@@ -359,6 +359,27 @@ test('replays private package rounds in order, preserves declined decisions, and
  expect(receipt.rounds[0].resultFingerprint).toBe(receipt.rounds[1].priorFingerprint);
  expect(JSON.stringify(doc)).toBe(before);
  expect(composeExecutionPackageSeries(draft,worksheet,doc).receipt).toEqual(receipt);
+ const check=(candidate:any,expected=fingerprint)=>verifyExecutionPackageSeries(...args,worksheet,candidate,expected);
+ const report=check(result);
+ expect(report).toMatchObject({integrity:'replayedExactResult',reviewerAuthentication:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false,bindings:{receipt:fingerprint,initialSelection:digest(selection),finalSelection:digest(result.selection)}});
+ expect(JSON.stringify(report)).not.toContain(decline.evidence);
+ expect(check(result)).toEqual(report);
+ expect(()=>check(result,'0'.repeat(64))).toThrow('functionalExecutionReceiptFingerprintMismatch');
+ const changedSelection=JSON.parse(JSON.stringify(result));changedSelection.selection.homebrewReviewDecisions=[];
+ expect(()=>check(changedSelection)).toThrow('functionalExecutionReceiptReplayMismatch');
+ const changedSummary=JSON.parse(JSON.stringify(result));changedSummary.executionSeriesSummary.latestDeclined=99;
+ expect(()=>check(changedSummary)).toThrow('functionalExecutionReceiptReplayMismatch');
+ const changedReceipt=JSON.parse(JSON.stringify(result));changedReceipt.executionReceipt.rounds[0].resultFingerprint='stale';
+ const {fingerprint:ignored,...modified}=changedReceipt.executionReceipt;
+ changedReceipt.executionReceipt.fingerprint=digest(modified);
+ expect(()=>check(changedReceipt)).toThrow('functionalExecutionReceiptFingerprintMismatch');
+ expect(()=>check(changedReceipt,changedReceipt.executionReceipt.fingerprint)).toThrow('functionalExecutionReceiptReplayMismatch');
+ const missingRound=JSON.parse(JSON.stringify(result));missingRound.executionReceipt.rounds.shift();
+ const {fingerprint:ignoredRound,...modifiedRounds}=missingRound.executionReceipt;
+ missingRound.executionReceipt.fingerprint=digest(modifiedRounds);
+ expect(()=>check(missingRound,missingRound.executionReceipt.fingerprint)).toThrow('functionalExecutionReceiptReplayMismatch');
+ expect(()=>verifyExecutionPackageSeries(f.snapshot,f.inventory,draft,result.selection,worksheet,result,fingerprint)).toThrow('functionalExecutionPackageDocumentInvalid');
+ expect(()=>check(declined,declined.executionReceipt.fingerprint)).not.toThrow();
  expect(()=>applyExecutionPackageSeries(...args,worksheet,{...doc,worksheetFingerprint:'stale'})).toThrow('functionalExecutionSeriesInvalid');
  expect(()=>applyExecutionPackageSeries(...args,worksheet,{...doc,rounds:[round(approve),round(decline)]})).toThrow('functionalExecutionPackageDocumentInvalid');
  const bad={...doc,rounds:[round(decline),round({...approve,evidence:''})]};

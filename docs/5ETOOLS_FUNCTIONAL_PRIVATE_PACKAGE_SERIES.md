@@ -15,3 +15,7 @@ SERIES_JSON: schemaVersion dnd-upstream-source-execution-series.v1, worksheetFin
 ## Caminho de fechamento
 
 As partições confirmam exposição estrutural, não autorização real: nonFixtureBindings=0 nas três. Na janela1–9 ainda 1284 awaiting/124 identityPending, 31 pacotes; as demais têm 953/996 awaiting por coorte distinta. Não somar. A execução real precisa de decisões editoriais privadas e evidência, inventário de identidade/atribuição, contratos obrigatórios e candidato conjunto reproduzível. 15j inicia ciclo1/3; fast/Quality, corpus deliberadamente diferido. Próximo: completar ferramentas de execução/reconciliação privada necessárias ao fechamento, agrupar correções funcionais comprovadas, e checkpoint de ciclo. Gate19A bloqueado,19B não autorizado, main intacta.
+
+## Verificação independente (15k)
+
+Após aplicar a série, preservar privadamente o fingerprint do recibo em registro separado e a seleção inicial. Usar verify-package-series conforme [5ETOOLS_FUNCTIONAL_PRIVATE_PACKAGE_RECEIPT.md](5ETOOLS_FUNCTIONAL_PRIVATE_PACKAGE_RECEIPT.md). O fingerprint não é assinatura digital; replay demonstra correspondência aos inputs e decisões apresentados, não autoria ou verdade editorial.

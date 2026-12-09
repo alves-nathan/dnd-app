@@ -89,6 +89,19 @@ function applyExecutionPackageSeries(snapshot,inventory,draft,selection,workshee
  assert(result.reviewSummary.approved===composed.summary.totalApproved&&result.reviewSummary.awaitingReview===composed.summary.awaitingReview&&result.reviewSummary.identityPending===composed.summary.identityPending,'functionalExecutionSeriesAccountingMismatch');
  return {...result,executionSeriesSummary:composed.summary,executionReceipt:composed.receipt};
 }
+// Reconstruct the complete result against the original inputs, rather than
+// accepting a self-consistent receipt hash as proof. This is integrity
+// verification only, not authentication of a reviewer or new authorization.
+function verifyExecutionPackageSeries(snapshot,inventory,draft,selection,worksheet,resultDoc,expectedReceiptFingerprint){
+ const receipt=resultDoc?.executionReceipt;
+ assert(receipt?.schemaVersion==='dnd-upstream-source-execution-receipt.v1'&&Array.isArray(receipt.rounds)&&receipt.rounds.length>0&&receipt.bindings?.corpus===draft.fingerprint&&receipt.bindings?.worksheet===worksheet.fingerprint,'functionalExecutionReceiptInvalid');
+ const {fingerprint,...body}=receipt;
+ assert(typeof expectedReceiptFingerprint==='string'&&/^[a-f0-9]{64}$/.test(expectedReceiptFingerprint)&&fingerprint===expectedReceiptFingerprint&&digest(body)===fingerprint,'functionalExecutionReceiptFingerprintMismatch');
+ const replay=applyExecutionPackageSeries(snapshot,inventory,draft,selection,worksheet,{schemaVersion:'dnd-upstream-source-execution-series.v1',worksheetFingerprint:worksheet.fingerprint,rounds:receipt.rounds.map(r=>r.document)});
+ assert(digest(replay)===digest(resultDoc),'functionalExecutionReceiptReplayMismatch');
+ const report={schemaVersion:'dnd-upstream-source-execution-verification.v1',bindings:{corpus:draft.fingerprint,worksheet:worksheet.fingerprint,receipt:fingerprint,initialSelection:digest(selection),finalSelection:digest(replay.selection)},summary:replay.executionSeriesSummary,integrity:'replayedExactResult',reviewerAuthentication:'notEstablished',approval:false,complete:false,runtimeEligible:false,executable:false};
+ return seal(report);
+}
 function privateOutput(file,root,value){
  const parent=fs.realpathSync(path.dirname(path.resolve(file))),rel=path.relative(fs.realpathSync(root),parent);
  assert(rel&&(rel==='..'||rel.startsWith('..'+path.sep)||path.isAbsolute(rel)),'functionalReviewOutputMustBeOutsideRepository');
@@ -96,7 +109,7 @@ function privateOutput(file,root,value){
 }
 function run(args){
  const [mode,mainDir,brewDir,draftPath,selectionPath,...rest]=args;
- assert(['prepare','plan'].includes(mode)&&rest.length===1||['apply','apply-waves','apply-groups','apply-packages','apply-package-series'].includes(mode)&&rest.length===3,'functionalReviewUsageInvalid');
+ assert(['prepare','plan'].includes(mode)&&rest.length===1||['apply','apply-waves','apply-groups','apply-packages','apply-package-series'].includes(mode)&&rest.length===3||mode==='verify-package-series'&&rest.length===4,'functionalReviewUsageInvalid');
  const root=path.resolve(__dirname,'../..'),lock=require('./functional-inputs.json'),read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
  const main=openSnapshot(mainDir,lock.main.commit),brew=openSnapshot(brewDir,lock.homebrew.commit);verifyPinnedInputs(main,brew);
  const draft=read(draftPath),doc=read(selectionPath),selection=doc.selection??doc,inventory=buildInventory(main,brew,lock.asOf);
@@ -117,10 +130,13 @@ function run(args){
    buildHomebrewReviewBindings(brew,inventory,draft.commits,scope.decisions,prior);
    privateOutput(rest[0],root,{...result,reviewQueue,dependencyProposal,multiSourceProposal,standaloneWaves,groupedReview,executionPackages});console.log(JSON.stringify({counts:result.worksheet.counts,reviewQueue:reviewQueue.summary,dependencyProposal:dependencyProposal.summary,multiSourceProposal:multiSourceProposal.summary,standaloneWaves:standaloneWaves.summary,groupedReview:groupedReview.summary,executionPackages:executionPackages.summary,executable:false}));
   }else{privateOutput(rest[0],root,result);console.log(JSON.stringify({...result.worksheet.counts,executable:false}));}
+ }else if(mode==='verify-package-series'){
+  const worksheetDoc=read(rest[0]),report=verifyExecutionPackageSeries(brew,inventory,draft,selection,worksheetDoc.worksheet??worksheetDoc,read(rest[1]),rest[2]);
+  privateOutput(rest[3],root,report);console.log(JSON.stringify({fingerprint:report.fingerprint,integrity:report.integrity,reviewerAuthentication:report.reviewerAuthentication,summary:report.summary,executable:false}));
  }else{
   const worksheetDoc=read(rest[0]),apply=mode==='apply-waves'?applyStandaloneWaves:mode==='apply-groups'?applyGroupedReview:mode==='apply-packages'?applyExecutionPackages:mode==='apply-package-series'?applyExecutionPackageSeries:applyReview,result=apply(brew,inventory,draft,selection,worksheetDoc.worksheet??worksheetDoc,read(rest[1]));
   privateOutput(rest[2],root,result);console.log(JSON.stringify({...result.reviewSummary,...(result.waveSummary?{waves:result.waveSummary}:{}),...(result.groupSummary?{groups:result.groupSummary}:{}),...(result.executionSummary?{executionPackages:result.executionSummary}:{}),...(result.executionSeriesSummary?{executionSeries:result.executionSeriesSummary}:{})}));
  }
 }
-module.exports={prepareReview,prepareReviewReadinessInputs,applyReview,applyStandaloneWaves,applyGroupedReview,applyExecutionPackages,applyExecutionPackageSeries,privateOutput};
+module.exports={prepareReview,prepareReviewReadinessInputs,applyReview,applyStandaloneWaves,applyGroupedReview,applyExecutionPackages,applyExecutionPackageSeries,verifyExecutionPackageSeries,privateOutput};
 if(require.main===module){try{run(process.argv.slice(2));}catch(e){console.error(typeof e?.message==='string'&&/^functional[A-Za-z]+$/.test(e.message)?e.message:'functionalReviewFailed');process.exitCode=1;}}
