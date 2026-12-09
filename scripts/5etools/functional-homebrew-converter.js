@@ -8,7 +8,7 @@ const {readBrewManifest,physicalCandidateId}=require('./homebrew-policy');
 const {packFor,sourceProjection}=require('./homebrew-pilot');
 const {buildDependencyScope,createQualifiedReviewIndex,createDependencyMaterializationReview}=require('./functional-homebrew-dependencies');
 const {createApprovedCopyResolver}=require('./functional-homebrew-copy');
-const {buildVariantCandidates,createVariantBaseIndex,pendingCodes}=require('./functional-homebrew-variants');
+const {buildVariantCandidates,createVariantBaseIndex,pendingCodes,variantBlockShapes}=require('./functional-homebrew-variants');
 const {classKinds,buildHomebrewClassGraph,classGraphReview}=require('./functional-homebrew-classes');
 const {originKinds,originProjection,originReview}=require('./functional-homebrew-origins');
 const {creatureProjection,creatureReview}=require('./functional-homebrew-creatures');
@@ -356,7 +356,12 @@ function collectFunctionalHomebrew(main,brew,plan,mainRuns,validate){
       emitted.push({row,item,isFeature:false,isItem:true,dependency});
      }catch(e){notes.add(e.code||'homebrewVariantProjectionPending');if(e.code==='homebrewItemTypePending'&&e.typeDiagnostic)notes.add(e.typeDiagnostic);if(e.itemBlockShape)notes.add(e.itemBlockShape);for(const code of e.itemBlockContext??[])notes.add(code);if(e.mechanicalScalarDiagnostic)notes.add(e.mechanicalScalarDiagnostic);if(e.currencyDiagnostic)notes.add(e.currencyDiagnostic);}
     }
-    if(!n){for(const code of notes)diagnostic(row,code,false);fail('homebrewVariantNoMaterializedBase');}
+    if(!n){
+     for(const code of variants.blockShapes)notes.add(code);
+     if(variants.candidates.length)notes.add(variantBlockShapes.projection);
+     for(const code of notes)diagnostic(row,code,false);
+     fail('homebrewVariantNoMaterializedBase');
+    }
     counts.emitted++;for(const code of notes)diagnostic(row,code,false);
     continue;
    }

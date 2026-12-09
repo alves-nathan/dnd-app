@@ -113,10 +113,29 @@ function createVariantBaseIndex(records,items){
  }
  return {endpoints,bases:records.filter(r=>r.kind==='baseitem')};
 }
+// Finite, aggregate-only witnesses of why a selected template has no
+// expansion. These labels never qualify a base or authorize a projection.
+const variantBlockShapes=Object.freeze({
+ noSelectedMatch:'homebrewVariantBlockNoSelectedSelectorMatch',
+ edition:'homebrewVariantBlockEndpointEditionMismatch',
+ unbound:'homebrewVariantBlockBaseReviewMissing',
+ bindingEra:'homebrewVariantBlockBaseReviewEditionMismatch',
+ scope:'homebrewVariantBlockBaseScopePending',
+ dependency:'homebrewVariantBlockBaseDependencyUndeclared',
+ identity:'homebrewVariantBlockBaseIdentityAmbiguous',
+ endpoint:'homebrewVariantBlockBaseEndpointMissing',
+ evidence:'homebrewVariantBlockBaseEndpointEvidenceMismatch',
+ classification:'homebrewVariantBlockBaseClassificationPending',
+ transform:'homebrewVariantBlockTransformPending',
+ expansion:'homebrewVariantBlockExpansionPending',
+ projection:'homebrewVariantBlockCandidateProjectionPending'
+});
 function buildVariantCandidates({raw,template,row,records,rows,frequency,scope,items,commits,baseIndex}){
  const era=row.homebrewReview.rulesEra,t=prepareTemplate(template,era),node=scope.nodes.get(row.path);
  const {endpoints,bases}=baseIndex??createVariantBaseIndex(records,items);
- const candidates=[],diagnostics=new Set(),transformDiagnostics={};
+ const candidates=[],diagnostics=new Set(),transformDiagnostics={},blockShapes=new Set();
+ let selectedMatches=0;
+ const observe=key=>blockShapes.add(variantBlockShapes[key]);
  for(const r of bases){
   const b=r.entity,baseRow=rows.get(coord(r));
   if(baseRow?.disposition!=='included')continue;
@@ -124,28 +143,39 @@ function buildVariantCandidates({raw,template,row,records,rows,frequency,scope,i
   // are never expanded. Selected Brew bases must also be authorized.
   const selectorBase={...b},selectorTemplate={...t};delete selectorBase.edition;delete selectorTemplate.edition;
   if(!magic.matches(selectorBase,selectorTemplate))continue;
+  selectedMatches++;
   const endpoint=endpoints.get(coord(r));
-  if(endpoint&&endpoint.source.rulesEra!==era)continue;
+  if(endpoint&&endpoint.source.rulesEra!==era){observe('edition');continue;}
   if(r.origin==='homebrew'){
    const binding=baseRow.homebrewReview;
-   if(!binding||binding.rulesEra!==era||scope.nodes.get(r.path)?.status!=='scopeReady')continue;
-   if(r.path!==row.path&&!node?.edges.some(e=>e.status==='homebrewSelectedScope'&&e.kind==='baseitem'&&e.targetPath===r.path&&e.source===b.source))continue;
+   if(!binding){observe('unbound');continue;}
+   if(binding.rulesEra!==era){observe('bindingEra');continue;}
+   if(scope.nodes.get(r.path)?.status!=='scopeReady'){observe('scope');continue;}
+   if(r.path!==row.path&&!node?.edges.some(e=>e.status==='homebrewSelectedScope'&&e.kind==='baseitem'&&e.targetPath===r.path&&e.source===b.source)){observe('dependency');continue;}
   }
   try{
-   if(frequency.get(r.id)!==1||!endpoint||endpoint.provenance.entityKey!==r.key||endpoint.provenance.blob!==r.blob||
+   if(frequency.get(r.id)!==1){observe('identity');fail('homebrewVariantBaseEndpointPending');}
+   if(!endpoint){observe('endpoint');fail('homebrewVariantBaseEndpointPending');}
+   if(endpoint.provenance.entityKey!==r.key||endpoint.provenance.blob!==r.blob||
       endpoint.provenance.commit!==commits[r.origin]||digest(b)!==baseRow.valueFingerprint||baseRow.blob!==r.blob||
       baseRow.sourceId!==JSON.stringify([r.origin,b.source])||
-      scope.mainCodes.has(norm(b.source))&&scope.brewCodes.has(norm(b.source)))fail('homebrewVariantBaseEndpointPending');
+      scope.mainCodes.has(norm(b.source))&&scope.brewCodes.has(norm(b.source))){observe('evidence');fail('homebrewVariantBaseEndpointPending');}
    const basis=classifyBase(b,t);
-   if(basis&&basis!=='explicitNone'&&!verifyNewBaseEndpoint(b,endpoint,basis))fail('homebrewVariantBaseEndpointPending');
+   if(basis&&basis!=='explicitNone'&&!verifyNewBaseEndpoint(b,endpoint,basis)){observe('evidence');fail('homebrewVariantBaseEndpointPending');}
    const {expanded,pendingExpressions}=expandPair(template,b,era);
-   if(pendingExpressions.length&&!verifyNewBaseEndpoint(b,endpoint,'missingValueDirectBase'))fail('homebrewVariantBaseEndpointPending');
+   if(pendingExpressions.length&&!verifyNewBaseEndpoint(b,endpoint,'missingValueDirectBase')){observe('evidence');fail('homebrewVariantBaseEndpointPending');}
    candidates.push({expanded,id:variantId(raw.key,r.origin,r.key),evidence:{activation:'review-required',runtimeEligible:false,template:clone(template),
     base:{origin:r.origin,commit:commits[r.origin],path:r.path,kind:r.kind,index:r.index,blob:r.blob,key:r.key,sourceId:baseRow.sourceId,
      inputFingerprint:baseRow.valueFingerprint,endpointId:endpoint.id,raw:clone(b),...(basis!=='explicitNone'?{classificationEvidence:basis}:{})},expandedFingerprint:digest(expanded),...(pendingExpressions.length?{pendingExpressions}:{})}});
-  }catch(e){diagnostics.add(e.code||'homebrewVariantExpansionPending');if(e.code==='unsupportedVariantTransform')for(const k of transformShape(b,t))transformDiagnostics[k]=(transformDiagnostics[k]||0)+1;}
+  }catch(e){
+   diagnostics.add(e.code||'homebrewVariantExpansionPending');
+   if(e.code==='unsupportedVariantTransform'){observe('transform');for(const k of transformShape(b,t))transformDiagnostics[k]=(transformDiagnostics[k]||0)+1;}
+   else if(e.code==='homebrewVariantBasePending')observe('classification');
+   else if(e.code!=='homebrewVariantBaseEndpointPending')observe('expansion');
+  }
  }
- return {candidates:candidates.sort((a,b)=>cmp(a.id,b.id)),diagnostics:[...diagnostics].sort(cmp),transformDiagnostics:publicTransformCounts(transformDiagnostics)};
+ if(!selectedMatches)observe('noSelectedMatch');
+ return {candidates:candidates.sort((a,b)=>cmp(a.id,b.id)),diagnostics:[...diagnostics].sort(cmp),transformDiagnostics:publicTransformCounts(transformDiagnostics),blockShapes:[...blockShapes].sort(cmp)};
 }
 function verifyVariantOutput(row,item,rows,commits){
  const e=item.metadata?.homebrewVariantReview,b=e?.base;
@@ -177,4 +207,4 @@ function verifyVariantOutput(row,item,rows,commits){
     item.name===expanded.name&&item.metadata.variantBase?.name===b.raw.name&&item.metadata.variantBase?.source===b.raw.source;
  }catch{return false;}
 }
-module.exports={buildVariantCandidates,verifyVariantOutput,createVariantBaseIndex,verifyNewBaseEndpoint,verifyVariantBaseEndpoint,pendingCodes,payloadFields,publicTransformCounts};
+module.exports={buildVariantCandidates,verifyVariantOutput,createVariantBaseIndex,verifyNewBaseEndpoint,verifyVariantBaseEndpoint,pendingCodes,payloadFields,publicTransformCounts,variantBlockShapes};

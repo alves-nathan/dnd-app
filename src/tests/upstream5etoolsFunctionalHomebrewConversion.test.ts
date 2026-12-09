@@ -234,6 +234,14 @@ test('expands a selected qualified mundane or magical template per emitted base 
  expect(()=>assembleReviewConversion(plan,[tampered],stageImportV3)).toThrow('functionalHomebrewOutputBindingMismatch');
  const restricted=run(rows.map(v=>v.kind==='baseitem'&&v.index===1?{...v,disposition:'excluded'}:v));
  expect(restricted.r.result.packs.flatMap((p:any)=>p.items).filter((i:any)=>i.metadata.homebrewVariantReview)).toHaveLength(2);
+ expect(restricted.r.result.diagnostics.some((d:any)=>d.code.startsWith('homebrewVariantBlock'))).toBe(false);
+ const none=run(rows.map(v=>v.kind==='baseitem'?{...v,disposition:'excluded'}:v)).r.result;
+ expect(none.packs.flatMap((p:any)=>p.items).filter((i:any)=>i.metadata.homebrewVariantReview)).toHaveLength(0);
+ expect(none.diagnostics.filter((d:any)=>d.code==='homebrewVariantBlockNoSelectedSelectorMatch')).toHaveLength(2);
+ expect(none.diagnostics.filter((d:any)=>d.code==='homebrewVariantNoMaterializedBase')).toHaveLength(2);
+ const unbound=run(rows.map(v=>v.kind==='baseitem'?{...v,homebrewReview:undefined}:v)).r.result;
+ expect(unbound.diagnostics.filter((d:any)=>d.code==='homebrewVariantBlockBaseReviewMissing')).toHaveLength(2);
+ expect(unbound.diagnostics.filter((d:any)=>d.code==='homebrewVariantNoMaterializedBase')).toHaveLength(2);
 });
 
 test('builds a closed qualified class graph before spell projection and blocks incomplete owner progression',()=>{
@@ -918,6 +926,7 @@ test('retains a selected variant with an absent base price and verifies the pend
  const blocked=run(base,unsupported).r.result;
  expect(blocked.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({code:'unsupportedVariantTransform'})]));
  expect(blocked.variantTransformDiagnostics).toEqual({valueExpressionUnsupported:1});
+ expect(blocked.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'magicvariant',code:'homebrewVariantBlockTransformPending'}),expect.objectContaining({kind:'magicvariant',code:'homebrewVariantNoMaterializedBase'})]));
  const both={...template,inherits:{...template.inherits,weightExpression:'[[baseItem.weight]] * 1.5'}};
  const dual=run(base,both),dualResult=assembleReviewConversion(dual.plan,[dual.r],stageImportV3);
  const dualItem=dualResult.packs.flatMap((p:any)=>p.items).find((i:any)=>i.name===item.name);
