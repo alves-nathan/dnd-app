@@ -170,6 +170,38 @@ function main(args){
   observe('sourceExecutionPackages');
   const executionPackages=require('./functional-homebrew-execution-packages').prepareExecutionPackages(draft,worksheet,approved.selection.homebrewReviewDecisions);
   assert(executionPackages.summary.priorApproved===approved.reviewSummary.approved&&executionPackages.summary.reviewSources===approved.reviewSummary.awaitingReview&&executionPackages.summary.identityPending===approved.reviewSummary.identityPending,'functionalRehearsalExecutionPackageMismatch');
+  observe('sourceExecutionSeries');
+  // Exercise the actual private series/replay path on a bounded package
+  // with known edition. Its synthetic decisions are NEVER used by conversion.
+  // Declining the first round leaves the proposal unchanged; reconsidering
+  // it in the second round changes only the isolated selection.
+  {
+   const {applyExecutionPackageSeries,verifyExecutionPackageSeries}=require('./functional-homebrew-review-workflow');
+   const eligible=executionPackages.packages.filter(p=>!p.oversized&&['2014','2024'].includes(p.editionCandidate)&&p.members.length>0);
+   eligible.sort((a,b)=>a.members.length-b.members.length||a.rootRows-b.rootRows||(a.packageId<b.packageId?-1:a.packageId>b.packageId?1:0));
+   const p=eligible[0];
+   assert(p&&p.members.length<=64&&p.rootRows<=5000,'functionalRehearsalExecutionSeriesFixtureMissing');
+   const originalSelection=approved.selection,originalFingerprint=digest(originalSelection),prior=originalSelection.homebrewReviewDecisions.length;
+   const round=accepted=>({schemaVersion:'dnd-upstream-source-execution-decisions.v1',proposalFingerprint:executionPackages.fingerprint,batches:[{
+    packageId:p.packageId,packageFingerprint:p.fingerprint,decisions:{...p.decisionsTemplate,decisions:p.decisionsTemplate.decisions.map(d=>({...d,approved:accepted,reviewer:'disposable-ci-fixture',evidence:accepted?'synthetic series reconsideration only':'synthetic series decline only',classification:accepted?'homebrew':null,rulesEra:accepted?p.editionCandidate:null}))}
+   }]});
+   const series={schemaVersion:'dnd-upstream-source-execution-series.v1',worksheetFingerprint:worksheet.fingerprint,rounds:[round(false),round(true)]};
+   const isolated=applyExecutionPackageSeries(brew,inventory,draft,originalSelection,worksheet,series);
+   const n=p.members.length,s=isolated.executionSeriesSummary,receipt=isolated.executionReceipt;
+   assert(s.rounds===2&&s.reviewed===2*n&&s.approved===n&&s.declined===n&&s.distinctReviewed===n&&s.latestDeclined===0&&s.priorApproved===prior&&s.totalApproved===prior+n&&s.awaitingReview===executionPackages.summary.reviewSources-n&&s.identityPending===executionPackages.summary.identityPending&&s.complete===false&&s.runtimeEligible===false&&s.executable===false,'functionalRehearsalExecutionSeriesMismatch');
+   assert(receipt.rounds[0].summary.approved===0&&receipt.rounds[0].summary.declined===n&&receipt.rounds[0].priorFingerprint===receipt.rounds[0].resultFingerprint&&receipt.rounds[0].resultFingerprint===receipt.rounds[1].priorFingerprint&&receipt.rounds[1].resultFingerprint===receipt.bindings.finalPrior&&receipt.bindings.initialPrior!==receipt.bindings.finalPrior,'functionalRehearsalExecutionSeriesMismatch');
+   const reviewed=verifyExecutionPackageSeries(brew,inventory,draft,originalSelection,worksheet,isolated,receipt.fingerprint);
+   assert(reviewed.integrity==='replayedExactResult'&&reviewed.reviewerAuthentication==='notEstablished'&&reviewed.approval===false&&reviewed.complete===false&&reviewed.runtimeEligible===false&&reviewed.executable===false&&digest(reviewed.summary)===digest(s)&&reviewed.bindings.initialSelection===originalFingerprint&&reviewed.bindings.finalSelection===digest(isolated.selection),'functionalRehearsalExecutionSeriesMismatch');
+   assert(digest(originalSelection)===originalFingerprint&&originalSelection.homebrewReviewDecisions.length===prior&&approved.reviewSummary.approved===prior,'functionalRehearsalExecutionSeriesIsolationMismatch');
+   const forged={...isolated,executionSeriesSummary:{...s,approved:s.approved+1}};
+   let rejected=false;
+   try{verifyExecutionPackageSeries(brew,inventory,draft,originalSelection,worksheet,forged,receipt.fingerprint);}
+   catch(e){if(e.message!=='functionalExecutionReceiptReplayMismatch')throw e;rejected=true;}
+   assert(rejected,'functionalRehearsalExecutionSeriesForgeryAccepted');
+   // Fixed aggregate vocabulary only. The private receipt and selection
+   // are discarded here, without writing source decisions to disk.
+   privateComposition.executionSeries={rounds:s.rounds,reviewed:s.reviewed,approved:s.approved,declined:s.declined,distinctReviewed:s.distinctReviewed,rootRows:p.rootRows,receiptReplayed:true,forgedSummaryRejected:true,selectionUnchanged:true,syntheticOnly:true,runtimeEligible:false};
+  }
   selection.homebrewReviewDecisions=approved.selection.homebrewReviewDecisions;
   const draftPath=path.join(temp,'draft.json'),selectionPath=path.join(temp,'selection.json'),out=path.join(temp,'review');
   fs.writeFileSync(draftPath,JSON.stringify(draft),{flag:'wx',mode:0o600});

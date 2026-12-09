@@ -11,3 +11,7 @@ node scripts/5etools/functional-homebrew-review-workflow.js verify-package-serie
 ORIGINAL_SELECTION_JSON é a seleção ANTERIOR à primeira rodada; PLAN_JSON é o plano correspondente; SERIES_RESULT_JSON é saída integral apply-package-series. Preservar o executionReceipt.fingerprint em canal/registro privado independente quando da aplicação; não confiar apenas em valor retirado de arquivo suspeito. VERIFICATION_JSON novo, fora do repositório. SHA-256 não autentica a identidade de quem decidiu; verificação não constitui autorização editorial. Negativas de hash alterado, recibo resealed, cadeia/rodada removida, seleção e summary falsificados e seleção inicial incorreta. Positivas de série com aprovação e série só com recusa. Sintaxe JS verificada; Jest/typecheck não executados localmente.
 
 Ciclo 2/3. Próximo: terceiro intermediário independente com foco em reduzir operações manuais e fechar execução privada (ou checkpoint antecipado), depois corpus do ciclo. Não criar aprovação real por automação nem confundir recibo com prontidão. Zero nonFixtureBindings no último ensaio. Gate19A bloqueado,19B não autorizado; decisões privadas, contratos obrigatórios e catálogo conjunto reproduzível ainda necessários. Main intacta.
+
+## 15l — ensaio real descartável
+
+O rehearsal de corpus passa a testar a série e a verificação independente contra os snapshots fixados; nenhuma decisão extra é usada pela conversão. Ver [5ETOOLS_FUNCTIONAL_PRIVATE_PACKAGE_CORPUS_REHEARSAL.md](5ETOOLS_FUNCTIONAL_PRIVATE_PACKAGE_CORPUS_REHEARSAL.md).
