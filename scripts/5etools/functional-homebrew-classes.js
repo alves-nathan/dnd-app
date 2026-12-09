@@ -2,13 +2,13 @@
 // Build a closed, qualified review graph before spells consume class IDs.
 // Owner/feature cycles are legitimate; missing endpoints propagate failure.
 const {projectClass}=require('./class-converter');
-const {makeResolver}=require('./resolver');
+const {identity,makeResolver}=require('./resolver');
 const {physicalCandidateId}=require('./homebrew-policy');
 const {sourceProjection,packFor}=require('./homebrew-pilot');
 const {digest}=require('./integrated-review');
 const {createReferenceIndex}=require('./reference-index');
 const {createQualifiedReviewIndex}=require('./functional-homebrew-dependencies');
-const {endpointCause,closureCauses}=require('./functional-homebrew-class-block-causes');
+const {endpointCause,closureCauses,shapeCode,featureUidShape,featureOwnerShape}=require('./functional-homebrew-class-block-causes');
 const crossOwner=require('./functional-homebrew-cross-owner-grants');
 const kinds=new Set(['class','subclass','classFeature','subclassFeature']);
 const coord=r=>JSON.stringify([r.origin,r.path,r.kind,r.index]);
@@ -78,17 +78,27 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
  const provisional=[...mainItems,...[...nodes.values()].map(n=>n.item)],index=createReferenceIndex(records,provisional);
  const mainIds=new Set(mainItems.map(i=>i.id));
  const removed=new Map(),dependencies=new Map([...nodes].map(([id,node])=>[id,node.deps]));
- const remove=(node,code,detail)=>{
+ const remove=(node,code,detail,shape)=>{
   nodes.delete(node.item.id);block(node.row,code);
-  removed.set(node.item.id,{row:node.row,code,detail});
+  removed.set(node.item.id,{row:node.row,code,detail,shape});
  };
+ function failShape(code,shape){throw Object.assign(Error(code),{code,classBlockShape:shape});}
+ // Resolve ambiguity counts only on failed lookup; never select a duplicate.
+ function ambiguityShape(kind,target){
+  let key;try{key=identity(kind,target);}catch{return shapeCode('AmbiguousOther');}
+  const ns=scope.brewCodes.has(norm(target.source))?'homebrew':'main';
+  const physical=records.filter(r=>r.origin===ns&&r.key===key).length;
+  const projected=provisional.filter(i=>i.provenance.entityKey===key&&i.provenance.origin===(ns==='main'?'5etools':'homebrew')&&!i.metadata?.variantTemplateKey).length;
+  return shapeCode(physical>1?'AmbiguousPhysicalIdentity':projected>1?'AmbiguousProjectedIdentity':'AmbiguousOther');
+ }
  function endpoint(node,kind,target){
   const local=createQualifiedReviewIndex(records,provisional,scope,node.row.path,node.item.source.rulesEra,index);
   const result=local.lookup('homebrew',[kind],target);
   const item=index.byId.get(result.targetId);
   if(result.status!=='resolvedIdentity'||!item||item.source.rulesEra!==node.item.source.rulesEra){
    const status=result.status==='resolvedIdentity'&&item&&item.source.rulesEra!==node.item.source.rulesEra?'dependencyEditionPending':result.status;
-   throw Object.assign(Error('homebrewClassEndpointPending'),{code:'homebrewClassEndpointPending',classEndpointCause:endpointCause(kind,status)});
+   throw Object.assign(Error('homebrewClassEndpointPending'),{code:'homebrewClassEndpointPending',classEndpointCause:endpointCause(kind,status),
+    ...(status==='ambiguousIdentity'?{classBlockShape:ambiguityShape(kind,target)}:{})});
   }
   node.deps.add(item.id);return item;
  }
@@ -104,7 +114,7 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
     const owner=endpoint(node,'subclass',{name:e.subclassShortName,shortName:e.subclassShortName,source:e.subclassSource,className:e.className,classSource:e.classSource});
     item.payload.subclassId=owner.id;
    }
-  }catch(e){remove(node,e.code||'homebrewClassOwnerPending',e.classEndpointCause);}
+  }catch(e){remove(node,e.code||'homebrewClassOwnerPending',e.classEndpointCause,e.classBlockShape);}
  }
  for(const node of [...nodes.values()]){
   const {raw,item}=node,e=raw.entity;
@@ -119,12 +129,17 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
    const seen=new Set(),levels=new Map(),links=[],retained=[];
    for(const value of e[field]){
     const uid=typeof value==='string'?value:value?.[targetKind];
-    const t=featureTarget(targetKind,uid),target=endpoint(node,targetKind,t),level=Number(t.level);
+    let t;try{t=featureTarget(targetKind,uid);}catch(e){failShape(e.code||'invalidFeatureUid',featureUidShape(targetKind,uid));}
+    let target;try{target=endpoint(node,targetKind,t);}catch(e){
+     if(e.classEndpointCause===endpointCause(targetKind,'unsupportedExpression')||e.classEndpointCause===endpointCause(targetKind,'sourceRequired'))e.classBlockShape=featureUidShape(targetKind,uid);
+     throw e;
+    }
+    const level=Number(t.level);
     if(target.kind!=='feature'||target.payload.levelGained!==level||
-       target.payload.classId!==(raw.kind==='class'?item.id:item.payload.classId))fail('homebrewClassFeatureOwnerMismatch');
+       target.payload.classId!==(raw.kind==='class'?item.id:item.payload.classId))failShape('homebrewClassFeatureOwnerMismatch',featureOwnerShape(item,target,null,level));
     if(raw.kind==='subclass'&&target.payload.subclassId!==item.id){
      const original=index.byId.get(target.payload.subclassId),grant=crossOwner.candidate(item,original,target,value,level);
-     if(!grant)fail('homebrewClassFeatureOwnerMismatch');
+     if(!grant)failShape('homebrewClassFeatureOwnerMismatch',featureOwnerShape(item,target,original,level));
      node.deps.add(original.id);retained.push(grant);continue;
     }
     links.push({uid,featureId:target.id,level,raw:clone(value)});
@@ -138,14 +153,14 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
     item.payload.mechanics.explicitCrossOwnerFeatureGrantReferences=retained;
     item.metadata.reviewCodes=[...new Set([...item.metadata.reviewCodes,crossOwner.marker])].sort(cmp);
    }
-  }catch(e){remove(node,e.code||'homebrewClassProgressionPending',e.classEndpointCause);}
+  }catch(e){remove(node,e.code||'homebrewClassProgressionPending',e.classEndpointCause,e.classBlockShape);}
  }
  // Original owners may sort after the recipient. Check their actual direct
  // progression only after all nodes have projected it; closure still removes
  // any dependent of a subsequently rejected node.
  for(const node of [...nodes.values()]){
   const i=node.item,grants=i.payload.mechanics.explicitCrossOwnerFeatureGrantReferences;
-  if(grants&&!crossOwner.verifyHomebrewSubclassGrantProjection(i,index.byId))remove(node,'homebrewClassFeatureOwnerMismatch');
+  if(grants&&!crossOwner.verifyHomebrewSubclassGrantProjection(i,index.byId))remove(node,'homebrewClassFeatureOwnerMismatch',undefined,shapeCode('OriginalProgressionPending'));
  }
  // Validate the typed projection before exposing any class endpoint. Local
  // owner links are checked above, and joint staging rechecks the whole graph.
@@ -171,9 +186,10 @@ function buildHomebrewClassGraph({eligible,records,byCoordinate,frequency,mainKe
  for(const [id,r] of removed){
   // Primary failure codes and blocked counts remain unchanged. Direct
   // endpoint failures and transitive graph failures receive secondary labels.
-  if(r.code!=='homebrewClassEndpointPending'&&r.code!=='homebrewClassGraphNotClosed')continue;
-  for(const code of [...(causes.get(id)||new Set(['homebrewClassClosureRootOther']))].sort(cmp))
-   diagnostics.push({row:r.row,code,blocked:false});
+  if(r.code==='homebrewClassEndpointPending'||r.code==='homebrewClassGraphNotClosed'){
+   for(const code of [...(causes.get(id)||new Set(['homebrewClassClosureRootOther']))].sort(cmp))
+    diagnostics.push({row:r.row,code,blocked:false});
+  }else if(r.shape)diagnostics.push({row:r.row,code:r.shape,blocked:false});
  }
  return {nodes:[...nodes.values()].sort((a,b)=>cmp(coord(a.row),coord(b.row))),diagnostics};
 }

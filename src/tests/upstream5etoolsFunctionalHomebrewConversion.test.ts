@@ -288,7 +288,7 @@ test('builds a closed qualified class graph before spell projection and blocks i
  cls.classFeatures=['Malformed'];
  try{
   const malformed=run(rows.map(v=>v.kind==='class'?{...v,valueFingerprint:digest(cls)}:v)).r;
-  expect(malformed.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'class',code:'invalidFeatureUid'}),expect.objectContaining({kind:'subclass',code:'homebrewClassClosureRootInvalidFeatureUid'}),expect.objectContaining({kind:'subclass',code:'homebrewClassGraphNotClosed'})]));
+  expect(malformed.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'class',code:'invalidFeatureUid'}),expect.objectContaining({kind:'class',code:'homebrewClassBlockShapeUidSegmentCount'}),expect.objectContaining({kind:'subclass',code:'homebrewClassBlockShapeUidSegmentCount'}),expect.objectContaining({kind:'subclass',code:'homebrewClassClosureRootInvalidFeatureUid'}),expect.objectContaining({kind:'subclass',code:'homebrewClassGraphNotClosed'})]));
   expect(malformed.result.packs.flatMap((p:any)=>p.items).some((i:any)=>['class','subclass','spell'].includes(i.kind))).toBe(false);
  }finally{cls.classFeatures=original;}
 });
@@ -1451,5 +1451,5 @@ test('retains qualified same-class Homebrew subclass feature reuse without chang
  original.subclassFeatures=[];
  const invalid=run().r;
  expect(invalid.result.packs.flatMap((p:any)=>p.items).some((i:any)=>i.name===recipient.name)).toBe(false);
- expect(invalid.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'subclass',code:'homebrewClassFeatureOwnerMismatch'})]));
+ expect(invalid.result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({kind:'subclass',code:'homebrewClassFeatureOwnerMismatch'}),expect.objectContaining({kind:'subclass',code:'homebrewClassBlockShapeOriginalDeclarationOrBindingPending'})]));
 });

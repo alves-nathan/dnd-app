@@ -8,13 +8,50 @@ function endpointCause(kind,status){
  return 'homebrewClassEndpointCause'+(Object.hasOwn(endpointKinds,kind)?endpointKinds[kind]:'Other')+
   (Object.hasOwn(endpointStatuses,status)?endpointStatuses[status]:'Other');
 }
+const shapes=Object.freeze([
+ 'TargetKind','TargetLevel','ClassOwnerDifferent','SubclassOwnerAbsent','SubclassOwnerKind','SubclassOwnerClassDifferent',
+ 'OriginalOwnerMain','FeatureMain','OriginalOwnerOtherSource','OriginalOwnerOtherFile','OriginalOwnerOtherEra',
+ 'OriginalDeclarationOrBindingPending','OriginalProgressionPending',
+ 'UidNotString','UidSegmentCount','UidNameMissing','UidClassMissing','UidSubclassMissing','UidLevelMissing','UidLevelNonInteger','UidLevelBelowMinimum','UidLevelAboveMaximum','UidOther',
+ 'AmbiguousPhysicalIdentity','AmbiguousProjectedIdentity','AmbiguousOther'
+]);
+const shapeCode=shape=>'homebrewClassBlockShape'+(shapes.includes(shape)?shape:'UidOther');
+function featureUidShape(kind,uid){
+ if(typeof uid!=='string')return shapeCode('UidNotString');
+ const p=uid.split('|').map(s=>s.trim()),sub=kind==='subclassFeature',level=p[sub?5:3];
+ if(p.length<(sub?6:4)||p.length>(sub?8:6))return shapeCode('UidSegmentCount');
+ if(!p[0])return shapeCode('UidNameMissing');
+ if(!p[1])return shapeCode('UidClassMissing');
+ if(sub&&!p[3])return shapeCode('UidSubclassMissing');
+ if(!level)return shapeCode('UidLevelMissing');
+ const n=Number(level);
+ if(!Number.isInteger(n))return shapeCode('UidLevelNonInteger');
+ if(n<1)return shapeCode('UidLevelBelowMinimum');
+ if(n>20)return shapeCode('UidLevelAboveMaximum');
+ return shapeCode('UidOther');
+}
+function featureOwnerShape(recipient,feature,owner,level){
+ if(feature?.kind!=='feature')return shapeCode('TargetKind');
+ if(feature.payload.levelGained!==level)return shapeCode('TargetLevel');
+ if(feature.payload.classId!==(recipient.kind==='class'?recipient.id:recipient.payload.classId))return shapeCode('ClassOwnerDifferent');
+ if(!owner)return shapeCode('SubclassOwnerAbsent');
+ if(owner.kind!=='subclass')return shapeCode('SubclassOwnerKind');
+ if(owner.payload.classId!==recipient.payload.classId)return shapeCode('SubclassOwnerClassDifferent');
+ if(owner.provenance?.origin==='5etools')return shapeCode('OriginalOwnerMain');
+ if(feature.provenance?.origin==='5etools')return shapeCode('FeatureMain');
+ if([owner,feature].some(i=>i.source?.rulesEra!==recipient.source?.rulesEra))return shapeCode('OriginalOwnerOtherEra');
+ if([owner,feature].some(i=>i.source?.id!==recipient.source?.id||i.provenance?.sourceCode!==recipient.provenance?.sourceCode))return shapeCode('OriginalOwnerOtherSource');
+ if([owner,feature].some(i=>i.provenance?.path!==recipient.provenance?.path||i.provenance?.blob!==recipient.provenance?.blob))return shapeCode('OriginalOwnerOtherFile');
+ return shapeCode('OriginalDeclarationOrBindingPending');
+}
 function rootCause(code,detail){
  if(code==='homebrewClassEndpointPending')return detail??'homebrewClassEndpointCauseOtherOther';
  return 'homebrewClassClosureRoot'+(Object.hasOwn(rootCodes,code)?rootCodes[code]:'Other');
 }
 const knownClassDiagnostics=new Set([
  ...Object.values(endpointKinds).flatMap(kind=>[...Object.values(endpointStatuses),'Other'].map(status=>'homebrewClassEndpointCause'+kind+status)),
- 'homebrewClassEndpointCauseOtherOther',...Object.values(rootCodes).map(v=>'homebrewClassClosureRoot'+v),'homebrewClassClosureRootOther'
+ 'homebrewClassEndpointCauseOtherOther',...Object.values(rootCodes).map(v=>'homebrewClassClosureRoot'+v),'homebrewClassClosureRootOther',
+ ...shapes.map(shapeCode)
 ]);
 // Track all root causes along blocked dependency paths, not only the first
 // removed edge. Bounded vocabulary and monotonic sets guarantee termination
@@ -28,8 +65,9 @@ function closureCauses(removed,dependencies){
   }
  }
  for(const [id,r] of removed)if(r.code!=='homebrewClassGraphNotClosed'){
-  const cause=rootCause(r.code,r.detail);
-  causes.set(id,new Set([cause]));queue.push([id,cause]);
+  const cause=rootCause(r.code,r.detail),labels=new Set([cause]);
+  if(typeof r.shape==='string'&&r.shape.startsWith('homebrewClassBlockShape')&&knownClassDiagnostics.has(r.shape))labels.add(r.shape);
+  causes.set(id,labels);for(const label of labels)queue.push([id,label]);
  }
  for(let j=0;j<queue.length;j++){
   const [id,cause]=queue[j];
@@ -41,4 +79,4 @@ function closureCauses(removed,dependencies){
  }
  return causes;
 }
-module.exports={endpointCause,closureCauses,knownClassDiagnostics};
+module.exports={endpointCause,closureCauses,knownClassDiagnostics,shapeCode,featureUidShape,featureOwnerShape};
