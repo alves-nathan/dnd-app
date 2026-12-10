@@ -29,8 +29,27 @@ function classifyReference(owner,e,target,group){
  }
  if(target.origin!=='homebrew')return {status:'namespacePending',reason:'unknownOrigin'};
  if(target.path===owner.path)return {status:'identityLookupReady',reason:'sameFileSameEra'};
- const witnesses=(group?.edges||[]).filter(d=>d.field==='dependencies'&&d.origin==='homebrew'&&d.targetPath===target.path&&d.kind===target.kind&&d.status==='directEndpointsReviewPending'&&d.witnesses.some(w=>w.coordinate===target.coordinate&&w.itemId===target.id&&w.status==='directOutput'&&w.inputFingerprint===target.inputFingerprint));
- return witnesses.length===1?{status:'identityLookupReady',reason:'declaredCrossFileDependency',fileWitnessFingerprint:digest(witnesses[0])}:{status:'namespacePending',reason:'crossFileDependencyNotProven'};
+ // A complete scope witness can contain both direct outputs and unresolved
+ // siblings. Only the selected physical endpoint is being identified here;
+ // this must never establish closure of the declaration or its file.
+ const pending={status:'namespacePending',reason:'crossFileDependencyNotProven'};
+ if(group?.path!==owner.path||group.era!==owner.rulesEra||!group.consumerIds?.includes(owner.id))return pending;
+ const witnesses=[];
+ for(const d of group.edges){
+  if(d.field!=='dependencies'||d.origin!=='homebrew'||d.targetPath!==target.path||d.kind!==target.kind||
+     !['directEndpointsReviewPending','referenceEndpointsReviewPending','outputOrEditionPending'].includes(d.status)||
+     !Number.isSafeInteger(d.expectedOccurrences)||d.expectedOccurrences<=0||d.expectedOccurrences!==d.matchedOccurrences||
+     !Array.isArray(d.witnesses)||d.witnesses.length!==d.expectedOccurrences)continue;
+  // A unique physical coordinate is required, even if a second witness
+  // has conflicting status or fingerprint.
+  const matches=d.witnesses.filter(w=>w.coordinate===target.coordinate);
+  if(matches.length!==1)continue;
+  const w=matches[0];
+  if(w.itemId===target.id&&w.status==='directOutput'&&w.inputFingerprint===target.inputFingerprint)witnesses.push(d);
+ }
+ if(witnesses.length!==1)return pending;
+ const d=witnesses[0];
+ return {status:'identityLookupReady',reason:d.status==='directEndpointsReviewPending'?'declaredCrossFileDependency':'declaredCrossFileEndpointInPendingGroup',fileWitnessFingerprint:digest(d)};
 }
 function buildQualifiedReferenceContext(plan,manifest,items,referenceEndpoints,index,edges,fileDependencies){
  const target=manifest.ledger.filter(l=>l.status==='partialReview'&&l.diagnostics.some(d=>diagnostics.has(d)));

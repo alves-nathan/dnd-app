@@ -1,16 +1,32 @@
 const {classifyReference,buildQualifiedReferenceContext}=require('../../scripts/5etools/functional-qualified-reference-context');
 const {digest}=require('../../scripts/5etools/integrated-review');
 test('identity alone never bypasses namespace, edition or declared dependency checks',()=>{
- const owner={path:'a.json',rulesEra:'2014',derived:false};
+ const owner={id:'owner',path:'a.json',rulesEra:'2014',derived:false};
  const e={status:'resolvedIdentity',basis:'explicitUid'};
  const target={id:'target',type:'canonical',origin:'homebrew',path:'b.json',kind:'spell',coordinate:'b',inputFingerprint:'input',rulesEra:'2014',derived:false};
  expect(classifyReference(owner,e,target,null).status).toBe('namespacePending');
  expect(classifyReference(owner,e,{...target,path:'a.json'},null).reason).toBe('sameFileSameEra');
  expect(classifyReference(owner,e,{...target,rulesEra:'2024'},null).status).toBe('editionPending');
  expect(classifyReference(owner,{...e,defaulted:true},target,null).status).toBe('declarationPending');
- const group={edges:[{field:'dependencies',origin:'homebrew',targetPath:'b.json',kind:'spell',status:'directEndpointsReviewPending',witnesses:[{coordinate:'b',itemId:'target',status:'directOutput',inputFingerprint:'input'}]}]};
+ const group={path:'a.json',era:'2014',consumerIds:['owner'],edges:[{field:'dependencies',origin:'homebrew',targetPath:'b.json',kind:'spell',status:'directEndpointsReviewPending',expectedOccurrences:1,matchedOccurrences:1,witnesses:[{coordinate:'b',itemId:'target',status:'directOutput',inputFingerprint:'input'}]}]};
  expect(classifyReference(owner,e,target,group).reason).toBe('declaredCrossFileDependency');
- expect(classifyReference(owner,e,target,{edges:[{...group.edges[0],field:'includes'}]}).status).toBe('namespacePending');
+ expect(classifyReference(owner,e,target,{...group,edges:[{...group.edges[0],field:'includes'}]}).status).toBe('namespacePending');
+ const direct=group.edges[0].witnesses[0];
+ for(const [status,siblingStatus] of [['referenceEndpointsReviewPending','definitionEvidence'],['outputOrEditionPending','outputless']]){
+  const mixed={...group.edges[0],status,expectedOccurrences:2,matchedOccurrences:2,witnesses:[direct,{coordinate:'sibling',itemId:'other',status:siblingStatus,inputFingerprint:'other-input'}]};
+  const g={...group,edges:[mixed]};
+  expect(classifyReference(owner,e,target,g)).toEqual({status:'identityLookupReady',reason:'declaredCrossFileEndpointInPendingGroup',fileWitnessFingerprint:digest(mixed)});
+  expect(classifyReference(owner,e,{...target,coordinate:'sibling',id:'other',inputFingerprint:'other-input'},g).status).toBe('namespacePending');
+  expect(classifyReference(owner,e,{...target,inputFingerprint:'stale'},g).status).toBe('namespacePending');
+  expect(classifyReference(owner,e,target,{...g,consumerIds:['other']}).status).toBe('namespacePending');
+  expect(classifyReference(owner,e,target,{...g,path:'wrong.json'}).status).toBe('namespacePending');
+  expect(classifyReference(owner,e,target,{...g,era:'2024'}).status).toBe('namespacePending');
+  for(const invalid of [{...mixed,status:'scopeEvidenceMismatch'},{...mixed,field:'includes'},{...mixed,matchedOccurrences:1},{...mixed,witnesses:[direct]},{...mixed,witnesses:[direct,{...direct,status:'editionReview'}]}]){
+   expect(classifyReference(owner,e,target,{...g,edges:[invalid]}).status).toBe('namespacePending');
+  }
+  expect(classifyReference(owner,e,target,{...g,edges:[mixed,mixed]}).status).toBe('namespacePending');
+  expect(classifyReference(owner,{...e,defaulted:true},target,g).status).toBe('declarationPending');
+ }
  expect(classifyReference(owner,e,{...target,origin:'main'},null).status).toBe('namespacePending');
  expect(classifyReference(owner,{...e,namespaceBasis:'explicitMainOnlySource'},{...target,origin:'main'},null).status).toBe('identityLookupReady');
 });
