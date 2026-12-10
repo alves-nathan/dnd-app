@@ -34,4 +34,17 @@ test('creature lookup is edition reviewed and physically bound',()=>{
  expect(s.evaluate({...q,review})).toEqual(shared.evaluate({...q,review}));
  raw.str=12;expect(()=>buildDerivedCreatureContext(plan,manifest,packs,snapshots)).toThrow('functionalDerivedCreatureBindingMismatch');
 });
+test('projects only complete literal saving throw and skill bonus maps',()=>{
+ const raw={save:{str:'+4',dex:'-2',wis:'+0'},skill:{'animal handling':'+5','sleight of hand':'-1',perception:'+7'}};
+ const fields=projectCreatureFields(raw);
+ expect(fields.find((f:any)=>f.path==='/save')).toMatchObject({status:'literalVerified',rawFingerprint:digest(raw.save),projection:{kind:'declaredSavingThrowBonuses',value:{str:4,dex:-2,wis:0},proficiencyInferred:false},mechanicalEffectAuthorized:false});
+ expect(fields.find((f:any)=>f.path==='/skill')).toMatchObject({status:'literalVerified',projection:{kind:'declaredSkillBonuses',value:{'animal handling':5,'sleight of hand':-1,perception:7},proficiencyInferred:false},mechanicalEffectAuthorized:false});
+ expect(projectCreatureFields({save:{str:'+3',other:[{oneOf:{dex:'+4'}}]},skill:{perception:'+5',other:{stealth:'+3'}}}).every((f:any)=>f.status==='fieldPending')).toBe(true);
+ for(const value of [{},{str:3},{str:'3'},{str:'+3 or +5'},{str:'+101'},{str:'+3',unknown:'+4'},['+3'],null]){
+  expect(projectCreatureFields({save:value})[0].status).toBe('fieldPending');
+ }
+ expect(projectCreatureFields({skill:{perception:'-101'}})[0].status).toBe('fieldPending');
+ expect(projectCreatureFields({})).toEqual([]);
+ expect(raw.save.str).toBe('+4');
+});
 export {};

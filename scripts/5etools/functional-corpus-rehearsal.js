@@ -787,11 +787,20 @@ function main(args){
   observe('derivedCreatureContracts');
   const derivedCreatureSession=verified.derivedCreatureSession,derivedCreaturePrepared=derivedCreatureSession.prepared,derivedCreatureRehearsal={...derivedCreaturePrepared.summary,matched:0,pending:0,declined:0,eraPending:0,syntheticOnly:true};
   for(const action of ['variantMechanicalContract','copyMechanicalContract','creatureMechanicalContract'])assert((derivedCreaturePrepared.summary.byAction[action]||0)===(contractWorkQueue.summary.byAction[action]||0),'functionalDerivedCreatureRehearsalMismatch');
-  let witnessKey,witnessDoc,witnessCoordinate,witnessFingerprint,witnessValue;
+  // Variant fields alternate between template and base documents. Keep
+  // two recent parsed documents during this independent oracle only.
+  const witnessDocs=new Map();
+  let witnessCoordinate,witnessFingerprint,witnessValue;
   function witnessRaw(w){
    const [origin,path,kind,index]=JSON.parse(w.coordinate),key=JSON.stringify([origin,path]);
-   if(witnessKey!==key){witnessKey=key;witnessDoc=(origin==='main'?main:brew).readJson(path);}
-   if(witnessCoordinate!==w.coordinate){witnessCoordinate=w.coordinate;witnessValue=witnessDoc[kind][index];witnessFingerprint=digest(witnessValue);}
+   if(witnessCoordinate!==w.coordinate){
+    let doc;
+    if(witnessDocs.has(key)){doc=witnessDocs.get(key);witnessDocs.delete(key);}
+    else doc=(origin==='main'?main:brew).readJson(path);
+    witnessDocs.set(key,doc);
+    if(witnessDocs.size>2)witnessDocs.delete(witnessDocs.keys().next().value);
+    witnessCoordinate=w.coordinate;witnessValue=doc[kind][index];witnessFingerprint=digest(witnessValue);
+   }
    assert(witnessFingerprint===w.inputFingerprint,'functionalDerivedCreatureRehearsalMismatch');return witnessValue;
   }
   for(const owner of derivedCreaturePrepared.owners.slice().sort((a,b)=>a.coordinate.localeCompare(b.coordinate))){
@@ -812,6 +821,10 @@ function main(args){
     else if(v.kind==='declaredAverageHp')assert(v.value===value.average&&v.formula===value.formula,'functionalDerivedCreatureRehearsalMismatch');
     else if(v.kind==='literalBonus')assert(v.value===Number(value),'functionalDerivedCreatureRehearsalMismatch');
     else if(v.kind==='boundedDiceDeclaration'){const parts=value.split('d'),tail=parts[1].split('+');assert(v.count===Number(parts[0])&&v.sides===Number(tail[0])&&v.add===Number(tail[1]??0),'functionalDerivedCreatureRehearsalMismatch');}
+    else if(v.kind==='declaredSavingThrowBonuses'||v.kind==='declaredSkillBonuses'){
+     const allowed=v.kind==='declaredSavingThrowBonuses'?['str','dex','con','int','wis','cha']:['acrobatics','animal handling','arcana','athletics','deception','history','insight','intimidation','investigation','medicine','nature','perception','performance','persuasion','religion','sleight of hand','stealth','survival'];
+     assert(f.path===(v.kind==='declaredSavingThrowBonuses'?'/save':'/skill')&&value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length>0&&Object.keys(v.value).length===Object.keys(value).length&&Object.entries(value).every(([k,n])=>allowed.includes(k)&&typeof n==='string'&&/^[+-]\d+$/.test(n)&&Number.isSafeInteger(Number(n))&&Math.abs(Number(n))<=100&&v.value[k]===Number(n))&&v.proficiencyInferred===false,'functionalDerivedCreatureRehearsalMismatch');
+    }
     else if(v.kind==='verifiedLineage')assert(v.chainLength===owner.witnesses.filter(w=>w.kind==='copyParent').length&&v.modificationsAuthorized===false,'functionalDerivedCreatureRehearsalMismatch');
     else if(v.kind==='constantVariantExpression')assert(['value','weight'].includes(v.field)&&f.path==='/'+v.field+'Expression'&&typeof value==='string'&&/^\d+(?:\.\d+)?$/.test(value)&&v.value===Number(value)&&v.value>=0&&v.value<=Number.MAX_SAFE_INTEGER&&(v.field!=='value'||/^\d+$/.test(value)&&Number.isSafeInteger(v.value)),'functionalDerivedCreatureRehearsalMismatch');
     else assert(digest(v.value)===digest(value),'functionalDerivedCreatureRehearsalMismatch');
@@ -819,6 +832,7 @@ function main(args){
    }
   }
   assert(derivedCreatureRehearsal.matched+derivedCreatureRehearsal.eraPending===derivedCreaturePrepared.summary.literalVerified&&derivedCreatureRehearsal.pending===derivedCreaturePrepared.summary.fieldPending,'functionalDerivedCreatureRehearsalMismatch');
+  witnessDocs.clear();witnessValue=undefined;
   observe('classChoiceContracts');
   const classChoiceSession=verified.classChoiceSession,classChoicePrepared=classChoiceSession.prepared,classChoiceRehearsal={...classChoicePrepared.summary,matched:0,pending:0,declined:0,eraPending:0,levelScenarios:0,prerequisiteScenarios:0,syntheticOnly:true};
   for(const action of ['classProgression','optionalFeatureOwner','prerequisiteAndChoice'])assert((classChoicePrepared.summary.byAction[action]||0)===(contractWorkQueue.summary.byAction[action]||0),'functionalClassChoiceRehearsalMismatch');

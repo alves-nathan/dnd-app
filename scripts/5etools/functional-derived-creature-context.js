@@ -35,7 +35,17 @@ function projectCreatureFields(raw){
   const v=raw.speed,ok=int(v,0,10000)||rec(v)&&Object.keys(v).length>0&&Object.entries(v).every(([k,n])=>['walk','fly','swim','climb','burrow'].includes(k)&&int(n,0,10000));
   add('speed',v,ok?{kind:'literalMovement',value:clone(v)}:null);
  }
- for(const k of ['cr','save','skill','resist','immune','conditionImmune','vulnerable','trait','action','bonus','reaction','legendary','mythic','spellcasting','legendaryGroup','senses','languages','size','type'])if(Object.hasOwn(raw,k))add(k,raw[k],null);
+ // A printed bonus is a declaration, not a reconstructed proficiency or
+ // modifier. Reject the whole map if any member is conditional/unknown.
+ const abilityKeys=new Set(['str','dex','con','int','wis','cha']);
+ const skillKeys=new Set(['acrobatics','animal handling','arcana','athletics','deception','history','insight','intimidation','investigation','medicine','nature','perception','performance','persuasion','religion','sleight of hand','stealth','survival']);
+ for(const [key,allowed,kind] of [['save',abilityKeys,'declaredSavingThrowBonuses'],['skill',skillKeys,'declaredSkillBonuses']]){
+  if(!Object.hasOwn(raw,key))continue;
+  const value=raw[key],entries=rec(value)?Object.entries(value):[];
+  const ok=entries.length>0&&entries.every(([k,v])=>allowed.has(k)&&typeof v==='string'&&/^[+-]\d+$/.test(v)&&int(Number(v),-100,100));
+  add(key,value,ok?{kind,value:Object.fromEntries(entries.map(([k,v])=>[k,Number(v)])),proficiencyInferred:false}:null);
+ }
+ for(const k of ['cr','resist','immune','conditionImmune','vulnerable','trait','action','bonus','reaction','legendary','mythic','spellcasting','legendaryGroup','senses','languages','size','type'])if(Object.hasOwn(raw,k))add(k,raw[k],null);
  return fields;
 }
 function buildDerivedCreatureContext(plan,manifest,packs,snapshots,rows=new Map(plan.rows.map(r=>[coord(r),r])),ledger=new Map(manifest.ledger.map(l=>[l.coordinate,l])),{sharedReadOnly=false}={}){
