@@ -1,0 +1,25 @@
+const {digest}=require('../../scripts/5etools/integrated-review');
+const {inspectMechanicalValue}=require('../../scripts/5etools/functional-mechanical-support-evidence');
+const {createMechanicalTableSession}=require('../../scripts/5etools/functional-mechanical-table-context');
+const seal=(b:any)=>({...b,fingerprint:digest(b)});
+test('reviewed d100 table lookup preserves exact boundaries and never applies effects',()=>{
+ const path='data/loot.json',kind='dragonMundaneItems',category='lootTableSupport',shape='rollInterval',commits={main:'fixture'};
+ const rows=[{min:1,max:40,item:'Fixture A'},{min:41,max:100,item:'Fixture B'}].map((value,index)=>({origin:'main',path,kind,index,coordinate:JSON.stringify(['main',path,kind,index]),inputFingerprint:digest(value),value}));
+ const item=seal({workId:'work',route:'mechanicalSupport',category,records:rows});
+ const bindings={inputPlan:'plan',manifest:'manifest'};
+ const inputs=seal({schemaVersion:'dnd-upstream-functional-attribution-specialist-inputs.v1',commits,bindings,items:[item],approval:false,runtimeEligible:false});
+ const records=rows.map(r=>({coordinate:r.coordinate,inputFingerprint:r.inputFingerprint,workId:item.workId,workFingerprint:item.fingerprint,category,shape,status:'structuralShapeVerified',evidence:inspectMechanicalValue(shape,r.value)}));
+ const body={schemaVersion:'dnd-upstream-functional-mechanical-support-evidence.v1',commits,bindings:{...bindings,specialistInputs:inputs.fingerprint},records,collections:[{shape,status:'collectionStructureVerified',observedRows:2,expectedRows:2}],approval:false,runtimeEligible:false};
+ const session=createMechanicalTableSession(inputs,seal(body)),table=session.prepared.tables[0];
+ const request={schemaVersion:'dnd-upstream-mechanical-table-request.v1',contextFingerprint:session.prepared.fingerprint,shape,rulesEra:'2014',roll:40};
+ const review={tableFingerprint:table.fingerprint,rulesEra:'2014',compatible:true,reviewer:'fixture',reason:'fixture',ruleReference:'fixture'};
+ expect(session.evaluate(request).reason).toBe('editionReviewPending');
+ expect(session.evaluate({...request,editionReview:review})).toMatchObject({status:'contextSatisfied',value:{min:1,max:40,item:'Fixture A'},writeAuthorized:false,mechanicalEffectAuthorized:false});
+ expect(session.evaluate({...request,roll:41,editionReview:review}).value.item).toBe('Fixture B');
+ expect(session.evaluate({...request,roll:100,editionReview:review}).value.item).toBe('Fixture B');
+ expect(session.evaluate({...request,editionReview:{...review,compatible:false}}).reason).toBe('editionDeclined');
+ expect(()=>session.evaluate({...request,roll:0,editionReview:review})).toThrow('functionalMechanicalTableRequestInvalid');
+ expect(()=>session.evaluate({...request,editionReview:{...review,tableFingerprint:'other'}})).toThrow('functionalMechanicalTableEditionReviewMismatch');
+ expect(()=>createMechanicalTableSession(inputs,seal({...body,records:records.slice(0,1)}))).toThrow('functionalMechanicalTableCoverageMismatch');
+});
+export {};

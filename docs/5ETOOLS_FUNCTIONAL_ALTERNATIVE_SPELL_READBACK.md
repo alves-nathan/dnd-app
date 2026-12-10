@@ -1,0 +1,7 @@
+# 19A.8y — readback físico de owners e defaults
+
+Base 098d957dbfd5f56134e1d75ff15cfa1c03fd9b46. Fast 47364974190 passou; Quality 47364984950 conferido antes da atualização da branch. Corpus 8v/8w: 1097 ownerMissing,6 derivedRaceOwnerPending,357 unsupported branches (180 classVariant separados em 8x),1163 default candidates,252 endpoints desconhecidos sem evidência.
+
+Reutiliza selectedRootRecords, referenceEndpoints e raw structuredSpell edges já verificados pelo readback. Para ownerMissing busca identidade exata Main (kind/source/name/class qualifiers), separa ausência no escopo selecionado, colisão, consulta física verificada, saída canônica não vinculada e root sem endpoint; amarra coordenada, blob, inputFingerprint, sourceId e ledger. Não inventa canonical ID, não transforma consulta em grant. Default candidates confrontados com raw edge único (path/hash/context/targetId, basis static default) no índice de roots selecionados; preserva effectiveRedirect notEstablished. Sem inferir migração ou fechar blockers. Report privado incorporado ao rawDependencies, apenas resumo público. Testes de consulta, namespace, colisão, fingerprint, default incompatível.
+
+Corpus agrupado 8x/8y wave 2. Testes locais não executados. Próxima 19A.8z: aferir causas físicas, tratar referências realmente ausentes/derived race e consolidar contratos utilizáveis; edições desconhecidas exigem evidência real. Gate 19A aberto,19B não autorizado. Sem ativação, aprovação real, payload público ou merge main.

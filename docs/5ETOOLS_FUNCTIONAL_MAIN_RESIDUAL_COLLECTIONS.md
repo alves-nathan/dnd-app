@@ -1,0 +1,9 @@
+# 19A.7a — coleções residuais Main e ensaio de decisões em lotes
+
+Base 619c169e0e16a8ad72bfe01fd516863d34ebbbef. Quality 46979749765 aprovada (151s), fast 46979737946 aprovado (62s), duplicado skipped. Último corpus 19A.6y: 4498/5778 classificados,1280 residual,43585 itens,19564 refs,132613 homebrewPending, zero validationBlocked, 124 identidades sem linhas selecionadas. Não é nova aferição de corpus.
+
+Inspeção direta do Main fixado 2512db75eb48ef06f6190b086a82430887906dca mostrou 628 objetos em data/changelog.json ($root), 100 strings em data/life.json lifeTrinket,25 objetos em data/monsterfeatures.json monsterfeatures e72 em data/generated/bookref-dmscreen-index.json data. Todos sem source explícito; somam 825, correspondência numérica com otherCollection anterior, ainda não comprovada linha a linha pelo ledger. Novas regras exatas por origem/caminho/lane/kind/shape; changelog technicalEvidence, trinkets e parâmetros de criatura mechanicalSupport, índice DM screen dependencySupport. Nenhuma inferência de source, efeito mecânico ou exclusão; strings e arrays root preservados com hash. Testes negativos e readback. Restantes 364 otherSupport,90 fileMetadata,1 brewMetadataIndex exigem evidência adicional.
+
+Rehearsal pinned também exercita prepareBatches/applyBatches de 6z, template vazio deve reproduzir resultado individual vazio; decisões descartáveis por papel explícito expandidas e comparadas integralmente ao avaliador individual, zero undecided nas classificadas, mantém unclassified e flags false. Log neutralBatchEvidence agregado sem payload. Uma conversão direcionada wave 2. Sem aprovação real ou execução local de testes.
+
+Próxima 19A.7b: aferir classificação efetiva das 825 e investigar 364 suportes restantes, principalmente índices gerados e metadados, mantendo disposição de suporte separada do fechamento do gate. Gate 19A aberto; sem merge main, emulador, ativação ou payload público.

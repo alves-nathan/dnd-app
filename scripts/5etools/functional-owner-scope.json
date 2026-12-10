@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "dnd-upstream-owner-scope.v1",
+  "decision": "allMainAndHomebrew",
+  "decidedOn": "2026-11-29",
+  "commits": {
+    "main": "2512db75eb48ef06f6190b086a82430887906dca",
+    "homebrew": "bfa899639c696b0ad38afb9a31c443c3b127a058"
+  },
+  "mainPolicy": "allObservedMain",
+  "homebrewPolicy": "allObservedHomebrew",
+  "unattributedPolicy": "preserveAndResolve",
+  "usagePolicy": "privateLocalCatalogOnly",
+  "reviewApproval": false,
+  "runtimeEligible": false
+}
